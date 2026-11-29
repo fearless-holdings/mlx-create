@@ -59,8 +59,8 @@ public enum LoRAFit: Equatable, Sendable {
         case .fits: nil
         case .doesNotFit(let name): "doesn't fit \(name)"
         case .needsModelInstalled(let familyName): "needs \(familyName) installed"
-        case .modelTakesNoLoRAs: "this model takes no LoRAs"
-        case .fileMissing: "file missing from the LoRA library: re-import or remove it"
+        case .modelTakesNoLoRAs: "this model takes no styles"
+        case .fileMissing: "file missing from the styles library: re-import or remove it"
         }
     }
 }

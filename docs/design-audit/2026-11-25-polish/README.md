@@ -148,6 +148,10 @@ Resolution — one stacked branch off `main` (`gh stack`, bottom to top):
 | W6 | **Motion** | Instant swaps everywhere | The tile zooms into the large view (`matchedGeometryEffect`), the conversation unfurls with a spring, new tiles insert with a spring, and Generate shows a subtle press state. All of it honours Reduce Motion | None |
 | W7 | **Plain words for LoRAs** | "LoRA" is jargon for STRATEGY.md's primary user | User-facing "Styles" everywhere (sheet title, composer section, menus, Chat copy); "LoRA" stays in code, the HLD and file formats | D65 |
 
+Resolutions:
+
+- **W7 — done (`notch3/styles`).** Every user-facing LoRA string now reads Style/Styles: the sheet title, its menu item ("Styles…"), the composer section, "Add Style…", the stack and import errors, failure-card copy, the Civitai tab's labels, the shelf's empty states, the D61 Chat notice ("adult styles") and the accessibility labels. "LoRA" stays in identifiers, logs, on-disk folder names, PNG metadata, the catalog, the agent/enhancer LLM prompts and the HLD/LLDs. Full `swift test` passes.
+
 Also seen, not specced: macOS inline predictive text completes words in the Chat field (a stray "The " appeared after sending, `13-chat-batch-rendering_large_light`). Verify, and if confirmed, consider `.textInputSuggestions` / `NSTextView.inlinePredictionType = .no` for the prompt fields.
 
 ## 5. Draft decisions (not in the HLD)

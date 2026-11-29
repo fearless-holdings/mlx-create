@@ -102,11 +102,11 @@ public enum CivitaiError: Error, Sendable, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .needsKey:
-            return "This LoRA needs a Civitai key. Add your key and try again."
+            return "This style needs a Civitai key. Add your key and try again."
         case .keyRefused:
             return "Civitai refused your saved API key. Replace it in the Civitai key field and try again."
         case .notFound:
-            return "Civitai no longer lists this LoRA."
+            return "Civitai no longer lists this style."
         case .rateLimited:
             return "Civitai is limiting requests right now. Wait a minute and try again."
         case .regionLimited:

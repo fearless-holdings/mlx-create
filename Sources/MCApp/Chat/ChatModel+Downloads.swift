@@ -226,13 +226,13 @@ extension ChatModel {
         switch item.kind {
         case .lora:
             guard let entry = app.shelf.entries.first(where: { $0.sha256 == item.id }) else {
-                return "That LoRA is no longer offered."
+                return "That style is no longer offered."
             }
             switch await app.shelf.installForAgent(entry) {
             case .installed:
                 return nil
             case .unavailable:
-                return "That LoRA is no longer offered."
+                return "That style is no longer offered."
             case .failed(let message):
                 return message
             }

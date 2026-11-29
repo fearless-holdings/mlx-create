@@ -89,14 +89,14 @@ struct CivitaiBrowseView: View {
         VStack(alignment: .leading, spacing: MCSpacing.regular) {
             HStack(spacing: MCSpacing.regular) {
                 TextField(
-                    "Search Civitai LoRAs",
+                    "Search Civitai styles",
                     text: Binding(
                         get: { browse.query },
                         set: { browse.setQuery($0) })
                 )
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 240)
-                .accessibilityLabel("Search Civitai LoRAs")
+                .accessibilityLabel("Search Civitai styles")
                 Picker(
                     "Sort",
                     selection: Binding(
@@ -164,7 +164,7 @@ struct CivitaiBrowseView: View {
     private var content: some View {
         switch browse.state {
         case .noModel:
-            message("Select a model first. Civitai LoRAs are listed for the family of the selected model.")
+            message("Select a model first. Civitai styles are listed for the family of the selected model.")
         case .loading:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -172,7 +172,7 @@ struct CivitaiBrowseView: View {
             resultsList
         case .empty:
             VStack(spacing: MCSpacing.regular) {
-                Text("No LoRAs match this search.")
+                Text("No styles match this search.")
                     .foregroundStyle(.secondary)
                 HStack(spacing: MCSpacing.regular) {
                     if !browse.showIncompatible {
@@ -188,7 +188,7 @@ struct CivitaiBrowseView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .needsKey(let text):
             VStack(spacing: MCSpacing.regular) {
-                Text(text ?? "Civitai needs an API key to download this LoRA.")
+                Text(text ?? "Civitai needs an API key to download this style.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 CivitaiKeyField(browse: browse)
@@ -366,7 +366,7 @@ private struct CivitaiResultRowView: View {
                 .frame(width: 160)
                 .accessibilityLabel("Downloading \(row.name)")
         case .added:
-            MCStatusText(.success, "Added to your LoRAs")
+            MCStatusText(.success, "Added to your styles")
         case .addedToStack:
             Label {
                 Text("Added to the stack")
@@ -429,7 +429,7 @@ private struct CivitaiThumbnail: View {
             } else if url == nil {
                 Image(systemName: "photo")
                     .foregroundStyle(.tertiary)
-                    .help("Civitai has no preview image for this LoRA.")
+                    .help("Civitai has no preview image for this style.")
             }
         }
         .frame(width: MCSize.civitaiThumbnail, height: MCSize.civitaiThumbnail)
@@ -456,7 +456,7 @@ struct CivitaiLicenseSheet: View {
         VStack(alignment: .leading, spacing: MCSpacing.group) {
             Text("License for \(pending.modelName)")
                 .font(.mcSheetTitle)
-            Text("The creator on Civitai set these terms for this LoRA. They apply to the copy you download.")
+            Text("The creator on Civitai set these terms for this style. They apply to the copy you download.")
                 .font(.mcSupporting)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: MCSpacing.compact) {
@@ -466,7 +466,7 @@ struct CivitaiLicenseSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Text("By choosing Accept and Download you accept this license. The time you accepted is recorded with the LoRA.")
+            Text("By choosing Accept and Download you accept this license. The time you accepted is recorded with the style.")
                 .font(.mcSupporting)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

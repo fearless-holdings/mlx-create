@@ -31,17 +31,17 @@ public enum FailureMapping {
                 return JobFailure(message: "This job uses a mode this version cannot generate yet.", detail: nil, retryable: false)
             case .loraMissing(let name, _):
                 return JobFailure(
-                    message: "LoRA \"\(name)\" is no longer in your LoRA library. Import it again, then press Try Again.",
+                    message: "The style \"\(name)\" is no longer in your library. Import it again, then press Try Again.",
                     detail: nil, retryable: true)
             case .loraChanged(let name, _):
                 return JobFailure(
                     message:
-                        "LoRA \"\(name)\" changed after it was imported. Remove it from the stack or import it again, then generate again.",
+                        "The style \"\(name)\" changed after it was imported. Remove it from the stack or import it again, then generate again.",
                     detail: nil, retryable: false)
             case .loraLimitExceeded(let count, let limit, _):
                 return JobFailure(
                     message:
-                        "This job carries \(count) LoRAs and a job can use at most \(limit). Remove some from the stack, then generate again.",
+                        "This job carries \(count) styles and a job can use at most \(limit). Remove some from the stack, then generate again.",
                     detail: nil, retryable: false)
             }
         }
@@ -54,9 +54,9 @@ public enum FailureMapping {
             return failure(for: error)
         }
         let loras = request.loras ?? []
-        let named = loras.isEmpty ? "a LoRA" : loras.map { "\"\($0.name)\"" }.joined(separator: ", ")
+        let named = loras.isEmpty ? "a style" : loras.map { "\"\($0.name)\"" }.joined(separator: ", ")
         return JobFailure(
-            message: "This model can't use \(named). Remove it from the LoRA stack, then generate again.",
+            message: "This model can't use \(named). Remove it from the style stack, then generate again.",
             detail: engineDetail(engine),
             retryable: false)
     }

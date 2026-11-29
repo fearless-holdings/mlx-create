@@ -135,7 +135,7 @@ struct GenerationPanel: View {
                 }
                 .disabled(!model.canEnhance)
                 .accessibilityHint(
-                    model.enhanceBlockReason ?? "Rewrites the prompt for the selected model and LoRAs. Accept keeps the result.")
+                    model.enhanceBlockReason ?? "Rewrites the prompt for the selected model and styles. Accept keeps the result.")
             }
             if let note = model.enhanceReloadNote {
                 Text(note)

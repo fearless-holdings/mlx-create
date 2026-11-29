@@ -46,7 +46,7 @@ public enum EngineError: Error, Equatable, Sendable {
         case .enhancerBadRequest: "The prompt enhancer rejected the request."
         case .noModel: "No model is loaded to generate with. Load a model first."
         case .badRequest: "The image engine rejected the request."
-        case .loraRejected: "The image engine could not use a LoRA with this model. Remove or replace it and try again."
+        case .loraRejected: "The image engine could not use a style with this model. Remove or replace it and try again."
         case .engineFailure: "The image engine failed to generate the image."
         case .connectionLost: "Lost the connection to the image engine."
         case .streamEndedWithoutComplete: "The image engine stopped before the image finished."

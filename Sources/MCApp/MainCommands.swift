@@ -62,7 +62,7 @@ public struct MainCommands: Commands {
             Divider()
             Button("Models…") { model?.openBrowser() }
                 .disabled(model == nil)
-            Button("LoRA Library…") { model?.isLoRALibraryPresented = true }
+            Button("Styles…") { model?.isLoRALibraryPresented = true }
                 .disabled(model == nil)
         }
     }

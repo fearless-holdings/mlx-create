@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// The sections of the LoRA sheet.
 private enum LoRASheetTab: String, CaseIterable, Identifiable {
     case shelf = "Recommended"
-    case installed = "Your LoRAs"
+    case installed = "Your Styles"
     case browse = "Civitai"
 
     var id: Self { self }
@@ -72,7 +72,7 @@ struct LoRALibraryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: MCSpacing.group) {
-                Text("LoRAs")
+                Text("Styles")
                     .font(.mcSheetTitle)
                 Picker("Section", selection: $tab) {
                     ForEach(LoRASheetTab.allCases) { section in
@@ -167,10 +167,10 @@ struct LoRALibraryView: View {
 
     private var toolbar: some View {
         HStack(spacing: MCSpacing.regular) {
-            TextField("Search LoRAs", text: $query)
+            TextField("Search Styles", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 220)
-                .accessibilityLabel("Search LoRAs")
+                .accessibilityLabel("Search Styles")
             Toggle(
                 selectedModelName.map { "Compatible with \($0)" } ?? "Compatible only",
                 isOn: $compatibleOnly
@@ -186,9 +186,9 @@ struct LoRALibraryView: View {
     /// Civitai — with the rest as secondary links and the drop hint.
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("No LoRAs yet", systemImage: "square.stack.3d.up")
+            Label("No styles yet", systemImage: "square.stack.3d.up")
         } description: {
-            Text("LoRAs steer how a model draws. Add one and it appears here.")
+            Text("Styles steer how a model draws. Add one and it appears here.")
         } actions: {
             if shelfHasRows {
                 Button("See Recommended") { tab = .shelf }
@@ -234,7 +234,7 @@ struct LoRALibraryView: View {
                         compatibleOnly = false
                     }
                 } else {
-                    Text("No LoRAs match “\(query)”.")
+                    Text("No styles match “\(query)”.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -266,7 +266,7 @@ struct LoRALibraryView: View {
             )
             .id(item.id)
         } else {
-            Text("Select a LoRA to rename it, edit its trigger words, reveal it, or delete it.")
+            Text("Select a style to rename it, edit its trigger words, reveal it, or delete it.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -347,7 +347,7 @@ private struct LoRALibraryRow: View {
 
     private var addBlockReason: String? {
         // The badge says the LoRA is in the stack; Add is disabled without repeating that as a reason (V05).
-        if !model.loraAddEnabled { return "The selected model takes no LoRAs" }
+        if !model.loraAddEnabled { return "The selected model takes no styles" }
         if !item.fitsSelectedModel { return "Doesn't fit \(model.selectedModel.map { ModelChip.title(for: $0) } ?? "the selected model")" }
         return nil
     }
@@ -433,7 +433,7 @@ private struct LoRADetailView: View {
                     .font(.mcSupporting)
                     .foregroundStyle(.secondary)
                 if item.fileMissing {
-                    Text("The file is missing from the LoRA library folder. Reveal it to check, or delete it here.")
+                    Text("The file is missing from the styles library folder. Reveal it to check, or delete it here.")
                         .font(.mcSupporting)
                         .foregroundStyle(.secondary)
                 }
@@ -491,7 +491,7 @@ private struct LoRADetailView: View {
         }
         let noun = deleteImpact == 1 ? "image" : "images"
         return
-            "\(deleteImpact) \(noun) used it. They keep their settings, and this LoRA is left out when you reuse them. It also leaves the panel stack."
+            "\(deleteImpact) \(noun) used it. They keep their settings, and this style is left out when you reuse them. It also leaves the panel stack."
     }
 
     private func save() {
