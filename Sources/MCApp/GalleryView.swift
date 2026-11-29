@@ -38,6 +38,17 @@ struct GalleryView: View {
         }
     }
 
+    /// Starter ideas belong to an untouched Chat only (W4): chat mode, no images and no pending tiles (the caller's
+    /// empty state), no result anywhere in the conversation, and no turn working — the chips send, so they must not
+    /// sit there while Send is dead.
+    private var showsStarterIdeas: Bool {
+        guard model.windowMode == .chat, !model.chat.isWorking else { return false }
+        return !model.chat.messages.contains { message in
+            if case .result = message.body { return true }
+            return false
+        }
+    }
+
     /// The search and filters are useless before the first image, but must stay while a search hides every image.
     private var showsHeader: Bool {
         !model.galleryImages.isEmpty || model.galleryCriteriaCount > 0 || !model.gallerySearch.isEmpty
@@ -55,6 +66,8 @@ struct GalleryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if showsStarterIdeas {
+                ChatStarterIdeasView(model: model)
             } else {
                 Text("Your images will appear here")
                     .font(.mcSupporting)
