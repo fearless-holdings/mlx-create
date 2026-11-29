@@ -66,4 +66,7 @@ With the capture kit and a home with at least 6 images:
 
 ## Resolution
 
+Superseded in part by D64 (2026-11-27): the grid is no longer a square-tile flow layout but a justified layout at each image's aspect, in day sections and request groups, so the column counts and tile-size ranges this note describes no longer apply. The mode switch, the focus behaviour and Open in Canvas are unchanged.
+
+
 Done. PR [#21](https://github.com/fearless-holdings/mlx-create/pull/21), fix commit `c245064`. The root cause turned out to differ from the first inference; Evidence above is rewritten to the traced cause and the live measurements, and Edit steps describe the as-built change.

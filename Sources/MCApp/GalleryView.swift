@@ -257,6 +257,8 @@ struct ImageCell: View {
     let onReuseSettings: () -> Void
 
     @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     /// The collections an image can move to: every collection except the one on screen.
     private var moveTargets: [CollectionSummary] {
@@ -324,6 +326,15 @@ struct ImageCell: View {
         }
         .contextMenu { actions }
         .onHover { isHovering = $0 }
+        // The hover lift (W3, D64): a small scale about the centre plus the image shadow. Reduce Motion shows no lift.
+        .scaleEffect(isHovering && !reduceMotion ? 1.02 : 1)
+        .shadow(
+            color: MCTone.imageShadow.opacity(
+                isHovering && !reduceMotion ? (colorScheme == .dark ? MCShadow.imageOpacityDark : MCShadow.imageOpacityLight) : 0),
+            radius: MCShadow.imageRadius, y: MCShadow.imageY
+        )
+        .animation(.easeOut(duration: 0.15), value: isHovering)
+        .help(image.prompt)
         .accessibilityLabel("Image: \(image.prompt), \(String(image.width)) × \(String(image.height)), seed \(String(image.seed))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction(named: "Open in Canvas") { model.openInCanvas(image.id) }
