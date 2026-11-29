@@ -7,6 +7,7 @@ import SwiftUI
 /// selection and the last delete or export result (D37).
 struct GalleryView: View {
     @Bindable var model: AppModel
+    @State private var dayEpoch = 0
     /// Placeholder tiles before the images (KTD10); only Chat mode passes any.
     var pending: [PendingTile] = []
     /// Extra room under the last row, the folded chat container's height (R3); zero elsewhere.
@@ -63,7 +64,12 @@ struct GalleryView: View {
         } else {
             GalleryCollection(
                 model: model, images: model.galleryImages, selection: highlighted,
-                fullWindow: model.showsFullGallery, pending: pending, bottomInset: bottomInset)
+                fullWindow: model.showsFullGallery, pending: pending, bottomInset: bottomInset,
+                dayEpoch: dayEpoch
+            )
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                dayEpoch += 1
+            }
         }
     }
 

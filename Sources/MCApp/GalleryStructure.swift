@@ -167,23 +167,56 @@ struct GalleryStructure: Equatable, Sendable {
     }
 
     /// "Today", "Yesterday", the weekday within the last six days, then the abbreviated date — the year only when
-    /// it is not the current one (D64).
+    /// it is not the current one (D64). The date patterns are locale templates, so en_US reads "Nov 29" where a
+    /// hard-coded "d MMM" would read "29 Nov".
     static func dayTitle(_ day: Date, now: Date, calendar: Calendar) -> String {
         let today = calendar.startOfDay(for: now)
         let start = calendar.startOfDay(for: day)
         let days = calendar.dateComponents([.day], from: start, to: today).day ?? 0
         if days == 0 { return "Today" }
         if days == 1 { return "Yesterday" }
+        if days < 7 {
+            return DayTitleFormatters.shared.weekday(calendar: calendar).string(from: day)
+        }
+        let thisYear = calendar.component(.year, from: today) == calendar.component(.year, from: day)
+        let formatter =
+            thisYear
+            ? DayTitleFormatters.shared.dayMonth(calendar: calendar)
+            : DayTitleFormatters.shared.dayMonthYear(calendar: calendar)
+        return formatter.string(from: day)
+    }
+}
+
+/// The day header's formatters, built once per calendar instead of per call. Formatting is thread-safe on modern
+/// macOS as long as the configuration never mutates, and each formatter is reconfigured only inside the lock.
+final class DayTitleFormatters: @unchecked Sendable {
+    static let shared = DayTitleFormatters()
+    private let lock = NSLock()
+    private var formatters: [String: DateFormatter] = [:]
+
+    private func formatter(_ template: String, calendar: Calendar) -> DateFormatter {
+        lock.lock()
+        defer { lock.unlock() }
+        let key = template + "|" + String(describing: calendar.identifier) + "|" + calendar.timeZone.identifier
+        if let cached = formatters[key] { return cached }
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.locale = calendar.locale ?? .current
         formatter.timeZone = calendar.timeZone
-        if days < 7 {
-            formatter.dateFormat = "EEEE"
-            return formatter.string(from: day)
-        }
-        let thisYear = calendar.component(.year, from: today) == calendar.component(.year, from: day)
-        formatter.dateFormat = thisYear ? "d MMM" : "d MMM yyyy"
-        return formatter.string(from: day)
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        formatters[key] = formatter
+        return formatter
+    }
+
+    func weekday(calendar: Calendar) -> DateFormatter {
+        formatter("EEEE", calendar: calendar)
+    }
+
+    func dayMonth(calendar: Calendar) -> DateFormatter {
+        formatter("dMMM", calendar: calendar)
+    }
+
+    func dayMonthYear(calendar: Calendar) -> DateFormatter {
+        formatter("dMMMyyyy", calendar: calendar)
     }
 }
