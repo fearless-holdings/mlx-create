@@ -32,7 +32,8 @@ struct GalleryCollection: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSCollectionViewDelegate {
-        private enum Section { case main }
+        /// The diffable section key: the section's day at start-of-day in the local calendar (W3, D64).
+        private typealias Section = Date
 
         /// Loads the next page when an item this close to the end is about to display.
         private static let pagingDistance = 12
@@ -50,6 +51,11 @@ struct GalleryCollection: NSViewRepresentable {
         private var isFullWindow = false
         /// The scroll-to-top requests already served (D63); a batch's first image bumps the model's counter once.
         private var lastScrollToTopRequest = 0
+        /// Section index to its day, and each day's header title, rebuilt on every update (W3).
+        private var sectionDays: [Date] = []
+        private var dayTitles: [Date: String] = [:]
+        /// Group headers by section index and run index inside the section.
+        private var groupHeaders: [Int: [Int: GalleryStructure.GroupHeader]] = [:]
 
         /// Gallery mode opens with the grid focused, so Return and the arrow keys work before the first click. The view may not
         /// be in a window yet when the mode is restored at launch, so the focus move waits for the next run-loop turn.
@@ -68,14 +74,17 @@ struct GalleryCollection: NSViewRepresentable {
         }
 
         func makeScrollView() -> NSScrollView {
-            let layout = GalleryLayout()
-            layout.minimumInteritemSpacing = GalleryLayout.spacing
-            layout.minimumLineSpacing = GalleryLayout.spacing
+            let layout = JustifiedGalleryLayout()
 
             let collectionView = GalleryCollectionView(frame: .zero)
             collectionView.collectionViewLayout = layout
             collectionView.register(GalleryCollectionItem.self, forItemWithIdentifier: GalleryCollectionItem.identifier)
             collectionView.register(PendingCollectionItem.self, forItemWithIdentifier: PendingCollectionItem.identifier)
+            for kind in [JustifiedGalleryLayout.dayHeaderKind, JustifiedGalleryLayout.groupHeaderKind] {
+                collectionView.register(
+                    GalleryHeaderView.self, forSupplementaryViewOfKind: kind,
+                    withIdentifier: NSUserInterfaceItemIdentifier(kind))
+            }
             collectionView.isSelectable = false
             collectionView.backgroundColors = [.clear]
             collectionView.autoresizingMask = [.width, .height]
@@ -94,7 +103,7 @@ struct GalleryCollection: NSViewRepresentable {
             self.collectionView = collectionView
             collectionView.onDelete = { [model = self.model] in Task { await model.deleteSelected() } }
             collectionView.onSelectAll = { [model = self.model] in model.selectAllGalleryImages() }
-            collectionView.onMove = { [weak self] offset in self?.moveSelection(by: offset) }
+            collectionView.onMove = { [weak self] direction in self?.moveSelection(direction) }
             collectionView.onOpen = { [model = self.model] in
                 guard let id = model.galleryArrowOrigin else { return }
                 if model.windowMode == .chat {
@@ -105,9 +114,15 @@ struct GalleryCollection: NSViewRepresentable {
                     model.openInCanvas(id)
                 }
             }
-            dataSource = NSCollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
+            let source = NSCollectionViewDiffableDataSource<Section, UUID>(collectionView: collectionView) {
+                [weak self] collectionView, indexPath, id in
                 self?.makeItem(collectionView, indexPath: indexPath, id: id)
             }
+            source.supplementaryViewProvider = {
+                [weak self] (grid: NSCollectionView, kind: String, path: IndexPath) -> (NSView & NSCollectionViewElement)? in
+                self?.makeHeader(grid, kind: kind, indexPath: path)
+            }
+            dataSource = source
             return scrollView
         }
 
@@ -147,25 +162,56 @@ struct GalleryCollection: NSViewRepresentable {
                 isFullWindow = fullWindow
                 if fullWindow { focusGridOnceInWindow() }
             }
-            if let layout = collectionView?.collectionViewLayout as? GalleryLayout {
-                let sides = fullWindow ? GalleryLayout.fullWindowSides : GalleryLayout.panelSides
-                layout.minSide = sides.min
-                layout.maxSide = sides.max
-            }
-
-            // Pending tiles are the first items: placeholders where the batch's images will land (R6).
-            var ids: [UUID] = []
+            // Pending tiles are part of their job's group in the day sections (W3, D64).
             var newPendingByID: [UUID: PendingTile] = [:]
             newPendingByID.reserveCapacity(pending.count)
             for tile in pending where newPendingByID[tile.id] == nil {
                 newPendingByID[tile.id] = tile
-                ids.append(tile.id)
             }
             var newByID: [UUID: LibraryImage] = [:]
             newByID.reserveCapacity(images.count)
             for image in images where newByID[image.id] == nil {
                 newByID[image.id] = image
-                ids.append(image.id)
+            }
+
+            var jobs: [UUID: (prompt: String, batchCount: Int)] = [:]
+            for tile in pending where jobs[tile.jobID] == nil {
+                if let job = model.queueJobs.first(where: { $0.id == tile.jobID }) {
+                    jobs[tile.jobID] = (job.promptSnippet, job.batchCount)
+                }
+            }
+            let structure = GalleryStructure.derive(
+                images: images, pending: pending, jobs: jobs, now: Date(), calendar: .current)
+
+            var days: [Date] = []
+            var titles: [Date: String] = [:]
+            var groups: [Int: [Int: GalleryStructure.GroupHeader]] = [:]
+            var sectionInputs: [JustifiedGalleryLayout.SectionInput] = []
+            var idsBySection: [(day: Date, ids: [UUID])] = []
+            for (sectionIndex, daySection) in structure.sections.enumerated() {
+                days.append(daySection.day)
+                titles[daySection.day] = daySection.title
+                var runs: [JustifiedGalleryLayout.RunInput] = []
+                var ids: [UUID] = []
+                for (runIndex, run) in daySection.runs.enumerated() {
+                    if let header = run.header {
+                        groups[sectionIndex, default: [:]][runIndex] = header
+                    }
+                    runs.append(
+                        JustifiedGalleryLayout.RunInput(
+                            aspects: run.items.map(\.aspect), groupHeader: run.header != nil))
+                    ids += run.items.map(\.id)
+                }
+                sectionInputs.append(JustifiedGalleryLayout.SectionInput(runs: runs))
+                idsBySection.append((daySection.day, ids))
+            }
+            sectionDays = days
+            dayTitles = titles
+            groupHeaders = groups
+            let ids = idsBySection.flatMap(\.ids)
+            if let layout = collectionView?.collectionViewLayout as? JustifiedGalleryLayout {
+                layout.targetHeight = fullWindow ? JustifiedGalleryLayout.fullWindowTargetHeight : JustifiedGalleryLayout.panelTargetHeight
+                layout.setInput(sectionInputs)
             }
 
             let changed = Self.changedItemIDs(
@@ -198,8 +244,10 @@ struct GalleryCollection: NSViewRepresentable {
 
             if ids != shownIDs {
                 var snapshot = NSDiffableDataSourceSnapshot<Section, UUID>()
-                snapshot.appendSections([.main])
-                snapshot.appendItems(ids, toSection: .main)
+                snapshot.appendSections(idsBySection.map(\.day))
+                for section in idsBySection {
+                    snapshot.appendItems(section.ids, toSection: section.day)
+                }
                 let scrollsToTop = model.galleryScrollToTopRequest != lastScrollToTopRequest
                 applyKeepingScroll(snapshot, dataSource: dataSource, restoresScroll: !scrollsToTop) { [weak self] in
                     self?.reconfigureVisible(changed, dataSource: dataSource)
@@ -271,6 +319,28 @@ struct GalleryCollection: NSViewRepresentable {
             }
         }
 
+        /// The day or group header for a supplementary index path: the day titles key on the section, the group
+        /// headers on the run index the layout stamped into the path's item.
+        private func makeHeader(
+            _ collectionView: NSCollectionView, kind: String, indexPath: IndexPath
+        ) -> (NSView & NSCollectionViewElement)? {
+            let identifier = NSUserInterfaceItemIdentifier(kind)
+            guard
+                let view = collectionView.makeSupplementaryView(
+                    ofKind: kind, withIdentifier: identifier, for: indexPath) as? GalleryHeaderView
+            else { return nil }
+            if kind == JustifiedGalleryLayout.dayHeaderKind {
+                guard sectionDays.indices.contains(indexPath.section),
+                    let title = dayTitles[sectionDays[indexPath.section]]
+                else { return view }
+                view.configure(day: title)
+            } else {
+                guard let header = groupHeaders[indexPath.section]?[indexPath.item] else { return view }
+                view.configure(group: header)
+            }
+            return view
+        }
+
         private func makeItem(_ collectionView: NSCollectionView, indexPath: IndexPath, id: UUID) -> NSCollectionViewItem? {
             guard pendingByID[id] != nil || imagesByID[id] != nil else { return nil }
             let identifier =
@@ -330,14 +400,39 @@ struct GalleryCollection: NSViewRepresentable {
             collectionView?.window?.makeFirstResponder(collectionView)
         }
 
-        /// An arrow key: a plain click on the neighbour `offset` places away from the highlighted tile, scrolled into
-        /// view, so the canvas shows it too. The ends clamp, so nothing wraps, and with nothing selected the first image
-        /// is picked.
-        private func moveSelection(by offset: Int) {
-            let ids = model.galleryImages.map(\.id)
-            guard let target = GalleryNavigation.move(from: model.galleryArrowOrigin, in: ids, by: offset) else { return }
+        /// An arrow key (W3, D64): left and right step the newest-first order across sections; up and down move to
+        /// the nearest image by horizontal centre in the row across, which the layout resolves. Pending tiles answer
+        /// no selection, so a vertical move skips past them. The ends clamp; nothing wraps.
+        private func moveSelection(_ direction: GalleryMoveDirection) {
+            guard let dataSource, let layout = collectionView?.collectionViewLayout as? JustifiedGalleryLayout else { return }
+            let ids = dataSource.snapshot().itemIdentifiers.filter { pendingByID[$0] == nil }
+            var target: UUID?
+            switch direction {
+            case .previous:
+                target = GalleryNavigation.move(from: model.galleryArrowOrigin, in: ids, by: -1)
+            case .next:
+                target = GalleryNavigation.move(from: model.galleryArrowOrigin, in: ids, by: 1)
+            case .up, .down:
+                guard let origin = model.galleryArrowOrigin ?? ids.first, var path = dataSource.indexPath(for: origin)
+                else { return }
+                if model.galleryArrowOrigin == nil {
+                    target = origin
+                    break
+                }
+                var next = layout.verticalTarget(from: path, below: direction == .down)
+                while let candidate = next {
+                    guard let id = dataSource.itemIdentifier(for: candidate) else { break }
+                    if pendingByID[id] == nil {
+                        target = id
+                        break
+                    }
+                    path = candidate
+                    next = layout.verticalTarget(from: path, below: direction == .down)
+                }
+            }
+            guard let target else { return }
             model.selectGalleryImage(target, click: .plain)
-            if let indexPath = dataSource?.indexPath(for: target) {
+            if let indexPath = dataSource.indexPath(for: target) {
                 collectionView?.scrollToItems(at: [indexPath], scrollPosition: .nearestVerticalEdge)
             }
         }
@@ -409,205 +504,19 @@ struct GalleryCollection: NSViewRepresentable {
             willDisplay item: NSCollectionViewItem,
             forRepresentedObjectAt indexPath: IndexPath
         ) {
-            guard indexPath.item >= imagesByID.count - Self.pagingDistance, model.hasMoreImages else { return }
+            let snapshot = dataSource?.snapshot()
+            var global = indexPath.item
+            var total = 0
+            for (sectionIndex, section) in (snapshot?.sectionIdentifiers ?? []).enumerated() {
+                let count = snapshot?.numberOfItems(inSection: section) ?? 0
+                if sectionIndex < indexPath.section {
+                    global += count
+                }
+                total += count
+            }
+            guard global >= total - Self.pagingDistance, model.hasMoreImages else { return }
             // The model ignores a trigger while a page is already loading, so repeated calls here are harmless.
             Task { await model.loadMoreImages() }
         }
-    }
-}
-
-/// The collection view is the document of an `NSScrollView`, which does not size its document to the layout's content.
-/// This keeps the frame at the clip width and at least the content height, so the scroll range matches the grid. It
-/// takes keyboard focus when a tile is clicked, so Delete and ⌘A act on the gallery while the prompt field keeps typing
-/// to itself (D37).
-final class GalleryCollectionView: NSCollectionView {
-    var onDelete: (() -> Void)?
-    var onSelectAll: (() -> Void)?
-    /// An arrow key's move in the grid: -1 is the previous image, +1 the next, and a full row is the column count.
-    var onMove: ((Int) -> Void)?
-    var onOpen: (() -> Void)?
-
-    private enum KeyCode {
-        static let returnKey: UInt16 = 36
-        static let keypadEnter: UInt16 = 76
-        static let delete: UInt16 = 51
-        static let forwardDelete: UInt16 = 117
-        static let left: UInt16 = 123
-        static let right: UInt16 = 124
-        static let down: UInt16 = 125
-        static let up: UInt16 = 126
-    }
-
-    override var acceptsFirstResponder: Bool { true }
-
-    override func keyDown(with event: NSEvent) {
-        // Delete, the arrow keys and the shortcuts each need no modifier that would mean another command. A shifted arrow
-        // is left to the system: it does not mean "select the neighbour", and a ⇧-range must not collapse to one tile.
-        let flags = event.modifierFlags
-        let plain = flags.intersection([.command, .option, .control]).isEmpty
-        if plain {
-            let row = (collectionViewLayout as? GalleryLayout)?.columns ?? 1
-            switch event.keyCode {
-            case KeyCode.returnKey, KeyCode.keypadEnter:
-                onOpen?()
-                return
-            case KeyCode.delete, KeyCode.forwardDelete:
-                onDelete?()
-                return
-            // ← → ↑ ↓ move one image, like a plain click on it. The ends clamp, so nothing wraps.
-            case KeyCode.left where !flags.contains(.shift):
-                onMove?(-1)
-                return
-            case KeyCode.right where !flags.contains(.shift):
-                onMove?(1)
-                return
-            case KeyCode.down where !flags.contains(.shift):
-                onMove?(row)
-                return
-            case KeyCode.up where !flags.contains(.shift):
-                onMove?(-row)
-                return
-            default:
-                break
-            }
-        }
-        super.keyDown(with: event)
-    }
-
-    override func selectAll(_ sender: Any?) {
-        onSelectAll?()
-    }
-
-    override func layout() {
-        if let clip = enclosingScrollView?.contentView, let grid = collectionViewLayout as? GalleryLayout {
-            // Fit before the layout pass starts. The flow layout reads its item and inset sizes at the start of a pass, so
-            // a fit made inside `prepare()` can leave the attributes computed from the previous width. When the vertical
-            // scroller then narrows the clip, the next `layout()` fits again to the new width.
-            grid.fit(width: clip.bounds.width)
-            let content = grid.collectionViewContentSize
-            let size = NSSize(width: clip.bounds.width, height: max(content.height, clip.bounds.height))
-            if frame.size != size {
-                setFrameSize(size)
-            }
-        }
-        super.layout()
-    }
-}
-
-final class GalleryLayout: NSCollectionViewFlowLayout {
-    static let inset: CGFloat = MCSpacing.group
-    static let spacing: CGFloat = MCSpacing.regular
-    static let panelSides = (min: CGFloat(100), max: CGFloat(120))
-    static let fullWindowSides = (min: CGFloat(160), max: CGFloat(200))
-    var minSide: CGFloat = GalleryLayout.panelSides.min { didSet { if minSide != oldValue { invalidateLayout() } } }
-    var maxSide: CGFloat = GalleryLayout.panelSides.max { didSet { if maxSide != oldValue { invalidateLayout() } } }
-
-    /// The columns the last fit chose, so an up or down arrow can move by one row.
-    private(set) var columns = 1
-
-    /// Sets the item and section sizes. Each property is written only when it changes, because a write invalidates the
-    /// layout and would otherwise repeat forever.
-    func fit(width: CGFloat) {
-        // A scroll view that is not sized yet has no width, and a zero item size makes AppKit raise.
-        guard width > 0 else { return }
-        let available = max(0, width - 2 * Self.inset)
-        let fitted = max(1, Int((available + Self.spacing) / (minSide + Self.spacing)))
-        let side = min(maxSide, (available - Self.spacing * CGFloat(fitted - 1)) / CGFloat(fitted))
-        let used = side * CGFloat(fitted) + Self.spacing * CGFloat(fitted - 1)
-        let margin = Self.inset + max(0, available - used) / 2
-
-        if columns != fitted {
-            columns = fitted
-        }
-        let size = NSSize(width: side, height: side)
-        if itemSize != size {
-            itemSize = size
-        }
-        if sectionInset.left != margin || sectionInset.right != margin || sectionInset.top != Self.inset {
-            sectionInset = NSEdgeInsets(top: Self.inset, left: margin, bottom: Self.inset, right: margin)
-        }
-    }
-}
-
-/// The tile's container. A right-click would otherwise land on the hosted SwiftUI view, which would open its context menu
-/// before the grid could apply the selection rule (R2). Returning itself from `hitTest` for a right-click lets the tile
-/// update the selection first, then hand the click on to the hosted view.
-final class GalleryItemView: NSView {
-    var onRightClick: (() -> Void)?
-    weak var hosted: NSView?
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        guard hit != nil, let event = NSApp.currentEvent else { return hit }
-        let isContextClick =
-            event.type == .rightMouseDown
-            || (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
-        return isContextClick ? self : hit
-    }
-
-    /// A control-click opens the context menu like a right-click, so it applies the selection rule first.
-    override func mouseDown(with event: NSEvent) {
-        if event.modifierFlags.contains(.control) {
-            rightMouseDown(with: event)
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        onRightClick?()
-        hosted?.rightMouseDown(with: event)
-    }
-}
-
-/// One gallery tile. It hosts the SwiftUI `ImageCell` and is reused, so `configure` replaces the root view each time.
-final class GalleryCollectionItem: NSCollectionViewItem {
-    static var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("GalleryItem") }
-
-    private var hostingView: NSHostingView<ImageCell>?
-    private var itemView: GalleryItemView? { view as? GalleryItemView }
-
-    override func loadView() {
-        view = GalleryItemView()
-    }
-
-    func configure(_ cell: ImageCell, onRightClick: @escaping () -> Void) {
-        itemView?.onRightClick = onRightClick
-        if let hostingView {
-            hostingView.rootView = cell
-            return
-        }
-        let hosting = NSHostingView(rootView: cell)
-        // The item's frame decides the size; the hosted view must not push its intrinsic size back into the layout.
-        hosting.sizingOptions = []
-        hosting.frame = view.bounds
-        hosting.autoresizingMask = [.width, .height]
-        view.addSubview(hosting)
-        itemView?.hosted = hosting
-        hostingView = hosting
-    }
-}
-
-/// One placeholder tile (KTD10): it hosts `PendingTileCell`, is never selectable, and answers no click or menu.
-final class PendingCollectionItem: NSCollectionViewItem {
-    static var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("PendingTileItem") }
-
-    private var hostingView: NSHostingView<PendingTileCell>?
-
-    override func loadView() {
-        view = NSView()
-    }
-
-    func configure(_ cell: PendingTileCell) {
-        if let hostingView {
-            hostingView.rootView = cell
-            return
-        }
-        let hosting = NSHostingView(rootView: cell)
-        hosting.sizingOptions = []
-        hosting.frame = view.bounds
-        hosting.autoresizingMask = [.width, .height]
-        view.addSubview(hosting)
-        hostingView = hosting
     }
 }

@@ -103,6 +103,9 @@ With the capture kit, 25+ images, window 1680×1050:
 
 ## Resolution
 
+Superseded in part by D64 (2026-11-27): the grid is no longer a square-tile flow layout but a justified layout at each image's aspect, in day sections and request groups, so the column counts and tile-size ranges this note describes no longer apply. The mode switch, the focus behaviour and Open in Canvas are unchanged.
+
+
 Option A, approved by the author on 2026-11-05 as D52 (§10's open question now points at it). Done in [#41](https://github.com/fearless-holdings/mlx-create/pull/41), stacked on [#40](https://github.com/fearless-holdings/mlx-create/pull/40). View ▸ Canvas (⌘1) and View ▸ Gallery (⌘2) switch the mode, Return on a highlighted tile and the tile menu's **Open in Canvas** return to Canvas with that image selected, and the mode is stored as `mainWindowMode`. The code follows the spec's edit steps, with these differences:
 
 - `GalleryCollection` takes a `fullWindow` parameter from `GalleryView` (which reads `model.showsGalleryOnly`), so SwiftUI re-runs `updateNSView` on a mode change; the tile limits (`minSide`/`maxSide`, now instance properties of `GalleryLayout`) are set there.
