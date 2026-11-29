@@ -102,6 +102,36 @@ import Testing
         #expect(elapsed < .milliseconds(250))
     }
 
+    @Test func anOverflowingItemMovesWhenTheBreakIsBetterWithoutIt() {
+        // Seven squares at 180 pt in a 1000 pt width: the sixth overflows mid-run by 120 pt, so keeping it
+        // shrinks the row to 160 and breaking without it stretches the five to 193.6 — closer to the target.
+        let output = model().layout(runs: [.init(items: items([1, 1, 1, 1, 1, 1, 1]), headerHeight: nil)])
+        #expect(output.rows.count == 2)
+        #expect(output.rows[0].frames.count == 5)
+        #expect(output.rows[0].height > 180)
+        #expect(output.rows[1].frames.count == 2)
+    }
+
+    @Test func aSlightlyOverflowingItemStillJoinsTheRow() {
+        // Six items at aspect 0.9: the sixth overflows by a hair, and the shrunk row sits closer to the target
+        // than a five-item row stretched above it, so the break keeps it.
+        let output = model().layout(runs: [.init(items: items([0.9, 0.9, 0.9, 0.9, 0.9, 0.9]), headerHeight: nil)])
+        #expect(output.rows[0].frames.count == 6)
+    }
+
+    @Test func theFirstRunPaysNoRunSpacing() {
+        // The day header's own spacing is enough; a first run's header starts at the section's top.
+        let output = model().layout(runs: [.init(items: items([1, 1]), headerHeight: 22)])
+        #expect(output.headers[0]?.minY == 0)
+    }
+
+    @Test func laterRunsPayTheRunSpacing() {
+        let first = JustifiedGalleryLayoutModel.Run(items: items([1]), headerHeight: nil)
+        let second = JustifiedGalleryLayoutModel.Run(items: items([1]), headerHeight: 22)
+        let output = model().layout(runs: [first, second])
+        #expect((output.headers[1]?.minY ?? 0) > output.rows[0].frames[0].maxY)
+    }
+
     @Test func theContentHeightCoversTheLastRow() {
         let output = model().layout(runs: [.init(items: items([1, 1]), headerHeight: nil)])
         let bottom = output.rows.last!.frames.map(\.maxY).max()!

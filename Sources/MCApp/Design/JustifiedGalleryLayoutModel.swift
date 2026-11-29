@@ -63,7 +63,7 @@ struct JustifiedGalleryLayoutModel: Sendable {
         var rows: [RowLayout] = []
         var y: CGFloat = 0
         for (runIndex, run) in runs.enumerated() {
-            if runIndex > 0 || run.headerHeight != nil {
+            if runIndex > 0 {
                 y += runSpacing
             }
             if run.headerHeight != nil {
@@ -71,6 +71,7 @@ struct JustifiedGalleryLayoutModel: Sendable {
                 y += headerHeight + spacing
             }
             var rowItems: [Int] = []
+            var rowWidths: [CGFloat] = []
             var rowWidth: CGFloat = 0
             var index = 0
             while index < run.items.count {
@@ -78,10 +79,29 @@ struct JustifiedGalleryLayoutModel: Sendable {
                 let itemWidth = targetHeight * aspect
                 let added = rowItems.isEmpty ? itemWidth : itemWidth + spacing
                 rowItems.append(index)
+                rowWidths.append(itemWidth)
                 rowWidth += added
                 index += 1
-                // The row closes once it fills the width, or at the run's end.
-                if rowWidth >= width || index == run.items.count {
+                // The row closes once it fills the width, or at the run's end. At an overflow mid-run the break
+                // goes where the row height lands closer to the target: closing with the item shrinks the row
+                // below it, closing without stretches it above; the excluded item opens the next row. A row
+                // always holds at least one item.
+                var close = rowWidth >= width || index == run.items.count
+                if rowWidth >= width, rowItems.count > 1, index < run.items.count {
+                    let count = rowItems.count
+                    let spansWith = rowWidth - spacing * CGFloat(count - 1)
+                    let heightWith = targetHeight * (width - spacing * CGFloat(count - 1)) / spansWith
+                    let spansWithout = spansWith - (rowWidths.last ?? 0)
+                    let heightWithout = targetHeight * (width - spacing * CGFloat(count - 2)) / spansWithout
+                    if abs(heightWithout - targetHeight) < abs(heightWith - targetHeight) {
+                        rowItems.removeLast()
+                        rowWidths.removeLast()
+                        rowWidth -= added
+                        index -= 1
+                    }
+                    close = true
+                }
+                if close {
                     let isLastRow = index == run.items.count
                     let spans = rowWidth - spacing * CGFloat(rowItems.count - 1)
                     // A run's last row is never stretched up (D64); it only shrinks when even the target height
@@ -100,6 +120,7 @@ struct JustifiedGalleryLayoutModel: Sendable {
                     rows.append(RowLayout(run: runIndex, items: rowItems, frames: frames, height: height))
                     y += height + spacing
                     rowItems = []
+                    rowWidths = []
                     rowWidth = 0
                 }
             }

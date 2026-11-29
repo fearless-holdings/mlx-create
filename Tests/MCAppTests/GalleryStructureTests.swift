@@ -38,6 +38,16 @@ import Testing
         #expect(GalleryStructure.dayTitle(Self.now - 3 * 86_400, now: Self.now, calendar: Self.utc) == "Friday")
         #expect(GalleryStructure.dayTitle(Self.now - 10 * 86_400, now: Self.now, calendar: Self.utc).contains("Nov"))
         #expect(GalleryStructure.dayTitle(Self.now - 400 * 86_400, now: Self.now, calendar: Self.utc).contains("2024"))
+        // en_US@rg=dezzzz, this Mac's locale: the template reorders rather than pinning "d MMM" — either way the
+        // output carries the month name and the day, never a numeric-only or zero-padded mess.
+        var regional = Self.utc
+        regional.locale = Locale(identifier: "en_US@rg=dezzzz")
+        let title = GalleryStructure.dayTitle(Self.now - 10 * 86_400, now: Self.now, calendar: regional)
+        #expect(title.contains("Nov"))
+        #expect(title.contains("14"))
+        var us = Self.utc
+        us.locale = Locale(identifier: "en_US")
+        #expect(GalleryStructure.dayTitle(Self.now - 10 * 86_400, now: Self.now, calendar: us) == "Nov 14")
     }
 
     @Test func daySectionsSplitNewestFirst() {

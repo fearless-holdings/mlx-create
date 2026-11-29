@@ -5,6 +5,28 @@ import SwiftUI
 /// The gallery grid (HLD §6, §10): an `NSCollectionView` inside an `NSScrollView`, because SwiftUI lazy grids struggle
 /// at 10k+ thumbnails. Items host the SwiftUI `ImageCell`. The model stays the single source of truth; this bridge
 /// only keeps a diffable snapshot of the image ids and reconfigures the items whose selection state changed.
+/// The paging decision (D64), pure so the tests can drive it: the flattened item index across every section
+/// triggers the next page when it comes within the paging distance of the end. Section offsets, not
+/// `indexPath.item`, because rows span day sections.
+enum GalleryPaging {
+    /// The item's index in newest-first order across all sections, and the total item count.
+    static func globalIndex(indexPath: IndexPath, sectionItemCounts: [Int]) -> (global: Int, total: Int) {
+        var global = indexPath.item
+        var total = 0
+        for (section, count) in sectionItemCounts.enumerated() {
+            if section < indexPath.section { global += count }
+            total += count
+        }
+        return (global, total)
+    }
+
+    static let distance = 12
+
+    static func shouldLoadMore(global: Int, total: Int, hasMore: Bool, distance: Int = distance) -> Bool {
+        hasMore && total > 0 && global >= total - distance
+    }
+}
+
 struct GalleryCollection: NSViewRepresentable {
     let model: AppModel
     /// Passed by value so SwiftUI re-runs `updateNSView` when the gallery or the selection changes.
@@ -15,6 +37,9 @@ struct GalleryCollection: NSViewRepresentable {
     let pending: [PendingTile]
     /// Scrollable room under the last row — the folded chat container's height (R3).
     let bottomInset: CGFloat
+    /// Bumped when the calendar day rolls over, so the structure re-derives and "Today" never goes stale in a
+    /// window left open past midnight.
+    let dayEpoch: Int
 
     func makeCoordinator() -> Coordinator {
         Coordinator(model: model)
@@ -25,6 +50,8 @@ struct GalleryCollection: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        // Read so a day rollover re-runs this update and the structure's titles re-derive.
+        _ = dayEpoch
         context.coordinator.update(
             images: images, selection: selection, fullWindow: fullWindow, pending: pending,
             bottomInset: bottomInset)
@@ -36,7 +63,6 @@ struct GalleryCollection: NSViewRepresentable {
         private typealias Section = Date
 
         /// Loads the next page when an item this close to the end is about to display.
-        private static let pagingDistance = 12
 
         private let model: AppModel
         private weak var scrollView: NSScrollView?
@@ -505,16 +531,10 @@ struct GalleryCollection: NSViewRepresentable {
             forRepresentedObjectAt indexPath: IndexPath
         ) {
             let snapshot = dataSource?.snapshot()
-            var global = indexPath.item
-            var total = 0
-            for (sectionIndex, section) in (snapshot?.sectionIdentifiers ?? []).enumerated() {
-                let count = snapshot?.numberOfItems(inSection: section) ?? 0
-                if sectionIndex < indexPath.section {
-                    global += count
-                }
-                total += count
-            }
-            guard global >= total - Self.pagingDistance, model.hasMoreImages else { return }
+            let counts = (snapshot?.sectionIdentifiers ?? []).map { snapshot?.numberOfItems(inSection: $0) ?? 0 }
+            let (global, total) = GalleryPaging.globalIndex(indexPath: indexPath, sectionItemCounts: counts)
+            guard GalleryPaging.shouldLoadMore(global: global, total: total, hasMore: model.hasMoreImages)
+            else { return }
             // The model ignores a trigger while a page is already loading, so repeated calls here are harmless.
             Task { await model.loadMoreImages() }
         }

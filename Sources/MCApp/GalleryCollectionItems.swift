@@ -186,13 +186,15 @@ final class GalleryHeaderView: NSView, NSCollectionViewElement {
             HStack(spacing: MCSpacing.compact) {
                 Text(header.prompt)
                     .font(.mcSupporting)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
                 Text("· \(header.count)")
                     .font(.mcSupporting)
                     .foregroundStyle(.secondary)
+                    .fixedSize()
+                    .layoutPriority(2)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading))
