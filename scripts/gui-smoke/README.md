@@ -25,6 +25,8 @@ print(r.stdout, r.stderr)
 
 `--agent-models DIR --agent-model-id ORG/NAME` adds the Chat flow: the agent LLM pack is symlinked in the same way, the app launches into Chat mode, and the test sends `a lighthouse on a cliff at sunset`, opens the finished tile large, sends `make it night`, then exercises the mode switcher, both by clicking its toolbar segments and by ⌘1/⌘2/⌘3, checking that the highlighted segment follows each mode. Without the flags only the Canvas flow runs and the command is unchanged.
 
+`--extra-model-id ORG/NAME` (repeatable) symlinks another installed model into the homes: the folder is ORG/NAME under `--models`, or a flat NAME folder there for a hand-placed install. Link every catalog image model (today FLUX.2 klein, Krea 2 Turbo and Qwen-Image 2.1 Turbo) so the chat agent cannot pick one that is missing and answer with a download card — the Chat flow's model choice is the agent's, so the run is only deterministic when no choice is missing.
+
 Exit codes: `0` a test ran to completion and passed; `1` the run started and failed (build, timeout, test failure, or the real library or preferences changed); `2` NOT RUN, never a pass: no model configured, model folder missing or without `config.json`/`model_index.json`, mlx-create already running, Developer Mode off, or a test that skipped itself.
 
 Evidence lands in `build/gui-smoke/<timestamp>/`: `screenshots/NN <step>.png` (a failing run adds `NN <step> FAILED.png`), `attachments/` (screen recording, hierarchy dumps), `result.xcresult` and `xcodebuild.log`. The runner prints the failing step and its last screenshot, and per-phase times. Old runs are not pruned.
