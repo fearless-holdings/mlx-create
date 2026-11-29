@@ -32,7 +32,8 @@ struct PendingTileCell: View {
 
     private func state(at date: Date) -> MakingPlaceholder.State {
         guard tile.isRunning else { return .waiting }
-        return .running(step: tile.step ?? 0, total: max(tile.total ?? 1, 1), secondsLeft: secondsLeft(at: date))
+        let elapsed = tile.startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0
+        return .running(step: tile.step ?? 0, total: max(tile.total ?? 1, 1), elapsed: elapsed, estimate: tile.estimatedSeconds)
     }
 
     /// "Image being made, step 3 of 8, about 12 seconds left" while the step is known; plainer when it is not or

@@ -94,6 +94,9 @@ public final class AppModel {
     var runningStartedAt: [UUID: Date] = [:]
     /// The estimate made once per running job, in seconds for one image (W2, D62).
     var runningEstimatedSeconds: [UUID: Double] = [:]
+    /// The running jobs whose one estimate attempt already fired (W2): membership, not the nil result, marks the
+    /// attempt, so a job without a reference timing is not re-estimated on every projection.
+    var runningEstimateAttempts: Set<UUID> = []
 
     public var selectedModelID: String? {
         didSet {

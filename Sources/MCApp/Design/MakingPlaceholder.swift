@@ -8,7 +8,7 @@ struct MakingPlaceholder: View {
     /// so the view stays pure and re-tickers only re-read it.
     enum State: Equatable, Sendable {
         case waiting
-        case running(step: Int, total: Int, secondsLeft: Double?)
+        case running(step: Int, total: Int, elapsed: Double, estimate: Double?)
     }
 
     /// The image-to-be's aspect ratio (width / height), for callers that lay the tile out at the job's aspect.
@@ -28,8 +28,8 @@ struct MakingPlaceholder: View {
                 if !reduceMotion {
                     shimmer(in: geo.size)
                 }
-                if case .running(let step, let total, let left) = state {
-                    runningOverlay(step: step, total: total, secondsLeft: left, in: geo.size)
+                if case .running(let step, let total, let elapsed, let estimate) = state {
+                    runningOverlay(step: step, total: total, elapsed: elapsed, estimate: estimate, in: geo.size)
                 }
             }
         }
@@ -64,12 +64,14 @@ struct MakingPlaceholder: View {
 
     // MARK: - Running overlay
 
-    private func runningOverlay(step: Int, total: Int, secondsLeft: Double?, in size: CGSize) -> some View {
+    private func runningOverlay(step: Int, total: Int, elapsed: Double, estimate: Double?, in size: CGSize) -> some View {
         let diameter = min(max(min(size.width, size.height) * 0.28, 28), 40)
         return VStack(spacing: MCSpacing.compact) {
-            ring(step: step, total: total)
+            ring(step: step, total: total, elapsed: elapsed, estimate: estimate)
                 .frame(width: diameter, height: diameter)
-            if size.height >= 90, let caption = Self.caption(for: secondsLeft) {
+            if size.height >= 90,
+                let caption = Self.caption(for: Self.secondsLeft(step: step, total: total, elapsed: elapsed, estimate: estimate))
+            {
                 Text(caption)
                     .font(.mcMetadata)
                     .foregroundStyle(.primary)
@@ -77,18 +79,44 @@ struct MakingPlaceholder: View {
         }
     }
 
-    /// The ring, accent on an accent-tinted track, trimmed to step/total: truthful and monotone in the steps.
-    private func ring(step: Int, total: Int) -> some View {
-        let progress = total > 0 ? min(max(Double(step) / Double(total), 0), 1) : 0
+    /// The time-left ring (D62): a full-accent arc on a neutral track over a backing disc, because Safelight against
+    /// the bare card fill measures under 3:1. The value follows the estimate's countdown and never steps backwards;
+    /// before the first step without an estimate a 25% arc spins instead. The backing disc stands 2.5 pt proud of
+    /// the ring, so the arc always contrasts with what is behind it.
+    private func ring(step: Int, total: Int, elapsed: Double, estimate: Double?) -> some View {
+        let progress = Self.ringProgress(step: step, total: total, elapsed: elapsed, estimate: estimate)
         return ZStack {
             Circle()
-                .stroke(MCTone.selection.opacity(0.3), lineWidth: 3)
+                .fill(MCTone.ringBacking)
             Circle()
-                .trim(from: 0, to: progress)
-                .stroke(MCTone.selection, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: progress)
+                .stroke(.primary.opacity(0.18), lineWidth: 3.5)
+                .padding(2.5)
+            if let progress {
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(MCTone.selection, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .padding(2.5)
+                    // The 1 s tick's increment glides over the tick itself, so the sweep reads continuous.
+                    .animation(reduceMotion ? nil : .linear(duration: 1), value: progress)
+            } else {
+                IndeterminateArc()
+                    .padding(2.5)
+            }
         }
+    }
+
+    /// The ring's fill (D62): the estimate's elapsed fraction leads — the steps of a 4–8-step turbo model would sit
+    /// at zero for most of the render — with the step fraction as the floor, so the ring never goes backwards.
+    /// Capped at 0.95 until the image lands: a full ring means done, not still waiting. Nil when neither input
+    /// exists yet, which the caller shows as the indeterminate arc. Pure, so the ticker and the tests agree.
+    static func ringProgress(step: Int, total: Int, elapsed: Double, estimate: Double?) -> Double? {
+        let stepped = total > 0 ? min(max(Double(step) / Double(total), 0), 1) : 0
+        if let estimate, estimate > 0 {
+            return max(stepped, min(elapsed / estimate, 0.95))
+        }
+        if total > 0, step > 0 { return stepped }
+        return nil
     }
 
     /// "Almost done" in the last two seconds, then nothing once the time runs out; a plain count otherwise.
@@ -108,5 +136,25 @@ struct MakingPlaceholder: View {
             return max(0, estimate - elapsed)
         }
         return nil
+    }
+}
+
+/// The ring's indeterminate state (D62): a 25% accent arc spinning once a second. Reduce Motion holds it still —
+/// the tile already says the job runs through its shimmer-free tint and the caption.
+private struct IndeterminateArc: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turns = 0.0
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.25)
+            .stroke(MCTone.selection, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+            .rotationEffect(.degrees(-90 + turns * 360))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) {
+                    turns = 1
+                }
+            }
     }
 }
