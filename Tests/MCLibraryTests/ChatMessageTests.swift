@@ -270,4 +270,31 @@ import Testing
         #expect(try await store.images(jobID: job.id).map(\.id) == saved)
         #expect(try await store.images(jobID: UUID()).isEmpty)
     }
+
+    @Test func batchedImagesGroupByJobInBatchOrderInOneQuery() async throws {
+        let store = try Self.makeStore()
+        let home = try await store.defaultCollection()
+        let job = try await store.enqueueJob(
+            collectionID: home.id, request: LibraryStoreTests.request(), batchCount: 2, seedPolicy: "random")
+        let other = try await store.enqueueJob(
+            collectionID: home.id, request: LibraryStoreTests.request(), batchCount: 1, seedPolicy: "random")
+        var saved: [UUID] = []
+        for _ in 0..<2 {
+            let image = try await store.saveImage(
+                NewImage(
+                    collectionID: home.id, jobID: job.id, pngData: try TestPNG.make(width: 64, height: 48),
+                    settings: LibraryStoreTests.settings()))
+            saved.append(image.id)
+        }
+        let otherImage = try await store.saveImage(
+            NewImage(
+                collectionID: home.id, jobID: other.id, pngData: try TestPNG.make(width: 64, height: 48),
+                settings: LibraryStoreTests.settings()))
+
+        let batched = try await store.images(jobIDs: [job.id, other.id, UUID()])
+        #expect(batched[job.id]?.map(\.id) == saved)
+        #expect(batched[other.id]?.map(\.id) == [otherImage.id])
+        #expect(batched.count == 2)
+        #expect(try await store.images(jobIDs: []).isEmpty)
+    }
 }

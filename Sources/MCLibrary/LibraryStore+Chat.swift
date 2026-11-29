@@ -111,6 +111,26 @@ extension LibraryStore {
         }
     }
 
+    /// The images of every job in `jobIDs` in one read, keyed by job, each value oldest first (batch order, D62).
+    /// One `IN` query instead of one read per job, so a conversation of results costs a constant round trip.
+    public func images(jobIDs: [UUID]) throws -> [UUID: [LibraryImage]] {
+        guard !jobIDs.isEmpty else { return [:] }
+        return try dbQueue.read { db in
+            let rows =
+                try ImageRow
+                .filter(jobIDs.map(\.uuidString).contains(Column("job_id")))
+                .order(Column("created_at"), Column("rowid"))
+                .fetchAll(db)
+                .map(\.image)
+            var result: [UUID: [LibraryImage]] = [:]
+            for image in rows {
+                guard let jobID = image.jobID else { continue }
+                result[jobID, default: []].append(image)
+            }
+            return result
+        }
+    }
+
     /// The message whose `job_id` is `jobID`, or nil. Only `.result` rows carry one.
     public func chatMessage(jobID: UUID) throws -> ChatMessageRecord? {
         try dbQueue.read { db in
