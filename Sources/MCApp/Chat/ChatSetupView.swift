@@ -101,6 +101,7 @@ struct ChatSetupView: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     VStack(spacing: MCSpacing.section) {
+                        PreviewMosaic(model: model)
                         header
                         if showsFacts {
                             facts
