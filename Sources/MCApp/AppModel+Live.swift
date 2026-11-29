@@ -41,6 +41,9 @@ extension AppModel {
         }
         let catalog = try? catalogStore?.current().catalog
         let downloader = ModelDownloader(configuration: .init(modelsRoot: modelsRoot, userAgent: userAgent))
+        let previewStore = PreviewImageStore(
+            directory: support.appending(path: "Cache/Previews", directoryHint: .isDirectory),
+            transport: URLSessionCatalogTransport(userAgent: userAgent))
         let supervisor = EngineSupervisor(paths: paths, tier: .current)
 
         let (states, continuation) = AsyncStream<EngineState>.makeStream()
@@ -63,8 +66,8 @@ extension AppModel {
             store: store, client: client, gate: gate, registry: registry, states: states,
             weightsPath: paths.weights.path, libraryPaths: LibraryPaths(root: libraryRoot, modelsRoot: modelsRoot), supervisor: supervisor,
             engineVersion: bundledEngineVersion(), edition: edition, catalog: catalog, transport: downloader,
-            catalogStore: catalogStore, civitaiTransport: URLSessionCivitaiTransport(userAgent: userAgent),
-            civitaiKeychain: keychain)
+            catalogStore: catalogStore, previewStore: previewStore,
+            civitaiTransport: URLSessionCivitaiTransport(userAgent: userAgent), civitaiKeychain: keychain)
         Task { await model.start() }
         return model
     }

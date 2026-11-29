@@ -82,13 +82,18 @@ private struct ShelfRowView: View {
         .padding(.vertical, MCSpacing.hairline)
     }
 
-    /// A shelf entry has no preview image, so the tile is a symbol.
+    /// Entries with a `preview_image` show it through the shared cache (D66); the rest keep the symbol tile.
+    @ViewBuilder
     private var tile: some View {
-        Image(systemName: "square.stack.3d.up")
-            .font(.title2)  // no token: symbol sized for the 64 pt tile
-            .foregroundStyle(.secondary)
-            .frame(width: MCSize.civitaiThumbnail, height: MCSize.civitaiThumbnail)
-            .background(MCTone.cardFill, in: RoundedRectangle(cornerRadius: MCRadius.field))
+        if let preview = row.entry.previewImage {
+            PreviewThumbnail(preview: preview, store: model.previewStore, height: MCSize.civitaiThumbnail)
+        } else {
+            Image(systemName: "square.stack.3d.up")
+                .font(.title2)  // no token: symbol sized for the 64 pt tile
+                .foregroundStyle(.secondary)
+                .frame(width: MCSize.civitaiThumbnail, height: MCSize.civitaiThumbnail)
+                .background(MCTone.cardFill, in: RoundedRectangle(cornerRadius: MCRadius.field))
+        }
     }
 
     @ViewBuilder

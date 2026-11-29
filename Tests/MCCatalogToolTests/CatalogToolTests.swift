@@ -194,6 +194,21 @@ enum BuildFixture {
         #expect(CatalogDiff.lines(previous: changed.catalog, next: removed.catalog).contains("- demo-model best_for"))
     }
 
+    @Test func previewImagePassesThroughFromTheSource() async throws {
+        let sha = String(repeating: "c", count: 64)
+        let fragment =
+            "\"preview_image\": {\"url\": \"https://previews.example.com/demo.png\", "
+            + "\"sha256\": \"\(sha)\", \"width\": 1024, \"height\": 576},"
+        let withPreview = BuildFixture.sourceJSON.replacingOccurrences(
+            of: "\"id\": \"demo-model\",", with: "\"id\": \"demo-model\",\n" + fragment)
+        let built = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: try SourceCatalog.load(Data(withPreview.utf8)), previous: nil)
+        let preview = built.catalog.models.first?.previewImage
+        #expect(preview?.width == 1024)
+        #expect(preview?.height == 576)
+        #expect(preview?.sha256 == sha)
+    }
+
     @Test func identicalInputsProduceByteIdenticalOutput() async throws {
         let first = try await CatalogBuilder(hub: BuildFixture.hub()).build(source: BuildFixture.source(), previous: nil)
         let second = try await CatalogBuilder(hub: BuildFixture.hub()).build(source: BuildFixture.source(), previous: nil)
