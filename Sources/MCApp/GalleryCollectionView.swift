@@ -184,7 +184,7 @@ struct GalleryCollection: NSViewRepresentable {
             let landed = recorded.intersection(inserted)
             if !recorded.isEmpty {
                 DispatchQueue.main.async {
-                    model.newlyLandedImageIDs.subtract(recorded)
+                    self.model.newlyLandedImageIDs.subtract(recorded)
                 }
             }
 
