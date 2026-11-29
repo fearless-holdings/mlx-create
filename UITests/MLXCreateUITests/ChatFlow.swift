@@ -132,7 +132,9 @@ extension SmokeSession {
         step("The single result opens large by itself") {
             // D63: a one-image turn sent with nothing open opens large on its own, and the conversation's result
             // strip carries the image as a button (D62).
-            require(shownImage, within: 60, "the single result did not open large by itself")
+            // 600 s, not because a render is slow but because a fresh home pays the one-time D48 calibration
+            // (two empty-engine renders, minutes) before the agent LLM loads and the job starts.
+            require(shownImage, within: 600, "the single result did not open large by itself")
             require(app.buttons["Close"], "the auto-opened large view has no Close button")
             XCTAssertTrue(
                 eventually { self.app.buttons["Image 1 of 1"].exists },
