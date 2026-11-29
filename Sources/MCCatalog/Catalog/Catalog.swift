@@ -101,12 +101,14 @@ public struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
     public let referenceTiming: ReferenceTiming?
     /// A plain-words line saying what the model is best at (N2-6). Nil on entries written before the field.
     public let bestFor: String?
+    /// The reviewed preview picture (D66). Nil on entries without one.
+    public let previewImage: PreviewImage?
 
     public init(
         id: String, family: String, name: String, quantization: String, repo: String, revision: String,
         downloadBytes: Int64, ramGB: Double, license: CatalogLicense, files: [CatalogFile],
         kind: CatalogModelKind = .image, recommendRank: Int? = nil, referenceTiming: ReferenceTiming? = nil,
-        bestFor: String? = nil
+        bestFor: String? = nil, previewImage: PreviewImage? = nil
     ) {
         self.id = id
         self.family = family
@@ -122,6 +124,7 @@ public struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
         self.recommendRank = recommendRank
         self.referenceTiming = referenceTiming
         self.bestFor = bestFor
+        self.previewImage = previewImage
     }
 
     enum CodingKeys: String, CodingKey {
@@ -131,6 +134,7 @@ public struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
         case downloadBytes = "download_bytes"
         case ramGB = "ram_gb"
         case bestFor = "best_for"
+        case previewImage = "preview_image"
     }
 
     /// `kind` is optional on the wire: an absent value is an image model.
@@ -150,6 +154,7 @@ public struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
         recommendRank = try c.decodeIfPresent(Int.self, forKey: .recommendRank)
         referenceTiming = try c.decodeIfPresent(ReferenceTiming.self, forKey: .referenceTiming)
         bestFor = try c.decodeIfPresent(String.self, forKey: .bestFor)
+        previewImage = try c.decodeIfPresent(PreviewImage.self, forKey: .previewImage)
     }
 
     /// Writes the keys in the order the synthesised encoder used. `kind` is written for any kind but image and
@@ -171,6 +176,23 @@ public struct CatalogModel: Sendable, Codable, Equatable, Identifiable {
         if let recommendRank { try c.encode(recommendRank, forKey: .recommendRank) }
         if let referenceTiming { try c.encode(referenceTiming, forKey: .referenceTiming) }
         if let bestFor { try c.encode(bestFor, forKey: .bestFor) }
+        if let previewImage { try c.encode(previewImage, forKey: .previewImage) }
+    }
+}
+
+/// A reviewed preview picture for a catalog entry (D66). The URL is the only copy; the app caches the bytes
+/// locally under the SHA-256 and never shows a preview that fails verification.
+public struct PreviewImage: Sendable, Codable, Equatable {
+    public let url: URL
+    public let sha256: String
+    public let width: Int
+    public let height: Int
+
+    public init(url: URL, sha256: String, width: Int, height: Int) {
+        self.url = url
+        self.sha256 = sha256
+        self.width = width
+        self.height = height
     }
 }
 
@@ -234,11 +256,13 @@ public struct LoRAShelfEntry: Sendable, Codable, Equatable {
     public let communityRating: Double?
     /// The engine version the entry was vouched on (KTD10). An engine bump re-runs the harness before this changes.
     public let testedEngine: String
+    /// The reviewed preview picture (D66). Nil on entries without one.
+    public let previewImage: PreviewImage?
 
     public init(
         family: String, role: String, source: LoRAShelfSource, filename: String, sha256: String,
         sizeBytes: Int64, license: String, triggerWords: [String], testedScale: Double,
-        communityRating: Double? = nil, testedEngine: String
+        communityRating: Double? = nil, testedEngine: String, previewImage: PreviewImage? = nil
     ) {
         self.family = family
         self.role = role
@@ -251,6 +275,7 @@ public struct LoRAShelfEntry: Sendable, Codable, Equatable {
         self.testedScale = testedScale
         self.communityRating = communityRating
         self.testedEngine = testedEngine
+        self.previewImage = previewImage
     }
 
     enum CodingKeys: String, CodingKey {
@@ -260,6 +285,7 @@ public struct LoRAShelfEntry: Sendable, Codable, Equatable {
         case testedScale = "tested_scale"
         case communityRating = "community_rating"
         case testedEngine = "tested_engine"
+        case previewImage = "preview_image"
     }
 }
 

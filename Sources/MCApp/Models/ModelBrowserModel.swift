@@ -145,6 +145,8 @@ final class ModelBrowserModel {
     private(set) var failures: [String: Failure] = [:]
     /// The license prompt the browser and the generation panel share (U8). `AppModel` owns it.
     let license: LicensePrompt
+    /// The shared preview-picture cache (D66). Rows without it simply show no preview.
+    let previewStore: PreviewImageStore?
     private(set) var installTask: Task<Void, Never>?
     /// When each license version was accepted this session, so Retry and Resume do not ask again.
     private var acceptances: [String: Date] = [:]
@@ -159,7 +161,8 @@ final class ModelBrowserModel {
         weightsRoot: URL,
         workingSetGB: Double?,
         engineModelIDs: Set<String>,
-        license: LicensePrompt
+        license: LicensePrompt,
+        previewStore: PreviewImageStore? = nil
     ) {
         self.catalog = catalog
         self.installs = installs
@@ -167,6 +170,7 @@ final class ModelBrowserModel {
         self.workingSetGB = workingSetGB
         self.engineModelIDs = engineModelIDs
         self.license = license
+        self.previewStore = previewStore
         observeInstaller()
     }
 
@@ -201,6 +205,12 @@ final class ModelBrowserModel {
 
     func setEngineModelIDs(_ ids: Set<String>) {
         engineModelIDs = ids
+    }
+    /// Every catalog preview in catalog order: the models', then the shelf's (D66). Empty without a catalog.
+    var catalogPreviews: [PreviewImage] {
+        let models = catalog?.models.compactMap(\.previewImage) ?? []
+        let shelf = catalog?.loraShelf.compactMap(\.previewImage) ?? []
+        return models + shelf
     }
 
     /// Adopts a newer verified catalog and the coordinator that installs it (R9, R10), then refreshes the rows.

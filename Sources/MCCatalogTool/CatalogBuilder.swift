@@ -51,6 +51,8 @@ struct SourceModel: Decodable, Equatable {
     let referenceTiming: ReferenceTiming?
     /// A plain-words "best for" line copied through to the catalog (N2-6). Absent means none.
     let bestFor: String?
+    /// The reviewed preview picture copied through to the catalog (D66). Absent means none.
+    let previewImage: PreviewImage?
 
     enum CodingKeys: String, CodingKey {
         case id, family, name, quantization, repo, ref, license, kind
@@ -58,6 +60,7 @@ struct SourceModel: Decodable, Equatable {
         case referenceTiming = "reference_timing"
         case ramGB = "ram_gb"
         case bestFor = "best_for"
+        case previewImage = "preview_image"
     }
 }
 
@@ -115,7 +118,7 @@ struct CatalogBuilder: Sendable {
             repo: entry.repo, revision: revision,
             downloadBytes: files.reduce(0) { $0 + $1.size }, ramGB: entry.ramGB,
             license: entry.license, files: files, kind: entry.kind ?? .image, recommendRank: entry.recommendRank,
-            referenceTiming: entry.referenceTiming, bestFor: entry.bestFor)
+            referenceTiming: entry.referenceTiming, bestFor: entry.bestFor, previewImage: entry.previewImage)
         try model.validate()
         return (model, dropped)
     }

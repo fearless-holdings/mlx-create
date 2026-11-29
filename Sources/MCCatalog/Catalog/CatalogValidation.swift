@@ -90,6 +90,9 @@ extension Catalog {
             guard entry.filename.hasSuffix(".safetensors"), entry.filename.count > ".safetensors".count else {
                 throw CatalogError.invalid("shelf entry \(entry.family)/\(entry.role) needs a .safetensors filename")
             }
+            if let preview = entry.previewImage {
+                try preview.validate(owner: "shelf entry \(entry.family)/\(entry.role)")
+            }
             try Self.validate(source: entry.source, of: entry)
             guard entry.testedScale > 0, entry.testedScale <= 20 else {
                 throw CatalogError.invalid("tested_scale for shelf entry \(entry.family)/\(entry.role) must be in 0...20")
@@ -127,6 +130,21 @@ extension Catalog {
     }
 }
 
+extension PreviewImage {
+    /// D66: https only, a 64-character lowercase hex SHA-256, and a size inside 1…4096.
+    public func validate(owner: String) throws {
+        guard url.scheme == "https" else {
+            throw CatalogError.invalid("preview_image for \(owner) needs an https url")
+        }
+        guard CatalogModel.isHex(sha256, length: 64) else {
+            throw CatalogError.invalid("preview_image sha256 for \(owner) must be 64 lowercase hex characters")
+        }
+        guard (1...4096).contains(width), (1...4096).contains(height) else {
+            throw CatalogError.invalid("preview_image size for \(owner) must be inside 1…4096")
+        }
+    }
+}
+
 extension CatalogModel {
     public func validate() throws {
         guard !id.isEmpty, !family.isEmpty, !name.isEmpty, !quantization.isEmpty else {
@@ -151,6 +169,10 @@ extension CatalogModel {
             guard referenceTiming.seconds.isFinite, referenceTiming.seconds > 0 else {
                 throw CatalogError.invalid("reference_timing seconds for \(id) must be finite and positive")
             }
+        }
+
+        if let previewImage {
+            try previewImage.validate(owner: id)
         }
 
         var seen = Set<String>()

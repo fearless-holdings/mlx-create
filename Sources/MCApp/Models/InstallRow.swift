@@ -8,11 +8,25 @@ struct InstallRow: View {
     let row: ModelBrowserRow
     let browser: ModelBrowserModel
 
+    /// What the row calls the model (D66): the product name for image models, the job it does for the
+    /// enhancer and the agent, whose technical names move to the detail line. `row.title` stays technical for
+    /// the download cards and the licenses settings, which need it.
+    private var displayTitle: String {
+        switch row.model?.kind {
+        case .enhancer: return "Prompt enhancer"
+        case .agent: return "Chat assistant"
+        default: return row.title
+        }
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: MCSpacing.group) {
+            if let preview = row.model?.previewImage {
+                PreviewThumbnail(preview: preview, store: browser.previewStore)
+            }
             VStack(alignment: .leading, spacing: MCSpacing.tight) {
                 HStack(spacing: MCSpacing.compact) {
-                    Text(row.title)
+                    Text(displayTitle)
                         .font(.mcRowTitle)
                         .help(row.model?.quantization ?? "")
                     if row.isRecommended {
@@ -56,7 +70,25 @@ struct InstallRow: View {
     private func facts(for model: CatalogModel) -> String {
         let download = model.downloadBytes.formatted(.byteCount(style: .file))
         let ram = model.ramGB.formatted(.number.precision(.fractionLength(1)))
-        return "\(download) download · about \(ram) GB memory · \(model.license.name)"
+        var parts: [String] = []
+        // The enhancer and the agent are titled by the job they do, so their technical name goes here (D66).
+        switch model.kind {
+        case .enhancer, .agent: parts.append(model.name)
+        case .image: break
+        }
+        parts.append("\(download) download · about \(ram) GB memory")
+        parts.append(fitLabel)
+        parts.append(model.license.name)
+        return parts.joined(separator: " · ")
+    }
+
+    private var fitLabel: String {
+        switch row.fit {
+        case .comfortable: return "comfortable fit"
+        case .tight: return "tight fit"
+        case .exceeds: return "too big for this Mac"
+        case .unknown: return "fit unknown"
+        }
     }
 
     @ViewBuilder

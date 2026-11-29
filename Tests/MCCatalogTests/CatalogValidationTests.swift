@@ -456,3 +456,89 @@ import Testing
         try baseModel(referenceTiming: nil, kind: .enhancer).validate()
     }
 }
+
+extension CatalogValidationTests {
+    @Test func previewImageRoundTrips() throws {
+        let bytes = try CatalogFixture.catalogJSON(
+            edit: CatalogFixture.editModel { model in
+                model["preview_image"] = [
+                    "url": "https://previews.example.com/abc.png",
+                    "sha256": String(repeating: "a", count: 64),
+                    "width": 1024,
+                    "height": 576,
+                ]
+            })
+        let catalog = try Catalog.decodeValidated(bytes)
+        let preview = try #require(catalog.models[0].previewImage)
+        #expect(preview.width == 1024)
+        #expect(preview.height == 576)
+        #expect(preview.url.scheme == "https")
+        let encoded = try JSONEncoder().encode(catalog.models[0])
+        let object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let written = object["preview_image"] as? [String: Any]
+        #expect(written?["width"] as? Int == 1024)
+    }
+
+    @Test func absentPreviewImageEncodesNoKey() throws {
+        let catalog = try Catalog.decodeValidated(CatalogFixture.catalogJSON())
+        #expect(catalog.models[0].previewImage == nil)
+        let encoded = try JSONEncoder().encode(catalog.models[0])
+        let object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(object["preview_image"] == nil)
+    }
+
+    @Test func invalidPreviewImagesRejectWholeCatalog() throws {
+        let valid = "https://previews.example.com/abc.png"
+        let hex = String(repeating: "a", count: 64)
+        let cases: [[String: Any]] = [
+            ["url": valid.replacingOccurrences(of: "https", with: "http"), "sha256": hex, "width": 100, "height": 100],
+            ["url": valid, "sha256": String(repeating: "A", count: 64), "width": 100, "height": 100],
+            ["url": valid, "sha256": String(repeating: "a", count: 63), "width": 100, "height": 100],
+            ["url": valid, "sha256": hex, "width": 0, "height": 100],
+            ["url": valid, "sha256": hex, "width": 100, "height": 4097],
+        ]
+        for preview in cases {
+            let bytes = try CatalogFixture.catalogJSON(
+                edit: CatalogFixture.editModel { $0["preview_image"] = preview })
+            do {
+                _ = try Catalog.decodeValidated(bytes)
+                Issue.record("preview \(preview) was accepted")
+            } catch let error as CatalogError {
+                guard case .invalid = error else {
+                    Issue.record("expected invalid, got \(error)")
+                    return
+                }
+            }
+        }
+    }
+
+    @Test func shelfPreviewImageRoundTripsAndValidates() throws {
+        var entry = CatalogFixture.shelfEntry()
+        entry["preview_image"] = [
+            "url": "https://previews.example.com/lora.png",
+            "sha256": String(repeating: "b", count: 64),
+            "width": 512,
+            "height": 512,
+        ]
+        let bytes = try CatalogFixture.catalogJSON(shelf: [entry])
+        let catalog = try Catalog.decodeValidated(bytes)
+        #expect(catalog.loraShelf.first?.previewImage?.width == 512)
+
+        entry["preview_image"] = [
+            "url": "http://previews.example.com/lora.png",
+            "sha256": String(repeating: "b", count: 64),
+            "width": 512,
+            "height": 512,
+        ]
+        let bad = try CatalogFixture.catalogJSON(shelf: [entry])
+        do {
+            _ = try Catalog.decodeValidated(bad)
+            Issue.record("an http shelf preview was accepted")
+        } catch let error as CatalogError {
+            guard case .invalid = error else {
+                Issue.record("expected invalid, got \(error)")
+                return
+            }
+        }
+    }
+}

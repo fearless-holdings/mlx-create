@@ -219,6 +219,8 @@ public final class AppModel {
     let license = LicensePrompt()
     private let installTransport: (any ModelTransport)?
     private let catalogStore: CatalogStore?
+    /// The shared preview-picture cache (D66). Nil in tests that do not need it.
+    let previewStore: PreviewImageStore?
     let queue: JobQueue
     let executor: JobExecutor
     let composer: GenerationComposer
@@ -250,6 +252,7 @@ public final class AppModel {
         catalog: Catalog? = nil,
         transport: (any ModelTransport)? = nil,
         catalogStore: CatalogStore? = nil,
+        previewStore: PreviewImageStore? = nil,
         civitaiTransport: (any CivitaiTransport)? = nil,
         civitaiFileTransport: (any CivitaiFileTransport)? = nil,
         civitaiKeychain: any CivitaiKeyStore = CivitaiKeychain(),
@@ -268,6 +271,7 @@ public final class AppModel {
         self.defaults = defaults
         self.installTransport = transport
         self.catalogStore = catalogStore
+        self.previewStore = previewStore
         self.memoryTier = memoryTier
         let queue = JobQueue(store: store)
         self.queue = queue
@@ -306,7 +310,8 @@ public final class AppModel {
         browser = ModelBrowserModel(
             catalog: catalog, installs: installs,
             weightsRoot: URL(fileURLWithPath: weightsPath, isDirectory: true),
-            workingSetGB: ModelBrowserModel.systemUsableWorkingSetGB(), engineModelIDs: [], license: license)
+            workingSetGB: ModelBrowserModel.systemUsableWorkingSetGB(), engineModelIDs: [], license: license,
+            previewStore: previewStore)
         civitai.connect(
             selection: { [weak self] in self?.civitaiSelection },
             libraryChanged: { [weak self] in
