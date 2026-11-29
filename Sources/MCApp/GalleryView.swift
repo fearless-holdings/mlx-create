@@ -175,7 +175,7 @@ private struct GalleryFilterList: View {
                         }
                     }
                 }
-                section("LoRAs (all of)", isEmpty: model.galleryFacets.loras.isEmpty, empty: "No LoRAs used with these") {
+                section("Styles (all of)", isEmpty: model.galleryFacets.loras.isEmpty, empty: "No styles used with these") {
                     ForEach(model.galleryFacets.loras) { lora in
                         row(lora.name, isOn: model.galleryLoRAFilter.contains(lora.sha256)) {
                             Task { await model.toggleGalleryLoRA(lora.sha256) }

@@ -62,13 +62,13 @@ enum CivitaiFileRule {
         let header = try SafetensorsHeader.read(prefixAndHeader: prefixAndHeader, totalFileSize: totalFileSize)
         switch registry.classifyLoRA(tensors: header.shapes) {
         case .unmatched:
-            throw CivitaiFileRefusal(reason: "This file doesn't match any model family that accepts LoRAs.")
+            throw CivitaiFileRefusal(reason: "This file doesn't match any model family that accepts styles.")
         case .ambiguous:
             throw CivitaiFileRefusal(reason: "This file matches more than one supported model, so it can't be added safely.")
         case .family(let id, let variant):
             if let selection, selection.family.id == id, let wanted = selection.variant, let found = variant, wanted != found {
                 throw CivitaiFileRefusal(
-                    reason: "This LoRA is for the \(found) size, but the selected model is the \(wanted) size.")
+                    reason: "This style is for the \(found) size, but the selected model is the \(wanted) size.")
             }
             return CivitaiFileMatch(family: id, variant: variant)
         }

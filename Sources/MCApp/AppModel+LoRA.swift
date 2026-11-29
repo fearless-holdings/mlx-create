@@ -140,7 +140,7 @@ extension AppModel {
     /// file never stops the rest. Cancelling stops before the next file; files already copied stay in the library.
     public func importLoRAs(urls: [URL]) async -> LoRAImportSummary {
         guard loraImportProgress == nil else {
-            loraNotice = "Another LoRA import is still running. Wait for it to finish, then try again."
+            loraNotice = "Another style import is still running. Wait for it to finish, then try again."
             return LoRAImportSummary()
         }
         loraImportCancelRequested = false
@@ -260,7 +260,7 @@ extension AppModel {
         if loraSlots.contains(where: { $0.id == id }) { return true }
         let capacity = loraCapacity
         guard loraSlots.count < capacity else {
-            loraNotice = "A job can use up to \(capacity) LoRAs. Remove one to add another."
+            loraNotice = "A job can use up to \(capacity) styles. Remove one to add another."
             return false
         }
         loraSlots.append(LoRAStackSlot(id: id, requestedWeight: weight))
@@ -379,7 +379,7 @@ extension AppModel {
         let capacity = loraCapacity
         if slots.count > capacity {
             slots.removeLast(slots.count - capacity)
-            notes.append("Only \(capacity) LoRAs fit this model, so the rest were left out.")
+            notes.append("Only \(capacity) styles fit this model, so the rest were left out.")
         }
         if !missing.isEmpty {
             notes.append("Not installed: \(missing.joined(separator: ", ")) — left out.")

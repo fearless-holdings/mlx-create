@@ -90,7 +90,7 @@ public enum CivitaiDownloadError: Error, Sendable, Equatable, LocalizedError {
         switch self {
         case .tooLarge(let size, let cap):
             let style = ByteCountFormatStyle(style: .file)
-            return "This LoRA is \(size.formatted(style)), over the \(cap.formatted(style)) limit."
+            return "This style is \(size.formatted(style)), over the \(cap.formatted(style)) limit."
         case .insufficientDisk(let needed, let available):
             let style = ByteCountFormatStyle(style: .file)
             return

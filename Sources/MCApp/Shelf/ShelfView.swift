@@ -19,11 +19,11 @@ struct ShelfView: View {
             if familyID == nil {
                 ContentUnavailableView(
                     "No model selected", systemImage: "square.stack.3d.up",
-                    description: Text("Pick a model to see the LoRAs vouched for it."))
+                    description: Text("Pick a model to see the styles vouched for it."))
             } else if rows.isEmpty {
                 ContentUnavailableView(
                     "Nothing on the shelf yet", systemImage: "square.stack.3d.up",
-                    description: Text("There are no vouched LoRAs for this model."))
+                    description: Text("There are no vouched styles for this model."))
             } else {
                 List(rows) { row in
                     ShelfRowView(model: model, row: row)

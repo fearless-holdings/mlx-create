@@ -12,7 +12,7 @@ struct LoRASection: View {
             // A plain stack, not a grouped Form: the header and rows sit on the composer's leading edge with no
             // extra boxed fill around them (P01).
             VStack(alignment: .leading, spacing: MCSpacing.group) {
-                Text("LoRAs")
+                Text("Styles")
                     .font(.mcSupporting)
                     .foregroundStyle(.secondary)
                 ForEach(model.loraStack) { row in
@@ -31,12 +31,12 @@ struct LoRASection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.loraMemoryHint {
-                    Text("Many LoRAs use extra memory on this Mac.")
+                    Text("Many styles use extra memory on this Mac.")
                         .font(.mcSupporting)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.loraAddEnabled {
-                    Button("Add LoRA…") {
+                    Button("Add Style…") {
                         model.isLoRALibraryPresented = true
                     }
                 }

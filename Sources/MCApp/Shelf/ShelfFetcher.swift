@@ -19,7 +19,7 @@ enum ShelfFetchError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notFound: "This LoRA is no longer available."
+        case .notFound: "This style is no longer available."
         case .changed: "The source changed this file since it was vouched for, so it was not downloaded."
         case .failed(let message): message
         }

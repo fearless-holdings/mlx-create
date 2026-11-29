@@ -143,7 +143,7 @@ struct FailureCard: View {
                 }
                 .buttonStyle(.bordered)
                 if model.offersRemoveRejectedLoRAs(for: job) {
-                    Button("Remove LoRAs from Stack") {
+                    Button("Remove Styles from Stack") {
                         model.removeRejectedLoRAs(from: job)
                     }
                     .buttonStyle(.borderedProminent)

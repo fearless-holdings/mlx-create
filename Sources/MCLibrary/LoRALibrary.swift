@@ -30,12 +30,12 @@ public enum LoRAImportError: Error, LocalizedError, Sendable, Equatable {
             error.errorDescription
         case .unmatched(let names):
             names.isEmpty
-                ? "This file doesn't match any installed model family, and no family accepts LoRAs yet."
-                : "This file doesn't match a supported model. LoRAs work with: \(names.joined(separator: ", "))."
+                ? "This file doesn't match any installed model family, and no family accepts styles yet."
+                : "This file doesn't match a supported model. Styles work with: \(names.joined(separator: ", "))."
         case .ambiguous(let ids):
             "This file matches more than one supported model (\(ids.joined(separator: ", "))), so it can't be imported safely."
         case .copyFailed(let reason):
-            "The LoRA could not be copied into the library: \(reason)"
+            "The style could not be copied into the library: \(reason)"
         }
     }
 }
@@ -49,8 +49,8 @@ public enum LoRADeleteError: Error, LocalizedError, Sendable, Equatable {
         switch self {
         case .inUseByJob(let count):
             count == 1
-                ? "A queued, running, paused or retryable job uses this LoRA. Cancel or finish the job first."
-                : "\(count) queued, running, paused or retryable jobs use this LoRA. Cancel or finish them first."
+                ? "A queued, running, paused or retryable job uses this style. Cancel or finish the job first."
+                : "\(count) queued, running, paused or retryable jobs use this style. Cancel or finish them first."
         }
     }
 }
@@ -219,11 +219,11 @@ extension LibraryStore {
                 let fileName = "\(commit.sha256.prefix(10))-\(Self.fileSlug(finalName)).safetensors"
                 let relativePath = paths.loraRelativePath(family: commit.family, fileName: fileName)
                 guard LibraryPaths.isValidLoRARelativePath(relativePath) else {
-                    throw LoRAImportError.copyFailed(reason: "\(fileName) is not a LoRA path")
+                    throw LoRAImportError.copyFailed(reason: "\(fileName) is not a style file")
                 }
                 // A row that already owns this path has another hash with the same prefix. Never overwrite its file.
                 guard try LoRARecord.filter(Column("relative_path") == relativePath).fetchCount(db) == 0 else {
-                    throw LoRAImportError.copyFailed(reason: "\(fileName) already belongs to another LoRA")
+                    throw LoRAImportError.copyFailed(reason: "\(fileName) already belongs to another style")
                 }
                 let directory = paths.loraDirectory(family: commit.family)
                 let finalURL = directory.appending(path: fileName)
