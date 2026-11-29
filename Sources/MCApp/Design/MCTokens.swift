@@ -134,6 +134,14 @@ enum MCTone {
                 ? NSColor(white: 1, alpha: 0.9)
                 : NSColor(white: 0, alpha: 0.55)
         })
+    /// The backing disc behind the making ring (W2): Safelight against the bare card fill measures under 3:1, so
+    /// the ring sits on a light or dark disc the arc always clears (D62).
+    static let ringBacking = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(white: 0, alpha: 0.55)
+                : NSColor(white: 1, alpha: 0.9)
+        })
 }
 
 extension View {

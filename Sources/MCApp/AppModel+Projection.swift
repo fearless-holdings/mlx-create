@@ -213,12 +213,23 @@ extension AppModel {
         // running state lets both go, so a retry that runs again times and estimates afresh.
         if job.status == .running {
             if runningStartedAt[job.id] == nil { runningStartedAt[job.id] = Date() }
-            if runningEstimatedSeconds[job.id] == nil, let estimate = await runningEstimate(for: job) {
-                runningEstimatedSeconds[job.id] = estimate
+            // The estimate is attempted once per run (W2): without a reference timing the result is nil, and
+            // re-awaiting it on every projection would redo the pass on every progress event and suspend the
+            // projection itself. The attempt lands the value when it finishes; the tile reads it on the next tick.
+            if !runningEstimateAttempts.contains(job.id) {
+                runningEstimateAttempts.insert(job.id)
+                let jobID = job.id
+                Task {
+                    let estimate = await self.runningEstimate(for: job)
+                    if let estimate, self.runningEstimateAttempts.contains(jobID) {
+                        self.runningEstimatedSeconds[jobID] = estimate
+                    }
+                }
             }
         } else {
             runningStartedAt.removeValue(forKey: job.id)
             runningEstimatedSeconds.removeValue(forKey: job.id)
+            runningEstimateAttempts.remove(job.id)
         }
         return JobItem(
             id: job.id,

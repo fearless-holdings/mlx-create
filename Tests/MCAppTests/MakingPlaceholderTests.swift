@@ -45,4 +45,27 @@ import Testing
     @Test func captionIsNilWhenNothingIsKnown() {
         #expect(MakingPlaceholder.caption(for: nil) == nil)
     }
+
+    @Test func theRingFollowsTheEstimateBeforeTheStepsMove() {
+        // 5 s into a 20 s estimate at step 0 of 4: a quarter full, where step/total would still read zero.
+        #expect(MakingPlaceholder.ringProgress(step: 0, total: 4, elapsed: 5, estimate: 20) == 0.25)
+    }
+
+    @Test func theRingNeverTrailsTheSteps() {
+        // The estimate says a tenth, the steps already say half.
+        #expect(MakingPlaceholder.ringProgress(step: 2, total: 4, elapsed: 2, estimate: 20) == 0.5)
+    }
+
+    @Test func theRingCapsAt95UntilTheImageLands() {
+        #expect(MakingPlaceholder.ringProgress(step: 0, total: 4, elapsed: 30, estimate: 20) == 0.95)
+    }
+
+    @Test func theRingFallsBackToStepsWithoutAnEstimate() {
+        #expect(MakingPlaceholder.ringProgress(step: 1, total: 4, elapsed: 5, estimate: nil) == 0.25)
+    }
+
+    @Test func theRingIsIndeterminateBeforeTheFirstStepWithoutAnEstimate() {
+        #expect(MakingPlaceholder.ringProgress(step: 0, total: 4, elapsed: 5, estimate: nil) == nil)
+        #expect(MakingPlaceholder.ringProgress(step: 0, total: 0, elapsed: 0, estimate: nil) == nil)
+    }
 }
