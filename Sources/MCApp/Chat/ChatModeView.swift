@@ -14,6 +14,7 @@ struct ChatModeView: View {
     /// Whether this view actually presented setup. The readiness announcement belongs only to that transition; on an
     /// already-set-up launch `chatReady` still passes false-to-true when the first refresh lands.
     @State private var showedSetup = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -34,6 +35,9 @@ struct ChatModeView: View {
                                 containerHeight = height
                             }
                     }
+                    .animation(
+                        reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 1),
+                        value: model.chat.largeImageID != nil)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -47,10 +51,20 @@ struct ChatModeView: View {
         }
     }
 
+    /// The large view's entrance (W6): it fades in scaling from 0.96 and closes with a fade — the fallback every
+    /// open path shares, also what Reduce Motion gets as a plain crossfade at 0.15 s.
+    private var largeTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.96)), removal: .opacity)
+    }
+
     @ViewBuilder
     private var content: some View {
         if let imageID = model.chat.largeImageID {
             ChatLargeImage(model: model, imageID: imageID, bottomPadding: containerHeight)
+                .transition(largeTransition)
         } else {
             GalleryView(model: model, pending: model.pendingTiles, bottomInset: containerHeight)
         }

@@ -209,6 +209,7 @@ struct GenerationPanel: View {
                 Task { await model.generate() }
             }
             .buttonStyle(.borderedProminent)
+            .mcPressEffect()
             .controlSize(.large)
             // Tahoe's prominent capsule hugs its title; only .buttonSizing makes it take the row's width.
             .buttonSizing(.flexible)

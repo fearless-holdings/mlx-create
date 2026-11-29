@@ -65,7 +65,7 @@ struct ChatContainer: View {
         .shadow(
             color: .black.opacity(MCShadow.panelOpacity), radius: MCShadow.panelRadius, y: MCShadow.panelY
         )
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: unfurled)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: unfurled)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chatContainer")
         .onAppear {
@@ -220,6 +220,7 @@ struct ChatContainer: View {
                 .background(prominent ? AnyShapeStyle(MCTone.selection) : AnyShapeStyle(MCTone.cardFill), in: Circle())
         }
         .buttonStyle(.plain)
+        .mcPressEffect()
         .accessibilityLabel(label)
     }
 
