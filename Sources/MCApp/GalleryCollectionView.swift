@@ -176,10 +176,17 @@ struct GalleryCollection: NSViewRepresentable {
 
             // W1: only images this update inserts — and only images `prependImage` recorded — enter with the
             // scale-and-fade. Anything else in the landed set aged out through a reload, a filter or a switch and
-            // must enter plainly, so the whole set is consumed here either way.
+            // must enter plainly, so the whole set is consumed here either way. The consume mutates the model, so
+            // it is deferred out of the view update: mutating observable state synchronously here re-invalidates
+            // the view and spins the main runloop forever.
             let inserted = Set(ids).subtracting(shownIDs)
-            let landed = model.newlyLandedImageIDs.intersection(inserted)
-            model.newlyLandedImageIDs.removeAll()
+            let recorded = model.newlyLandedImageIDs
+            let landed = recorded.intersection(inserted)
+            if !recorded.isEmpty {
+                DispatchQueue.main.async {
+                    model.newlyLandedImageIDs.subtract(recorded)
+                }
+            }
 
             guard ids != shownIDs || !changed.isEmpty || !landed.isEmpty else {
                 serveScrollToTop()
