@@ -1,33 +1,52 @@
 import SwiftUI
 
-/// The placeholder tile a queued or running chat job leaves in the gallery (R6, KTD10): the card fill with the job's
-/// progress. It is never selectable and answers no click.
+/// The placeholder tile a queued or running chat job leaves in the gallery (R6, KTD10, W2): `MakingPlaceholder`
+/// at the job's aspect. It is never selectable and answers no click. A 1 s ticker re-reads the time-left count
+/// inside the cell, so counting down never drives model updates.
 struct PendingTileCell: View {
     let tile: PendingTile
 
     var body: some View {
-        RoundedRectangle(cornerRadius: MCRadius.card)
-            .fill(MCTone.cardFill)
-            .overlay {
-                if let step = tile.step, let total = tile.total, total > 0 {
-                    ProgressView(value: Double(step), total: Double(total))
-                        .progressViewStyle(.circular)
-                } else {
-                    ProgressView()
-                        .progressViewStyle(.circular)
-                        .controlSize(.small)
-                }
-            }
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            MakingPlaceholder(
+                aspectRatio: aspect,
+                state: state(at: context.date)
+            )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
+            .accessibilityLabel(label(at: context.date))
             .accessibilityAddTraits(.isImage)
+        }
     }
 
-    /// "Image being made, step 3 of 8" while the step is known; plainer when it is not or the tile only waits.
-    private var label: String {
-        if let step = tile.step, let total = tile.total, total > 0 {
-            return "Image being made, step \(step) of \(total)"
+    private var aspect: CGFloat {
+        guard tile.width > 0, tile.height > 0 else { return 1 }
+        return CGFloat(tile.width) / CGFloat(tile.height)
+    }
+
+    private func secondsLeft(at date: Date) -> Double? {
+        guard tile.isRunning else { return nil }
+        let elapsed = tile.startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0
+        return MakingPlaceholder.secondsLeft(
+            step: tile.step ?? 0, total: tile.total ?? 0, elapsed: elapsed, estimate: tile.estimatedSeconds)
+    }
+
+    private func state(at date: Date) -> MakingPlaceholder.State {
+        guard tile.isRunning else { return .waiting }
+        return .running(step: tile.step ?? 0, total: max(tile.total ?? 1, 1), secondsLeft: secondsLeft(at: date))
+    }
+
+    /// "Image being made, step 3 of 8, about 12 seconds left" while the step is known; plainer when it is not or
+    /// the tile only waits.
+    private func label(at date: Date) -> String {
+        var base: String
+        if let step = tile.step, let total = tile.total, total > 0, tile.isRunning {
+            base = "Image being made, step \(step) of \(total)"
+        } else {
+            base = tile.isRunning ? "Image being made" : "Image waiting to be made"
         }
-        return tile.isRunning ? "Image being made" : "Image waiting to be made"
+        if let left = secondsLeft(at: date) {
+            base += ", about \(Int(ceil(left))) seconds left"
+        }
+        return base
     }
 }

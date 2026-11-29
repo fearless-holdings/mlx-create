@@ -41,6 +41,18 @@ extension AppModel {
         return await speedEstimate(modelID: model.id, reference: referenceTiming(for: model.id), setup: setup)
     }
 
+    /// The estimated seconds for one image of a running job, from its request's size, steps (or the family default)
+    /// and frozen stack count (W2, D62). Nil when no baseline or reference timing exists.
+    func runningEstimate(for job: Job) async -> Double? {
+        guard let family = registry.families.first(where: { $0.id == job.request.family }) else { return nil }
+        let setup = TimingSetup(
+            width: job.request.width, height: job.request.height,
+            steps: job.request.steps ?? family.steps.defaultSteps,
+            loraCount: job.request.loras?.count ?? 0)
+        return await speedEstimate(modelID: job.request.modelID, reference: referenceTiming(for: job.request.modelID), setup: setup)?
+            .seconds
+    }
+
     /// Rebuilds the browser's per-model estimates and tells views to re-read the composer's. Overlapping calls
     /// coalesce into one more pass, so an older, slower pass never overwrites a newer result. Every call returns only
     /// after a pass that started after it has landed.

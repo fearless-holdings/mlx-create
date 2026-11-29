@@ -12,6 +12,28 @@ struct PendingTile: Identifiable, Equatable, Sendable {
     let isRunning: Bool
     let step: Int?
     let total: Int?
+    /// The render size the job asked for, so the tile can take its aspect (W2, D62).
+    let width: Int
+    let height: Int
+    /// When the running job was first seen running; nil for waiting tiles.
+    let startedAt: Date?
+    /// The once-per-run estimate for one image, in seconds; nil for waiting tiles and without a reference.
+    let estimatedSeconds: Double?
+
+    init(
+        id: UUID, jobID: UUID, isRunning: Bool, step: Int?, total: Int?,
+        width: Int = 0, height: Int = 0, startedAt: Date? = nil, estimatedSeconds: Double? = nil
+    ) {
+        self.id = id
+        self.jobID = jobID
+        self.isRunning = isRunning
+        self.step = step
+        self.total = total
+        self.width = width
+        self.height = height
+        self.startedAt = startedAt
+        self.estimatedSeconds = estimatedSeconds
+    }
 
     /// `id` as the diffable data source keys it: `jobID`'s bytes, last two replaced by the image's index in the batch.
     static func id(jobID: UUID, index: Int) -> UUID {
@@ -52,7 +74,11 @@ extension AppModel {
                         jobID: job.id,
                         isRunning: isRunningTile,
                         step: isRunningTile ? job.step : nil,
-                        total: isRunningTile ? job.total : nil))
+                        total: isRunningTile ? job.total : nil,
+                        width: job.width,
+                        height: job.height,
+                        startedAt: isRunningTile ? runningStartedAt[job.id] : nil,
+                        estimatedSeconds: isRunningTile ? runningEstimatedSeconds[job.id] : nil))
             }
         }
         tiles.reverse()

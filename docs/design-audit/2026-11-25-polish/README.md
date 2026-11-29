@@ -150,6 +150,8 @@ Resolution — one stacked branch off `main` (`gh stack`, bottom to top):
 
 Resolutions:
 
+- **W2 — in progress (`notch3/making`).** `MakingPlaceholder` (shimmer + truthful step ring + time-left caption, Reduce Motion aware) now backs the gallery's pending tile; layer 3 reuses it in the conversation strip. `PendingTile` carries the job's width/height, the running tile's `startedAt` and a once-per-run seconds estimate from the D48 machinery; a 1 s `TimelineView` in the cell re-reads the countdown without touching the model. Contrast numbers land with the layer-3 captures.
+
 - **W7 — done (`notch3/styles`).** Every user-facing LoRA string now reads Style/Styles: the sheet title, its menu item ("Styles…"), the composer section, "Add Style…", the stack and import errors, failure-card copy, the Civitai tab's labels, the shelf's empty states and the accessibility labels. "LoRA" stays in identifiers, logs, on-disk folder names, PNG metadata, the catalog, the agent/enhancer LLM prompts and the HLD/LLDs. Full `swift test` passes.
 
 Also seen, not specced: macOS inline predictive text completes words in the Chat field (a stray "The " appeared after sending, `13-chat-batch-rendering_large_light`). Verify, and if confirmed, consider `.textInputSuggestions` / `NSTextView.inlinePredictionType = .no` for the prompt fields.
