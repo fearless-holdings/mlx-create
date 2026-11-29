@@ -54,14 +54,16 @@ private let riPairPlan =
         let chat = harness.model.chat!
         // The entrance is recorded only once the grid is up: the first load shows the image anyway.
         await harness.model.reload()
+        try await eventually { harness.model.galleryLoaded }
         #expect(harness.model.newlyLandedImageIDs.isEmpty)
 
         await chat.send(text: "two foxes")
         await chat.turnTask?.value
         try await eventually { chat.phase == .idle }
-        // No collection view runs in the harness, so the entrance ids stay recorded: proof they came from the
+        // The store write lands before the model's projection of it, so wait on the projection itself. No
+        // collection view runs in the harness, so the entrance ids stay recorded: proof they came from the
         // landing path. A direct store write (import, tests) never lands in the set.
-        #expect(harness.model.newlyLandedImageIDs.count == 2)
+        try await eventually { harness.model.newlyLandedImageIDs.count == 2 }
     }
 
     @Test func aDirectStoreWriteRecordsNoEntrance() async throws {
