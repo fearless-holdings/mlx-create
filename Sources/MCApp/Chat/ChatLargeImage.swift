@@ -57,8 +57,10 @@ struct ChatLargeImage: View {
             model.stepImageSelection(from: imageID, by: press.key == .leftArrow ? -1 : 1)
             return .handled
         }
-        // Focus once, on appear: a new image landing in the open view must not pull focus out of the Chat input.
-        .onAppear { focused = true }
+        // Focus once, on appear: a new image landing in the open view must not pull focus out of the Chat input,
+        // and an auto-opened view (D63) never takes it — the user is typing in the input, not looking for keys here.
+        // Esc still reaches Close through the button's `.cancelAction`.
+        .onAppear { if !model.chat.largeOpenedAutomatically { focused = true } }
         .task(id: imageID) { await resolve() }
         // A delete or a filter change can take the image out of the loaded page; re-resolve closes the view then.
         .onChange(of: model.galleryImages) { Task { await resolve() } }

@@ -58,6 +58,9 @@ enum MCSize {
     static let emptyStateMaxWidth: CGFloat = 520
     /// The Chat container's width (D54, R2: "about 700 pt").
     static let chatContainerWidth: CGFloat = 700
+
+    /// Height of a result strip thumbnail in the conversation (D62).
+    static let chatResultThumbHeight: CGFloat = 72
     /// The fraction of the window's height an unfurled conversation takes (D54, R3: "two thirds").
     static let chatUnfurledFraction: CGFloat = 2.0 / 3.0
     /// The tallest a license text inside a chat download card grows (KTD15).

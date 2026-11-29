@@ -97,13 +97,14 @@ private let lfPairPlan =
         #expect(harness.model.chat!.largeImageID == images.last?.id)
     }
 
-    @Test func nothingOpenLargeStaysNothing() async throws {
+    @Test func nothingOpenLargeAutoOpensTheSingleImage() async throws {
+        // D63 amends D54 here: the single image of a turn sent with nothing open opens large by itself.
         let harness = try await chatHarness(
             script: chatImageNow, chat: { _, _ in planReply(lfFirstPlan) })
         #expect(harness.model.chat!.largeImageID == nil)
 
-        _ = try await turn(harness, "a sitting fox")
-        #expect(harness.model.chat!.largeImageID == nil)
+        let images = try await turn(harness, "a sitting fox")
+        #expect(harness.model.chat!.largeImageID == images.first?.id)
     }
 
     @Test func aFilteredOutLandingStillTakesTheLargeView() async throws {

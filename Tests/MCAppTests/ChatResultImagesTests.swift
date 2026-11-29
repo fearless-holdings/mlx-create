@@ -1,0 +1,72 @@
+import Foundation
+import Testing
+
+@testable import MCApp
+
+/// The result strip's data (D62): the conversation caches each result job's images in batch order beside the job and
+/// the count, refreshed as images land, and a deleted image drops out of the strip.
+private let riPairPlan =
+    #"{"intent":"","text":"Two foxes.","action":"generate","model":"m1","prompt":"a sitting fox","size":"square","seed":"new","loras":[],"count":2}"#
+
+@MainActor @Suite struct ChatResultImagesTests {
+    @Test func aFinishedBatchCachesBothImagesInOrder() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) })
+        let chat = harness.model.chat!
+
+        await chat.send(text: "two foxes")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+
+        let result = chat.messages.last { message in
+            if case .result = message.body { return true }
+            return false
+        }
+        let jobID = try #require(result?.jobID)
+        let stored = try await harness.store.images(jobID: jobID)
+        #expect(stored.count == 2)
+        #expect(chat.resultImages[jobID]?.map(\.id) == stored.map(\.id))
+        #expect(chat.resultCounts[jobID] == 2)
+    }
+
+    @Test func aDeletedImageDropsOutOfTheStripCache() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) })
+        let chat = harness.model.chat!
+
+        await chat.send(text: "two foxes")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+        let jobID = try #require(chat.resultImages.keys.first)
+        let first = try #require(chat.resultImages[jobID]?.first)
+
+        await harness.model.reload()
+        harness.model.gallerySelection = [first.id]
+        await harness.model.deleteSelected()
+        #expect(chat.resultImages[jobID]?.contains { $0.id == first.id } == false)
+        #expect(chat.resultImages[jobID]?.count == 1)
+        #expect(chat.resultCounts[jobID] == 1)
+    }
+
+    @Test func aLandedImageIsRecordedForTheEntrance() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) })
+        let chat = harness.model.chat!
+        // The entrance is recorded only once the grid is up: the first load shows the image anyway.
+        await harness.model.reload()
+        #expect(harness.model.newlyLandedImageIDs.isEmpty)
+
+        await chat.send(text: "two foxes")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+        // No collection view runs in the harness, so the entrance ids stay recorded: proof they came from the
+        // landing path. A direct store write (import, tests) never lands in the set.
+        #expect(harness.model.newlyLandedImageIDs.count == 2)
+    }
+
+    @Test func aDirectStoreWriteRecordsNoEntrance() async throws {
+        let harness = try await chatHarness()
+        _ = try await harness.saveImage(prompt: "a sitting fox")
+        #expect(harness.model.newlyLandedImageIDs.isEmpty)
+    }
+}

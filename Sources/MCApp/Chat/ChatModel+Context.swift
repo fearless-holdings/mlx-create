@@ -193,7 +193,11 @@ extension ChatModel {
             image = pinned
             explicit = true
         }
-        if image == nil, let largeImageID, let large = try? await app.store.image(id: largeImageID) {
+        // An auto-opened large view (D63) is not a choice the user made: it stays the implicit fallback's business,
+        // which lands on the same image without the explicit mark.
+        if image == nil, let largeImageID, !largeOpenedAutomatically,
+            let large = try? await app.store.image(id: largeImageID)
+        {
             image = large
             explicit = true
         }

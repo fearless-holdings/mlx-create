@@ -34,9 +34,11 @@ private let selNextPlan =
             script: chatImageNow,
             chat: { number, _ in number == 1 ? planReply(selFirstPlan) : planReply(selNextPlan) })
 
-        // Turn 1 lands image A; the user clicks it, which selects it as the picture they mean.
+        // Turn 1 lands image A and opens it large by itself (D63); the user closes that view — the scenario here
+        // is the grid, not the large view — and clicks the tile, which selects it as the picture they mean.
         let firstImages = try await turn(harness, "a sitting fox")
         let imageA = try #require(firstImages.first)
+        harness.model.chat!.largeImageID = nil
         harness.model.selectGalleryImage(imageA.id, click: .plain)
         #expect(harness.model.gallerySelection == [imageA.id])
 
@@ -46,7 +48,8 @@ private let selNextPlan =
         #expect(harness.model.gallerySelection.isEmpty)
         #expect(harness.model.selection == imageB.id)
 
-        // Turn 3's referent is the implicit newest-image fallback — B — not the cleared click.
+        // Turn 2's auto-opened large view is not a choice the user made either, so turn 3's referent is the
+        // implicit newest-image fallback — B — not the cleared click and not the automatic open.
         let context = await harness.model.chat!.buildContext(history: [], newUserText: "make it jump")
         #expect(context.referent?.isExplicit == false)
         #expect(context.referent?.settings == imageB.settings)
