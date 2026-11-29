@@ -48,6 +48,8 @@ struct GalleryCollection: NSViewRepresentable {
         /// The selection the items were last configured with, so changes reconfigure only the affected items.
         private var appliedSelection: Set<UUID> = []
         private var isFullWindow = false
+        /// The scroll-to-top requests already served (D63); a batch's first image bumps the model's counter once.
+        private var lastScrollToTopRequest = 0
 
         /// Gallery mode opens with the grid focused, so Return and the arrow keys work before the first click. The view may not
         /// be in a window yet when the mode is restored at launch, so the focus move waits for the next run-loop turn.
@@ -171,7 +173,18 @@ struct GalleryCollection: NSViewRepresentable {
             imagesByID = newByID
             pendingByID = newPendingByID
             appliedSelection = selection
-            guard ids != shownIDs || !changed.isEmpty else { return }
+
+            // W1: only images this update inserts — and only images `prependImage` recorded — enter with the
+            // scale-and-fade. Anything else in the landed set aged out through a reload, a filter or a switch and
+            // must enter plainly, so the whole set is consumed here either way.
+            let inserted = Set(ids).subtracting(shownIDs)
+            let landed = model.newlyLandedImageIDs.intersection(inserted)
+            model.newlyLandedImageIDs.removeAll()
+
+            guard ids != shownIDs || !changed.isEmpty || !landed.isEmpty else {
+                serveScrollToTop()
+                return
+            }
 
             if ids != shownIDs {
                 var snapshot = NSDiffableDataSourceSnapshot<Section, UUID>()
@@ -179,9 +192,65 @@ struct GalleryCollection: NSViewRepresentable {
                 snapshot.appendItems(ids, toSection: .main)
                 applyKeepingScroll(snapshot, dataSource: dataSource) { [weak self] in
                     self?.reconfigureVisible(changed, dataSource: dataSource)
+                    self?.animateLanded(landed, dataSource: dataSource)
                 }
             } else {
                 reconfigureVisible(changed, dataSource: dataSource)
+                animateLanded(landed, dataSource: dataSource)
+            }
+            serveScrollToTop()
+        }
+
+        /// A batch's first image landing away from the top scrolls the grid back so the request's group shows (D63):
+        /// animated, unless Reduce Motion is on.
+        private func serveScrollToTop() {
+            guard model.galleryScrollToTopRequest != lastScrollToTopRequest else { return }
+            lastScrollToTopRequest = model.galleryScrollToTopRequest
+            guard let scrollView else { return }
+            let clip = scrollView.contentView
+            let target = NSPoint(x: clip.bounds.minX, y: 0)
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                clip.scroll(to: target)
+                scrollView.reflectScrolledClipView(clip)
+            } else {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.3
+                    clip.animator().setBoundsOrigin(target)
+                }
+            }
+        }
+
+        /// The one-time entrance of images that just landed (W1): a short scale-and-fade spring, or a plain fade
+        /// under Reduce Motion. Items not visible yet are left alone; they scroll in already settled.
+        private func animateLanded(_ ids: Set<UUID>, dataSource: NSCollectionViewDiffableDataSource<Section, UUID>) {
+            guard !ids.isEmpty, let collectionView else { return }
+            collectionView.layoutSubtreeIfNeeded()
+            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            for id in ids {
+                guard let indexPath = dataSource.indexPath(for: id), let item = collectionView.item(at: indexPath)
+                else { continue }
+                let view = item.view
+                view.wantsLayer = true
+                guard let layer = view.layer else { continue }
+
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = 0
+                fade.toValue = 1
+                fade.duration = reduceMotion ? 0.2 : 0.35
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                layer.opacity = 1
+                layer.add(fade, forKey: "mc-landed-fade")
+
+                guard !reduceMotion else { continue }
+                let spring = CASpringAnimation(keyPath: "transform")
+                spring.fromValue = NSValue(caTransform3D: CATransform3DMakeScale(0.92, 0.92, 1))
+                spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+                spring.mass = 1
+                spring.stiffness = 220
+                spring.damping = 24
+                spring.duration = 0.35
+                layer.transform = CATransform3DIdentity
+                layer.add(spring, forKey: "mc-landed-scale")
             }
         }
 

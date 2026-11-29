@@ -90,6 +90,11 @@ public final class AppModel {
     public internal(set) var runningProgress: RunningProgress?
     private var warmingModelID: String?
     var lastProgressJobID: UUID?
+    /// Bumped when a chat batch's first image lands with the grid scrolled away: the collection view scrolls back
+    /// to the top once, so the request's group is in view (D63).
+    var galleryScrollToTopRequest = 0
+    /// Ids of images that just landed and have not entered the grid yet, for the one-time tile entrance (W1).
+    var newlyLandedImageIDs: Set<UUID> = []
     /// When the current image of each running job started, for the pending tile's time-left count (W2, D62).
     /// A batch moves the baseline on every save, so the next image never inherits the finished one's elapsed time.
     var runningStartedAt: [UUID: Date] = [:]
@@ -138,7 +143,11 @@ public final class AppModel {
     /// The main window's view mode (D54, KTD9). Stored as the case's name; a value the old Boolean wrote still reads
     /// back (``MainWindowMode.stored(in:key:)``).
     public var windowMode: MainWindowMode = .chat {
-        didSet { defaults.set(windowMode.rawValue, forKey: Self.windowModeDefaultsKey) }
+        didSet {
+            defaults.set(windowMode.rawValue, forKey: Self.windowModeDefaultsKey)
+            // A mode change disarms a waiting auto-open (D63).
+            if windowMode != oldValue { chat?.noteViewChange() }
+        }
     }
     /// The gallery fills the window in every mode but Canvas (D54): Chat and Gallery share the full-window layout.
     var showsFullGallery: Bool { windowMode != .canvas }

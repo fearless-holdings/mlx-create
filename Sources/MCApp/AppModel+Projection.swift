@@ -228,6 +228,8 @@ extension AppModel {
             // Before the first gallery load there is nothing to prepend to, and that load reads the image anyway.
             if galleryLoaded, !galleryImages.contains(where: { $0.id == imageID }) {
                 galleryImages.insert(image, at: 0)
+                // Only a landing image enters with the scale-and-fade (W1): paging, reloads and switches never record here.
+                newlyLandedImageIDs.insert(imageID)
             }
             await refreshGalleryMeta()
         } catch {
