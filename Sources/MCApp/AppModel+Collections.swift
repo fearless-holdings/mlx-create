@@ -79,6 +79,8 @@ extension AppModel {
         canvasFallbackImageID = nil
         // The large image is part of the conversation the collection held (D54); a switch closes it.
         chat?.largeImageID = nil
+        // …and the switch itself disarms a waiting auto-open even when nothing was open (D63).
+        chat?.noteViewChange()
         // The search and filters belong to the collection they were set in (R14).
         resetGalleryQuery()
         galleryRevision += 1

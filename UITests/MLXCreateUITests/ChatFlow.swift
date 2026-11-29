@@ -132,7 +132,19 @@ extension SmokeSession {
         step("The image reaches the gallery") {
             require(imageTiles.firstMatch, within: 300, "the generated tile never appeared")
         }
+        step("The single result opens large by itself") {
+            // D63: a one-image turn sent with nothing open opens large on its own, and the conversation's result
+            // strip carries the image as a button (D62).
+            require(shownImage, within: 60, "the single result did not open large by itself")
+            require(app.buttons["Close"], "the auto-opened large view has no Close button")
+            XCTAssertTrue(
+                eventually { self.app.buttons["Image 1 of 1"].exists },
+                "the result strip's \"Image 1 of 1\" button is missing")
+            app.buttons["Close"].click()
+            XCTAssertTrue(eventually { !self.shownImage.exists }, "Close did not dismiss the auto-opened large view")
+        }
         step("Open the image large") {
+            // The click path still opens the tile large after the auto-opened view was closed.
             imageTiles.firstMatch.click()
             require(app.buttons["Close"], "the large image did not open")
         }
