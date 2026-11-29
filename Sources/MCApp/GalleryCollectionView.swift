@@ -62,6 +62,9 @@ struct GalleryCollection: NSViewRepresentable {
 
         init(model: AppModel) {
             self.model = model
+            // A remount (closing the large view rebuilds the grid) must not re-serve requests a previous
+            // coordinator already served: seeding from the model's counter leaves only genuinely new bumps.
+            lastScrollToTopRequest = model.galleryScrollToTopRequest
         }
 
         func makeScrollView() -> NSScrollView {
@@ -250,7 +253,13 @@ struct GalleryCollection: NSViewRepresentable {
 
                 guard !reduceMotion else { continue }
                 let spring = CASpringAnimation(keyPath: "transform")
-                spring.fromValue = NSValue(caTransform3D: CATransform3DMakeScale(0.92, 0.92, 1))
+                // A backing layer's anchor sits at (0, 0), so a plain scale grows the tile from its corner;
+                // translate the layer's centre to the origin, scale, and translate back instead.
+                let centre = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
+                var shrink = CATransform3DTranslate(CATransform3DIdentity, centre.x, centre.y, 0)
+                shrink = CATransform3DScale(shrink, 0.92, 0.92, 1)
+                shrink = CATransform3DTranslate(shrink, -centre.x, -centre.y, 0)
+                spring.fromValue = NSValue(caTransform3D: shrink)
                 spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
                 spring.mass = 1
                 spring.stiffness = 220
