@@ -9,11 +9,12 @@ import Testing
 @MainActor
 @Suite struct PendingTilesTests {
     private func job(
-        status: JobStatus, saved: Int, batch: Int, step: Int? = nil, total: Int? = nil, position: Int = 0
+        status: JobStatus, saved: Int, batch: Int, step: Int? = nil, total: Int? = nil, position: Int = 0,
+        width: Int = 1024, height: Int = 768
     ) -> JobItem {
         JobItem(
             id: UUID(), status: status, promptSnippet: "a fox", savedCount: saved, batchCount: batch,
-            step: step, total: total, position: position)
+            step: step, total: total, width: width, height: height, position: position)
     }
 
     @Test func noTilesOutsideChatMode() async throws {
@@ -126,5 +127,31 @@ import Testing
 
         #expect(tiles.map(\.id) == Array(before.prefix(2)))
         #expect(tiles.last?.isRunning == true)
+    }
+    /// W2: every tile carries its job's render size, so the strip can lay it out at the job's aspect.
+    @Test func tilesCarryTheJobsWidthAndHeight() async throws {
+        let harness = try await AppHarness.make()
+        harness.model.windowMode = .chat
+        harness.model.queueJobs = [job(status: .running, saved: 0, batch: 1, step: 2, total: 20, width: 1344, height: 768)]
+
+        let tile = harness.model.pendingTiles.first
+        #expect(tile?.width == 1344 && tile?.height == 768)
+    }
+
+    /// W2: the running tile carries the start time and the once-per-run estimate; waiting tiles carry neither.
+    @Test func onlyTheRunningTileCarriesTheStartAndEstimate() async throws {
+        let harness = try await AppHarness.make()
+        harness.model.windowMode = .chat
+        let running = job(status: .running, saved: 0, batch: 2, step: 2, total: 20)
+        harness.model.queueJobs = [running]
+        let started = Date()
+        harness.model.runningStartedAt[running.id] = started
+        harness.model.runningEstimatedSeconds[running.id] = 24
+
+        let tiles = harness.model.pendingTiles
+        let live = tiles.first(where: \.isRunning)
+        let waiting = tiles.first(where: { !$0.isRunning })
+        #expect(live?.startedAt == started && live?.estimatedSeconds == 24)
+        #expect(waiting?.startedAt == nil && waiting?.estimatedSeconds == nil)
     }
 }

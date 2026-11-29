@@ -90,6 +90,10 @@ public final class AppModel {
     public internal(set) var runningProgress: RunningProgress?
     private var warmingModelID: String?
     var lastProgressJobID: UUID?
+    /// When each running job was first seen running, for the pending tile's time-left count (W2, D62).
+    var runningStartedAt: [UUID: Date] = [:]
+    /// The estimate made once per running job, in seconds for one image (W2, D62).
+    var runningEstimatedSeconds: [UUID: Double] = [:]
 
     public var selectedModelID: String? {
         didSet {

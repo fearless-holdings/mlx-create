@@ -69,6 +69,9 @@ public struct JobItem: Equatable, Sendable, Identifiable {
     public var canMoveDown: Bool
     public var canCancel: Bool
     public var canRetry: Bool
+    /// The render size the job asked for, so a pending tile can take its aspect (W2).
+    public var width: Int
+    public var height: Int
     /// The LoRAs the job carries, as frozen when it was queued.
     public var loraIDs: [String]
     public var loraNames: [String]
@@ -79,6 +82,7 @@ public struct JobItem: Equatable, Sendable, Identifiable {
         id: UUID, status: JobStatus, promptSnippet: String, savedCount: Int, batchCount: Int,
         step: Int? = nil, total: Int? = nil, failure: JobFailure? = nil,
         canMoveUp: Bool = false, canMoveDown: Bool = false, canCancel: Bool = false, canRetry: Bool = false,
+        width: Int = 0, height: Int = 0,
         loraIDs: [String] = [], loraNames: [String] = [], position: Int = 0
     ) {
         self.id = id
@@ -93,6 +97,8 @@ public struct JobItem: Equatable, Sendable, Identifiable {
         self.canMoveDown = canMoveDown
         self.canCancel = canCancel
         self.canRetry = canRetry
+        self.width = width
+        self.height = height
         self.loraIDs = loraIDs
         self.loraNames = loraNames
         self.position = position

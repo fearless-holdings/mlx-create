@@ -209,6 +209,17 @@ extension AppModel {
 
     private func placeholder(for job: Job, canMoveUp: Bool = false, canMoveDown: Bool = false) async throws -> JobItem {
         let progress = runningProgress?.jobID == job.id ? runningProgress : nil
+        // The first time a job is seen running pins its start and its one estimate (W2); a job that leaves the
+        // running state lets both go, so a retry that runs again times and estimates afresh.
+        if job.status == .running {
+            if runningStartedAt[job.id] == nil { runningStartedAt[job.id] = Date() }
+            if runningEstimatedSeconds[job.id] == nil, let estimate = await runningEstimate(for: job) {
+                runningEstimatedSeconds[job.id] = estimate
+            }
+        } else {
+            runningStartedAt.removeValue(forKey: job.id)
+            runningEstimatedSeconds.removeValue(forKey: job.id)
+        }
         return JobItem(
             id: job.id,
             status: job.status,
@@ -222,6 +233,8 @@ extension AppModel {
             canMoveDown: canMoveDown,
             canCancel: [JobStatus.queued, .running, .paused].contains(job.status),
             canRetry: job.status == .failed && job.failure?.retryable == true,
+            width: job.request.width,
+            height: job.request.height,
             loraIDs: job.request.loras?.map(\.id) ?? [],
             loraNames: job.request.loras?.map(\.name) ?? [],
             position: job.position)
