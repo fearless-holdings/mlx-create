@@ -55,7 +55,23 @@ final class ChatModel {
     /// The agent's sentence so far while a reply streams (R32); nil otherwise.
     private(set) var streamingText: String?
     /// The image shown large in Chat mode, set by the view. First choice for the referent (D57).
-    var largeImageID: UUID?
+    /// Every change moves the view epoch on, so an armed auto-open can tell the user touched the view since (D63).
+    var largeImageID: UUID? {
+        didSet {
+            viewEpoch += 1
+            // Any change but the auto-open's own is the view's or the user's doing; the auto-open sets the flag
+            // again right after its assignment.
+            largeOpenedAutomatically = false
+        }
+    }
+    /// How many times the large view, the mode or the collection changed. An armed auto-open records it and fires
+    /// only while it stands still (D63).
+    private(set) var viewEpoch = 0
+    /// The auto-open a queued turn armed: job, collection and the epoch at queue time (D63). Nil once it fires or
+    /// the turn never qualified.
+    var autoOpenArm: (jobID: UUID, collectionID: UUID, epoch: Int)?
+    /// True while the open large view was opened by the auto-open, so it must not pull focus out of the chat input.
+    var largeOpenedAutomatically = false
     /// The job and the image the large view showed when that job was queued. While the large view still shows that
     /// image, each of the job's images takes the large view as it lands; a close or another large image ends the
     /// follow (D54/F2).
@@ -88,9 +104,17 @@ final class ChatModel {
     /// The job rows and saved-image counts behind `resultState(for:)` and `status`, refreshed on events and reload.
     var resultJobs: [UUID: Job] = [:]
     var resultCounts: [UUID: Int] = [:]
+    /// The images of every result job, batch order, behind the result strip (D62). Read in the same batched query
+    /// the counts come from, so both always agree.
+    var resultImages: [UUID: [LibraryImage]] = [:]
 
     init(app: AppModel) {
         self.app = app
+    }
+
+    /// A mode change or a collection switch moves the view epoch on, disarming any auto-open in wait (D63).
+    func noteViewChange() {
+        viewEpoch += 1
     }
 
     /// Whether a turn is planning or generating: Send is a no-op meanwhile. The check does not count (D59), so Send
@@ -205,6 +229,7 @@ final class ChatModel {
         loadMessages([])
         resultJobs = [:]
         resultCounts = [:]
+        resultImages = [:]
     }
 
     /// Whether the phase's work belongs to `collectionID`: a thinking turn's collection was captured when the turn

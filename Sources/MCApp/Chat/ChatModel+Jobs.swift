@@ -9,9 +9,28 @@ extension ChatModel {
     /// new image — and keeps following through a batch — so the newest result is what is open and what the next
     /// message is about. A close or a different large image since the queue ends the follow (D54/F2).
     func imageLanded(jobID: UUID, imageID: UUID) {
+        autoOpenFire(jobID: jobID, imageID: imageID)
         guard let follow = largeFollow, follow.jobID == jobID, largeImageID == follow.imageID else { return }
         largeImageID = imageID
         largeFollow = (jobID, imageID)
+    }
+
+    /// D63: the first image of an armed job opens itself large when the view never moved since the send — a batch
+    /// instead asks the grid to scroll back to the top, so the request's group is in view. The arm is spent either
+    /// way, and the checks all read the live view: the epoch, the mode, the collection, nothing open large.
+    private func autoOpenFire(jobID: UUID, imageID: UUID) {
+        guard let arm = autoOpenArm, arm.jobID == jobID else { return }
+        autoOpenArm = nil
+        guard arm.epoch == viewEpoch, app.windowMode == .chat,
+            app.currentCollection.id == arm.collectionID, largeImageID == nil
+        else { return }
+        let batch = resultJobs[jobID]?.batchCount ?? app.queueJobs.first(where: { $0.id == jobID })?.batchCount ?? 1
+        if batch <= 1 {
+            largeImageID = imageID
+            largeOpenedAutomatically = true
+        } else {
+            app.galleryScrollToTopRequest += 1
+        }
     }
 
     /// One executor event, forwarded by `AppModel.handle(_:)` after its own projections.
@@ -75,28 +94,36 @@ extension ChatModel {
         }
     }
 
-    /// The job rows and saved-image counts of every `.result` in `records`, read without publishing them.
-    func readJobCache(for records: [ChatMessageRecord]) async -> (jobs: [UUID: Job], counts: [UUID: Int]) {
+    /// The job rows, saved-image counts and batch-ordered images of every `.result` in `records`, read without
+    /// publishing them. The images come from one `IN` query over every result job (D62); the counts are the same
+    /// rows' lengths, which is what `savedImageCount` counts — rows keyed by job, no other filter either way.
+    func readJobCache(for records: [ChatMessageRecord]) async -> (jobs: [UUID: Job], counts: [UUID: Int], images: [UUID: [LibraryImage]]) {
         var jobs: [UUID: Job] = [:]
         var counts: [UUID: Int] = [:]
+        var resultIDs: [UUID] = []
         for record in records {
             guard case .result(let result) = record.body else { continue }
             if let job = try? await app.store.job(id: result.jobID) { jobs[result.jobID] = job }
-            counts[result.jobID] = (try? await app.store.savedImageCount(jobID: result.jobID)) ?? 0
+            resultIDs.append(result.jobID)
         }
+        var images = ((try? await app.store.images(jobIDs: resultIDs)) ?? [:])
+        for id in resultIDs { counts[id] = images[id]?.count ?? 0 }
         // The followed job can sit in another collection after a switch mid-render; the conversation's `.result`
         // rows alone would then miss it and the pending status would reset to the batch's first image.
         if case .generating(let jobID) = phase, jobs[jobID] == nil {
             if let job = try? await app.store.job(id: jobID) { jobs[jobID] = job }
-            counts[jobID] = (try? await app.store.savedImageCount(jobID: jobID)) ?? 0
+            let followedImages = (try? await app.store.images(jobID: jobID)) ?? []
+            images[jobID] = followedImages
+            counts[jobID] = followedImages.count
         }
-        return (jobs, counts)
+        return (jobs, counts, images)
     }
 
-    /// Makes `cache` the one `resultState(for:)` and `status` read.
-    func publishJobCache(_ cache: (jobs: [UUID: Job], counts: [UUID: Int])) {
+    /// Makes `cache` the one `resultState(for:)`, `status` and the result strip read.
+    func publishJobCache(_ cache: (jobs: [UUID: Job], counts: [UUID: Int], images: [UUID: [LibraryImage]])) {
         resultJobs = cache.jobs
         resultCounts = cache.counts
+        resultImages = cache.images
     }
 
     /// When the conversation's newest `.result` job is still queued, running or paused, the turn follows it again so a
@@ -136,7 +163,9 @@ extension ChatModel {
             guard case .generating(jobID) = phase else { return }
             // A job outside the shown conversation has no cached image count either; it is read alongside.
             if followed != nil {
-                resultCounts[jobID] = (try? await app.store.savedImageCount(jobID: jobID)) ?? 0
+                let followedImages = (try? await app.store.images(jobID: jobID)) ?? []
+                resultImages[jobID] = followedImages
+                resultCounts[jobID] = followedImages.count
             }
         }
         guard let job = followed else {

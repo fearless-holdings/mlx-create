@@ -286,6 +286,8 @@ extension AppModel {
         removeFromGallery(deleted, canvasToNeighbour: true)
         await reloadGallery()
         if canvasLost, selection == nil { selection = galleryImages.first?.id }
+        // A deleted image leaves its result's strip (D62), and the count the strip's job reports follows it.
+        await chat?.refreshJobCache()
         await refreshCollections()
         // A collection switch while this ran cleared the status line; the result belongs to the old collection.
         if collection == currentCollection.id {

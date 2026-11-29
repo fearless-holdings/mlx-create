@@ -214,6 +214,11 @@ extension ChatModel {
             app.canvasFollowedJobs.insert(job.id)
             // A refinement landing while its source is open large takes the large view over (D54/F2).
             largeFollow = largeImageID.map { (job.id, $0) }
+            // Sent this session with nothing open large: the first image may open itself (D63). The follow above
+            // means a turn sent with an image open never arms, as the refinement exception owns that case.
+            if largeImageID == nil {
+                autoOpenArm = (jobID: job.id, collectionID: collectionID, epoch: viewEpoch)
+            }
             beginGenerating(job.id)
             followedFromCurrentTurn = true
             await refreshJobCache()

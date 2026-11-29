@@ -43,6 +43,8 @@ struct ChatMessageRow: View {
                 if case .done(let count) = chat.resultState(for: message) {
                     MCStatusText(.success, count <= 1 ? "Done" : "\(count) images ready")
                 }
+                // The result's images, or placeholders for the ones still being made (W1, D62).
+                ChatResultStrip(model: model, jobID: result.jobID)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // The row announces a finish once: onAppear carries no change, and a reload of an old result comes in
