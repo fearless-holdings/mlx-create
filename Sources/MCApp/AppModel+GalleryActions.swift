@@ -204,7 +204,11 @@ extension AppModel {
             return
         }
         selectGalleryImage(target, click: .plain)
-        if windowMode == .chat, chat.largeImageID != nil { chat.largeImageID = target }
+        if windowMode == .chat, chat.largeImageID != nil {
+            // Stepping swaps the image in place: no zoom source, the view keeps its plain swap (W6).
+            chat.largeOpenSource = nil
+            chat.largeImageID = target
+        }
     }
 
     /// A right-click: an unselected image replaces the selection and becomes the anchor; a selected one leaves the

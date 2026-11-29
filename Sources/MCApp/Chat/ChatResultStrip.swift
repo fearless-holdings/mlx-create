@@ -39,7 +39,7 @@ struct ChatResultStrip: View {
     private func thumbButton(image: LibraryImage, index: Int, total: Int) -> some View {
         Button {
             model.selectGalleryImage(image.id, click: .plain)
-            model.chat.largeImageID = image.id
+            model.chat.openLarge(image.id, rect: model.chat.stripFrames[image.id])
         } label: {
             Color.clear
                 .overlay {
@@ -62,6 +62,10 @@ struct ChatResultStrip: View {
         .frame(minWidth: MCSize.minHitTarget, minHeight: MCSize.minHitTarget)
         .accessibilityLabel("Image \(index + 1) of \(total)")
         .accessibilityHint("Opens large")
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+            model.chat.stripFrames[image.id] = frame
+        }
+        .onDisappear { model.chat.stripFrames[image.id] = nil }
     }
 
     /// The "+N" chip past the fourth image; it opens the fifth large, the first the row hides (D62).
@@ -69,7 +73,7 @@ struct ChatResultStrip: View {
         Button {
             if images.count > 4 {
                 model.selectGalleryImage(images[4].id, click: .plain)
-                model.chat.largeImageID = images[4].id
+                model.chat.openLarge(images[4].id, rect: model.chat.stripFrames[images[4].id])
             }
         } label: {
             Text("+\(images.count - 4)")

@@ -10,6 +10,10 @@
 
 ## Run
 
+Run it under `caffeinate -d`: XCUITest cannot act on a sleeping display, and a run whose display sleeps mid-test stalls with the app idle at 0% CPU — it does not fail, it hangs. Plain `caffeinate` prevents system sleep but not display sleep.
+
+
+
 From an Eval Python cell, with mlx-create quit:
 
 ```python

@@ -26,7 +26,7 @@ extension ChatModel {
         else { return }
         let batch = resultJobs[jobID]?.batchCount ?? app.queueJobs.first(where: { $0.id == jobID })?.batchCount ?? 1
         if batch <= 1 {
-            largeImageID = imageID
+            openLarge(imageID, rect: app.galleryTileFrame?(imageID))
             largeOpenedAutomatically = true
         } else {
             app.galleryScrollToTopRequest += 1

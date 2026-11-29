@@ -46,6 +46,13 @@ struct SendViewSnapshot: Equatable {
 /// Chat mode's state and actions (docs/lld/agent.md §7): the current collection's conversation, the turn in flight and
 /// the job it follows. Planning runs through `MCAgent`, generation through the composer and persistence through the
 /// store; nothing infers here.
+/// Where the large view's open came from (W6): the image and its source rect in the window's top-left space when
+/// the open animates from it — a grid tile or a strip thumbnail — nil for a plain fade-scale entrance.
+struct LargeOpenSource: Equatable {
+    var imageID: UUID
+    var rect: CGRect?
+}
+
 @MainActor @Observable
 final class ChatModel {
     unowned let app: AppModel
@@ -71,6 +78,22 @@ final class ChatModel {
             // again right after its assignment.
             largeOpenedAutomatically = false
         }
+    }
+    /// The source the current open animates from (W6); nil for a fade-scale entrance or a step. Written by
+    /// `openLarge`, cleared when the open is replaced without a zoom.
+    var largeOpenSource: LargeOpenSource?
+    /// Strip thumbnails report their global frames here, keyed by image id, so an open from the strip can zoom from
+    /// the thumbnail. Only visible rows hold entries.
+    var stripFrames: [UUID: CGRect] = [:]
+    /// The fitted image frame the open large view reports, in the window's top-left space (W6). The close zoom
+    /// springs from it.
+    var largeFittedFrame: CGRect?
+
+    /// Opens an image large recording where the entrance zooms from (W6). `rect` is in the window's top-left space;
+    /// nil means the fallback fade-scale.
+    func openLarge(_ id: UUID, rect: CGRect?) {
+        largeOpenSource = LargeOpenSource(imageID: id, rect: rect)
+        largeImageID = id
     }
     /// How many times the large view, the mode or the collection changed. An armed auto-open records it and fires
     /// only while it stands still (D63).
