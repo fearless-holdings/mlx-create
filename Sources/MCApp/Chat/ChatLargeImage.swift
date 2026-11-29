@@ -20,6 +20,10 @@ struct ChatLargeImage: View {
         ZStack(alignment: .topLeading) {
             if let image {
                 SelectedImageView(model: model, image: image)
+                    // The zoom overlay targets the fitted image, not the letterboxed container (W6).
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                        model.chat.largeFittedFrame = Self.fitted(frame: frame, image: image)
+                    }
                     .shadow(
                         color: MCTone.imageShadow.opacity(
                             colorScheme == .dark ? MCShadow.imageOpacityDark : MCShadow.imageOpacityLight),
@@ -62,6 +66,7 @@ struct ChatLargeImage: View {
         // Esc still reaches Close through the button's `.cancelAction`.
         .onAppear { if !model.chat.largeOpenedAutomatically { focused = true } }
         .task(id: imageID) { await resolve() }
+        .onDisappear { model.chat.largeFittedFrame = nil }
         // A delete or a filter change can take the image out of the loaded page; re-resolve closes the view then.
         .onChange(of: model.galleryImages) { Task { await resolve() } }
     }
@@ -77,5 +82,20 @@ struct ChatLargeImage: View {
         if image == nil {
             model.chat.largeImageID = nil
         }
+    }
+}
+
+extension ChatLargeImage {
+    /// The aspect-fit rect of the image inside its container frame, both in the same coordinate space.
+    static func fitted(frame: CGRect, image: LibraryImage) -> CGRect {
+        guard image.height > 0, frame.height > 0, frame.width > 0 else { return frame }
+        let imageAspect = CGFloat(image.width) / CGFloat(image.height)
+        let frameAspect = frame.width / frame.height
+        if imageAspect > frameAspect {
+            let height = frame.width / imageAspect
+            return CGRect(x: frame.minX, y: frame.midY - height / 2, width: frame.width, height: height)
+        }
+        let width = frame.height * imageAspect
+        return CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: frame.height)
     }
 }

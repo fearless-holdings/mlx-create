@@ -1,6 +1,7 @@
 # LLD: GUI smoke suite
 
 Module: `UITests/MLXCreateUITests` (UI test bundle, XcodeGen target), `scripts/gui-smoke/` (runner). Implements HLD D50. Plan: `docs/plans/2026-10-30-1108-feat-automated-gui-smoke-tests-plan.md`.
+Run the runner under `caffeinate -d`: display sleep stalls XCUITest — the app sits idle at 0% CPU and the run hangs instead of failing. Plain `caffeinate` does not prevent display sleep.
 
 Runs are mutually exclusive: `run_smoke.py` holds an exclusive flock on `build/gui-smoke/.run.lock` and refuses to start while it is held or a `-MLXCSmokeHome` process is alive — overlapping XCUITest sessions steal each other's focus. The real preferences domain is exported before the run and re-imported wholesale afterwards (the per-key restore could not express every value type), on failure and interrupt too.
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Chat mode (D54): the gallery fills the window and the chat container floats over its bottom. A large image takes
@@ -16,6 +17,18 @@ struct ChatModeView: View {
     @State private var showedSetup = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    // The zoom-from-source overlay (W6). `zoomFrame` is the overlay's current rect in window top-left space; it is
+    // set to the source rect and then sprung to the fitted large frame. While it runs the large view itself is
+    // opacity 0. `closeFrame` is the same machinery for closing back into the tile.
+    @State private var zoomFrame: CGRect?
+    @State private var zoomThumb: NSImage?
+    @State private var zoomActive = false
+    @State private var zoomSprung = false
+    @State private var largeHidden = false
+    @State private var lastLargeFrame: CGRect?
+    @State private var closeFrame: CGRect?
+    @State private var closeThumb: NSImage?
+
     var body: some View {
         Group {
             if !model.modelsLoaded {
@@ -29,6 +42,7 @@ struct ChatModeView: View {
                 GeometryReader { geometry in
                     ZStack(alignment: .bottom) {
                         content
+                        zoomOverlay
                         ChatContainer(model: model, windowHeight: geometry.size.height)
                             .padding(MCSpacing.section)
                             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
@@ -49,6 +63,15 @@ struct ChatModeView: View {
                 AccessibilityNotification.Announcement("Chat is ready.").post()
             }
         }
+        .onChange(of: model.chat.largeImageID) { old, new in
+            largeImageSwapped(from: old, to: new)
+        }
+        .onChange(of: model.chat.largeFittedFrame) { _, frame in
+            if let frame {
+                lastLargeFrame = frame
+                landZoom(at: frame)
+            }
+        }
     }
 
     /// The large view's entrance (W6): it fades in scaling from 0.96 and closes with a fade — the fallback every
@@ -64,9 +87,123 @@ struct ChatModeView: View {
     private var content: some View {
         if let imageID = model.chat.largeImageID {
             ChatLargeImage(model: model, imageID: imageID, bottomPadding: containerHeight)
+                .opacity(largeHidden ? 0 : 1)
                 .transition(largeTransition)
         } else {
             GalleryView(model: model, pending: model.pendingTiles, bottomInset: containerHeight)
+        }
+    }
+
+    /// The open/close orchestration (W6). Opens spring the thumbnail from its source rect to the fitted large
+    /// frame while the large view waits at opacity 0; closes spring it back into the tile when the tile is visible.
+    /// A destination that does not report within about 100 ms falls back to the plain fade-scale entrance, and
+    /// Reduce Motion never reaches here — the transitions handle it as crossfades.
+    private func largeImageSwapped(from old: UUID?, to new: UUID?) {
+        guard !reduceMotion else { return }
+        if old == nil, let id = new {
+            guard let source = model.chat.largeOpenSource, source.imageID == id, let rect = source.rect else { return }
+            beginZoom(imageID: id, from: rect)
+        } else if let closed = old, new == nil {
+            // An open mid-flight is abandoned where it is.
+            zoomActive = false
+            zoomFrame = nil
+            zoomThumb = nil
+            zoomSprung = false
+            largeHidden = false
+            beginCloseZoom(closed)
+        } else {
+            // A step or a follow: no zoom, the plain swap.
+            zoomActive = false
+            zoomFrame = nil
+            zoomThumb = nil
+            zoomSprung = false
+            largeHidden = false
+        }
+    }
+
+    private func beginZoom(imageID: UUID, from rect: CGRect) {
+        zoomFrame = rect
+        zoomActive = true
+        zoomSprung = false
+        largeHidden = true
+        zoomThumb = nil
+        Task {
+            zoomThumb = await thumbnail(for: imageID)
+        }
+        // The fitted frame normally arrives within a layout pass; without it the overlay is worse than the fallback.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard zoomActive, !zoomSprung else { return }
+            zoomActive = false
+            zoomFrame = nil
+            zoomThumb = nil
+            withAnimation(.easeInOut(duration: 0.15)) { largeHidden = false }
+        }
+    }
+
+    private func landZoom(at frame: CGRect) {
+        guard zoomActive, !zoomSprung else { return }
+        zoomSprung = true
+        withAnimation(.spring(response: 0.35, dampingFraction: 1)) {
+            zoomFrame = frame
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard zoomSprung else { return }
+            withAnimation(.easeInOut(duration: 0.12)) { largeHidden = false }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                zoomActive = false
+                zoomFrame = nil
+                zoomThumb = nil
+                zoomSprung = false
+            }
+        }
+    }
+
+    private func beginCloseZoom(_ closedID: UUID) {
+        guard let frame = lastLargeFrame else { return }
+        // The next run-loop turn: the grid has laid out again, so a visible tile answers its frame now.
+        DispatchQueue.main.async {
+            guard let tileRect = model.galleryTileFrame?(closedID) else { return }
+            closeFrame = frame
+            Task {
+                closeThumb = await thumbnail(for: closedID)
+            }
+            withAnimation(.spring(response: 0.35, dampingFraction: 1)) {
+                closeFrame = tileRect
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                closeFrame = nil
+                closeThumb = nil
+            }
+        }
+    }
+
+    /// The tile's thumbnail bytes, as the strip draws them.
+    private func thumbnail(for imageID: UUID) async -> NSImage? {
+        guard let record = model.galleryImages.first(where: { $0.id == imageID }) else { return nil }
+        return NSImage(contentsOf: model.thumbnailURL(for: record))
+    }
+
+    /// The overlay animating between a tile or thumbnail and the large view, in either direction (W6). It does not
+    /// hit-test: the user is never meant to touch it.
+    @ViewBuilder
+    private var zoomOverlay: some View {
+        if zoomActive, let frame = zoomFrame, let thumb = zoomThumb {
+            Image(nsImage: thumb)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: frame.width, height: frame.height)
+                .clipShape(RoundedRectangle(cornerRadius: MCRadius.card, style: .continuous))
+                .position(x: frame.midX, y: frame.midY)
+                .allowsHitTesting(false)
+        }
+        if let frame = closeFrame, let thumb = closeThumb {
+            Image(nsImage: thumb)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: frame.width, height: frame.height)
+                .clipShape(RoundedRectangle(cornerRadius: MCRadius.card, style: .continuous))
+                .position(x: frame.midX, y: frame.midY)
+                .allowsHitTesting(false)
         }
     }
 }

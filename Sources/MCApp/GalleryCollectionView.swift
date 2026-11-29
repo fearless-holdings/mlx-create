@@ -137,6 +137,16 @@ struct GalleryCollection: NSViewRepresentable {
 
             self.scrollView = scrollView
             self.collectionView = collectionView
+            // The window-space tile frames the large view's entrance zooms from (W6). AppKit answers bottom-left
+            // window coordinates; SwiftUI's global space is the content area's top-left, so y flips.
+            model.galleryTileFrame = { [weak collectionView, weak self] id in
+                guard let collectionView, let self, let indexPath = self.dataSource?.indexPath(for: id),
+                    let item = collectionView.item(at: indexPath), let window = collectionView.window
+                else { return nil }
+                let raw = item.view.convert(item.view.bounds, to: nil)
+                let height = window.contentView?.frame.height ?? 0
+                return CGRect(x: raw.minX, y: height - raw.maxY, width: raw.width, height: raw.height)
+            }
             collectionView.onDelete = { [model = self.model] in Task { await model.deleteSelected() } }
             collectionView.onSelectAll = { [model = self.model] in model.selectAllGalleryImages() }
             collectionView.onMove = { [weak self] direction in self?.moveSelection(direction) }
@@ -145,7 +155,7 @@ struct GalleryCollection: NSViewRepresentable {
                 if model.windowMode == .chat {
                     // Return in Chat mode opens the highlighted tile large; in Gallery mode it opens in Canvas.
                     model.selectGalleryImage(id, click: .plain)
-                    model.chat.largeImageID = id
+                    model.chat.openLarge(id, rect: model.galleryTileFrame?(id))
                 } else {
                     model.openInCanvas(id)
                 }

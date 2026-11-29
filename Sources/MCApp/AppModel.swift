@@ -221,6 +221,9 @@ public final class AppModel {
     private let catalogStore: CatalogStore?
     /// The shared preview-picture cache (D66). Nil in tests that do not need it.
     let previewStore: PreviewImageStore?
+    /// The visible grid tile's frame in the window's top-left space, registered by the gallery's coordinator (W6).
+    /// Nil answers mean the item is off-screen or no grid is mounted.
+    @ObservationIgnored var galleryTileFrame: ((UUID) -> CGRect?)?
     let queue: JobQueue
     let executor: JobExecutor
     let composer: GenerationComposer
