@@ -131,9 +131,9 @@ extension SmokeSession {
         }
         step("The single result opens large by itself") {
             // D63: a one-image turn sent with nothing open opens large on its own, and the conversation's result
-            // strip carries the image as a button (D62).
-            // 600 s, not because a render is slow but because a fresh home pays the one-time D48 calibration
-            // (two empty-engine renders, minutes) before the agent LLM loads and the job starts.
+            // strip carries the image as a button (D62). 600 s, not because a render is slow but because a fresh
+            // home pays the one-time D48 calibration (two empty-engine renders, minutes) before the agent LLM
+            // loads and the job starts.
             require(shownImage, within: 600, "the single result did not open large by itself")
             require(app.buttons["Close"], "the auto-opened large view has no Close button")
             XCTAssertTrue(
@@ -141,7 +141,10 @@ extension SmokeSession {
                 "the result strip's \"Image 1 of 1\" button is missing")
             app.buttons["Close"].click()
             XCTAssertTrue(eventually { !self.shownImage.exists }, "Close did not dismiss the auto-opened large view")
-            require(imageTiles.firstMatch, within: 30, "the generated tile never appeared in the gallery")
+        }
+        step("The image reaches the gallery") {
+            // The tile exists once the auto-opened large view is closed: while it is open there is no grid.
+            require(imageTiles.firstMatch, within: 30, "the generated tile never appeared")
         }
         step("Open the image large") {
             // The click path still opens the tile large after the auto-opened view was closed.
