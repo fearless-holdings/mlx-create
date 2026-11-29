@@ -82,7 +82,6 @@ final class JustifiedGalleryLayout: NSCollectionViewLayout {
             }
             let output = model.layout(runs: runs)
 
-            var itemNumber = 0
             // Per run: item indexes inside the run map to the section's flat item numbering in run order.
             var runStart: [Int] = []
             var count = 0
@@ -116,7 +115,6 @@ final class JustifiedGalleryLayout: NSCollectionViewLayout {
                     rows.append((first.frame.midY, entries))
                 }
             }
-            itemNumber += 1
             y += output.contentHeight + Self.spacing
         }
 
