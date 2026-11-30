@@ -16,6 +16,7 @@ Run it from an Eval cell; see README.md.
 """
 import argparse
 import datetime
+import fcntl
 import json
 import os
 import plistlib
@@ -189,6 +190,19 @@ REAL_LIBRARY = os.path.join(os.path.expanduser("~"), "Library", "Application Sup
 DEFAULTS_FLAGS = {str: "-string", bool: "-bool", int: "-int", float: "-float"}
 
 
+def snapshot_prefs(path, domain=PREFS_DOMAIN):
+    """Export the whole domain to `path`; returns False when the domain does not exist, so the restore can delete
+    whatever the run created. `defaults export` keeps every value type exactly, which the per-key rewrite could not."""
+    result = subprocess.run(["defaults", "export", domain, path], capture_output=True)
+    if result.returncode != 0:
+        return False
+    try:
+        with open(path, "rb") as handle:
+            return bool(plistlib.load(handle))
+    except Exception:
+        return False
+
+
 def real_prefs(domain=PREFS_DOMAIN):
     result = subprocess.run(["defaults", "export", domain, "-"], capture_output=True)
     if result.returncode != 0 or not result.stdout.strip():
@@ -199,33 +213,12 @@ def real_prefs(domain=PREFS_DOMAIN):
         return {}
 
 
-def restore_prefs(before, domain=PREFS_DOMAIN):
-    """Put every app-owned key back as `before` had it. AppKit's own `NS…` keys (window frames) are left alone.
-
-    Returns (restored keys, keys it could not restore). Run it after the app is dead: a live app rewrites its keys."""
-    after = real_prefs(domain)
-    restored, stuck = [], []
-    for key in sorted(set(before) | set(after)):
-        if key.startswith("NS") or ((key in before) == (key in after) and before.get(key) == after.get(key)):
-            continue
-        if key not in before:
-            command = ["defaults", "delete", domain, key]
-        else:
-            value = before[key]
-            if isinstance(value, list) and all(isinstance(item, str) for item in value):
-                command = ["defaults", "write", domain, key, "-array", *value]
-            else:
-                flag = DEFAULTS_FLAGS.get(type(value))
-                if flag is None:
-                    stuck.append(key)
-                    continue
-                text = ("TRUE" if value else "FALSE") if isinstance(value, bool) else str(value)
-                command = ["defaults", "write", domain, key, flag, text]
-        if subprocess.run(command, capture_output=True).returncode == 0:
-            restored.append(key)
-        else:
-            stuck.append(key)
-    return restored, stuck
+def restore_prefs(snapshot_path, had_domain, domain=PREFS_DOMAIN):
+    """Put the whole domain back as the snapshot had it, keys and value types exactly. The domain is deleted first so
+    keys the run added cannot survive the import. Run it after the app is dead: a live app rewrites its keys."""
+    subprocess.run(["defaults", "delete", domain], capture_output=True)
+    if had_domain:
+        subprocess.run(["defaults", "import", domain, snapshot_path], capture_output=True)
 
 
 def library_fingerprint(root=REAL_LIBRARY):
@@ -410,8 +403,36 @@ def fmt_seconds(seconds):
     return f"{seconds:.0f}s"
 
 
+def acquire_run_lock(lock_path):
+    """An exclusive non-blocking flock on the run-lock file, held by the returned open file object for as long as it
+    lives. Two overlapping XCUITest sessions fight over focus and fail each other's steps, so a second run is NOT RUN."""
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    handle = open(lock_path, "w")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise NotRun(f"another gui-smoke run is in progress (the lock {lock_path} is held)") from None
+    return handle
+
+
+def smoke_session_processes(scan=processes_mentioning):
+    """(pid, argv) pairs of processes launched by a gui-smoke run — they carry -MLXCSmokeHome in argv — excluding this one."""
+    return [(pid, args) for pid, args in scan("-MLXCSmokeHome") if pid != os.getpid()]
+
+
 def run(args):
     started = time.time()
+    lock = acquire_run_lock(os.path.join(REPO, "build", "gui-smoke", ".run.lock"))
+    try:
+        if smoke_session_processes():
+            raise NotRun("a process carrying -MLXCSmokeHome is alive, so a gui-smoke run is still in progress; let it finish or kill it")
+        return run_locked(args, started)
+    finally:
+        lock.close()
+
+
+def run_locked(args, started):
     model_folder, agent_folder = preflight(
         args.models, args.model_id, agent_models=args.agent_models, agent_model_id=args.agent_model_id)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -420,7 +441,8 @@ def run(args):
     log_path = os.path.join(out_dir, "xcodebuild.log")
     result_bundle = os.path.join(out_dir, "result.xcresult")
     phases = {}
-    prefs_before = real_prefs()
+    prefs_snapshot = os.path.join(out_dir, "prefs-before.plist")
+    had_domain = snapshot_prefs(prefs_snapshot)
     library_before = library_fingerprint()
     bounds = builtin_display_bounds()
     if bounds is None:
@@ -485,12 +507,8 @@ def run(args):
         phases["cleanup"] = time.time() - mark
         if killed:
             print(f"cleanup stopped {len(killed)} leftover process(es) that carried {home}")
-        restored, stuck = restore_prefs(prefs_before)
-        if restored:
-            print(f"restored {len(restored)} preference key(s) the run changed in {PREFS_DOMAIN}: {', '.join(restored)}")
-        if stuck:
-            print(f"COULD NOT restore preference key(s) in {PREFS_DOMAIN}: {', '.join(stuck)}")
-            code = EXIT_FAIL
+        restore_prefs(prefs_snapshot, had_domain)
+        print(f"restored the whole {PREFS_DOMAIN} preferences domain from the pre-run snapshot")
         touched = changed_paths(library_before, library_fingerprint())
         if touched:
             print(f"FAILED: the real library changed during the run ({len(touched)} path(s), first: {', '.join(touched[:5])}); isolation did not hold")
