@@ -137,15 +137,17 @@ struct GalleryCollection: NSViewRepresentable {
 
             self.scrollView = scrollView
             self.collectionView = collectionView
-            // The window-space tile frames the large view's entrance zooms from (W6). AppKit answers bottom-left
-            // window coordinates; SwiftUI's global space is the content area's top-left, so y flips.
+            // The tile frames the large view's entrance zooms from (W6), in the chat content's named space.
+            // AppKit answers bottom-left window coordinates; the y flip measures from the window's top, and the
+            // content origin the Chat mode reports moves the rect into the overlay's space.
             model.galleryTileFrame = { [weak collectionView, weak self] id in
                 guard let collectionView, let self, let indexPath = self.dataSource?.indexPath(for: id),
                     let item = collectionView.item(at: indexPath), let window = collectionView.window
                 else { return nil }
                 let raw = item.view.convert(item.view.bounds, to: nil)
                 let height = window.contentView?.frame.height ?? 0
-                return CGRect(x: raw.minX, y: height - raw.maxY, width: raw.width, height: raw.height)
+                let windowRect = CGRect(x: raw.minX, y: height - raw.maxY, width: raw.width, height: raw.height)
+                return ChatZoomGeometry.convertToContentSpace(windowRect, contentOrigin: self.model.chatZStackOrigin)
             }
             collectionView.onDelete = { [model = self.model] in Task { await model.deleteSelected() } }
             collectionView.onSelectAll = { [model = self.model] in model.selectAllGalleryImages() }

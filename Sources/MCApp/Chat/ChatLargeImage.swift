@@ -9,6 +9,9 @@ struct ChatLargeImage: View {
     let imageID: UUID
     /// The chat container's height, so the image's lower edge clears it.
     let bottomPadding: CGFloat
+    /// True while the entrance zoom's overlay is travelling (W6): only the picture hides — the backdrop and Close
+    /// fade in with the zoom — until the overlay lands and the picture fades in over it.
+    var pictureHidden: Bool = false
 
     /// The gallery record, or the store's answer when the image is not in the loaded page.
     @State private var image: LibraryImage?
@@ -20,8 +23,9 @@ struct ChatLargeImage: View {
         ZStack(alignment: .topLeading) {
             if let image {
                 SelectedImageView(model: model, image: image)
+                    .opacity(pictureHidden ? 0 : 1)
                     // The zoom overlay targets the fitted image, not the letterboxed container (W6).
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ChatModeSpace.coordinateSpace)) }) { frame in
                         model.chat.largeFittedFrame = Self.fitted(frame: frame, image: image)
                     }
                     .shadow(

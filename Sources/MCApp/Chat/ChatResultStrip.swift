@@ -62,7 +62,7 @@ struct ChatResultStrip: View {
         .frame(minWidth: MCSize.minHitTarget, minHeight: MCSize.minHitTarget)
         .accessibilityLabel("Image \(index + 1) of \(total)")
         .accessibilityHint("Opens large")
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ChatModeSpace.coordinateSpace)) }) { frame in
             model.chat.stripFrames[image.id] = frame
         }
         .onDisappear { model.chat.stripFrames[image.id] = nil }
