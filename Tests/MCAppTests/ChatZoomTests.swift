@@ -67,6 +67,17 @@ private let zoomPlan =
         #expect(chat.largeOpenSource == LargeOpenSource(imageID: opened, rect: tileRect))
     }
 
+    @Test func theContentSpaceConversionSubtractsTheOrigin() {
+        // A tile rect in the window's top-left space moves into the content ZStack's named space by subtracting the
+        // content's origin — the toolbar height on this window, so source and destination agree to the point.
+        let windowRect = CGRect(x: 40, y: 120, width: 150, height: 150)
+        let converted = ChatZoomGeometry.convertToContentSpace(windowRect, contentOrigin: CGPoint(x: 0, y: 52))
+        #expect(converted == CGRect(x: 40, y: 68, width: 150, height: 150))
+        // A window whose content starts at the very top converts nothing.
+        #expect(
+            ChatZoomGeometry.convertToContentSpace(windowRect, contentOrigin: .zero) == windowRect)
+    }
+
     @Test func theAutoOpenWithoutAProviderRecordsTheFallback() async throws {
         let harness = try await chatHarness(
             script: chatImageNow, chat: { _, _ in planReply(zoomPlan) })

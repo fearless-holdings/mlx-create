@@ -53,6 +53,22 @@ struct LargeOpenSource: Equatable {
     var rect: CGRect?
 }
 
+/// The named coordinate space of Chat mode's content ZStack (W6). The zoom overlay's rects — strip thumbnails, the
+/// fitted large image and the converted AppKit tile frames — are all reported in it, so they agree to the point.
+enum ChatModeSpace {
+    static let coordinateSpace = "chatModeContent"
+}
+
+/// The zoom overlay's rect conversion (W6). Pure so the arithmetic is testable.
+enum ChatZoomGeometry {
+    /// A rect in the window's top-left space moved into the content's named space: the content ZStack's origin in
+    /// window space is subtracted. The window's SwiftUI global space and the AppKit y-flip both measure from the
+    /// window's top, so this one subtraction is the whole conversion.
+    static func convertToContentSpace(_ rect: CGRect, contentOrigin: CGPoint) -> CGRect {
+        rect.offsetBy(dx: -contentOrigin.x, dy: -contentOrigin.y)
+    }
+}
+
 @MainActor @Observable
 final class ChatModel {
     unowned let app: AppModel

@@ -224,6 +224,9 @@ public final class AppModel {
     /// The visible grid tile's frame in the window's top-left space, registered by the gallery's coordinator (W6).
     /// Nil answers mean the item is off-screen or no grid is mounted.
     @ObservationIgnored var galleryTileFrame: ((UUID) -> CGRect?)?
+    /// The chat content ZStack's origin in the window's top-left space, written by ChatModeView as it lays out (W6).
+    /// The tile-frame provider subtracts it, so tile frames share the overlay's named coordinate space.
+    @ObservationIgnored var chatZStackOrigin: CGPoint = .zero
     let queue: JobQueue
     let executor: JobExecutor
     let composer: GenerationComposer

@@ -28,6 +28,10 @@ struct ChatModeView: View {
     @State private var lastLargeFrame: CGRect?
     @State private var closeFrame: CGRect?
     @State private var closeThumb: NSImage?
+    /// The overlay's corner radius: the tile's at the source end, the large image's square corners at the
+    /// destination, animated inside the same spring as the frame.
+    @State private var zoomRadius: CGFloat = MCRadius.card
+    @State private var closeRadius: CGFloat = 0
 
     var body: some View {
         Group {
@@ -48,6 +52,10 @@ struct ChatModeView: View {
                             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                                 containerHeight = height
                             }
+                    }
+                    .coordinateSpace(name: ChatModeSpace.coordinateSpace)
+                    .onGeometryChange(for: CGPoint.self, of: { $0.frame(in: .global).origin }) { origin in
+                        model.chatZStackOrigin = origin
                     }
                     .animation(
                         reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.35, dampingFraction: 1),
@@ -86,8 +94,7 @@ struct ChatModeView: View {
     @ViewBuilder
     private var content: some View {
         if let imageID = model.chat.largeImageID {
-            ChatLargeImage(model: model, imageID: imageID, bottomPadding: containerHeight)
-                .opacity(largeHidden ? 0 : 1)
+            ChatLargeImage(model: model, imageID: imageID, bottomPadding: containerHeight, pictureHidden: largeHidden)
                 .transition(largeTransition)
         } else {
             GalleryView(model: model, pending: model.pendingTiles, bottomInset: containerHeight)
@@ -123,6 +130,7 @@ struct ChatModeView: View {
 
     private func beginZoom(imageID: UUID, from rect: CGRect) {
         zoomFrame = rect
+        zoomRadius = MCRadius.card
         zoomActive = true
         zoomSprung = false
         largeHidden = true
@@ -145,6 +153,7 @@ struct ChatModeView: View {
         zoomSprung = true
         withAnimation(.spring(response: 0.35, dampingFraction: 1)) {
             zoomFrame = frame
+            zoomRadius = 0
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             guard zoomSprung else { return }
@@ -164,13 +173,18 @@ struct ChatModeView: View {
         DispatchQueue.main.async {
             guard let tileRect = model.galleryTileFrame?(closedID) else { return }
             closeFrame = frame
+            closeRadius = 0
             Task {
                 closeThumb = await thumbnail(for: closedID)
             }
-            withAnimation(.spring(response: 0.35, dampingFraction: 1)) {
-                closeFrame = tileRect
+            // A turn later still: the overlay now exists at the large frame, so the spring has something to move.
+            DispatchQueue.main.async {
+                withAnimation(.spring(response: 0.35, dampingFraction: 1)) {
+                    closeFrame = tileRect
+                    closeRadius = MCRadius.card
+                }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 closeFrame = nil
                 closeThumb = nil
             }
@@ -192,7 +206,7 @@ struct ChatModeView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fill)
                 .frame(width: frame.width, height: frame.height)
-                .clipShape(RoundedRectangle(cornerRadius: MCRadius.card, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: zoomRadius, style: .continuous))
                 .position(x: frame.midX, y: frame.midY)
                 .allowsHitTesting(false)
         }
@@ -201,7 +215,7 @@ struct ChatModeView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fill)
                 .frame(width: frame.width, height: frame.height)
-                .clipShape(RoundedRectangle(cornerRadius: MCRadius.card, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: closeRadius, style: .continuous))
                 .position(x: frame.midX, y: frame.midY)
                 .allowsHitTesting(false)
         }
