@@ -46,7 +46,7 @@ struct PreviewMosaic: View {
     private func load() async {
         guard images.isEmpty, let store = model.previewStore else { return }
         var resolved: [(preview: PreviewImage, image: NSImage)] = []
-        for preview in model.browser.catalogPreviews {
+        for preview in PreviewMosaicSelection.deduplicated(model.browser.catalogPreviews) {
             guard let file = await store.image(for: preview), let image = NSImage(contentsOf: file) else { continue }
             resolved.append((preview, image))
         }
@@ -72,5 +72,15 @@ struct PreviewMosaic: View {
                 slots[slot] = nextIndex
             }
         }
+    }
+}
+
+/// The mosaic's picture selection (D66). Pure so the dedupe is testable.
+enum PreviewMosaicSelection {
+    /// One copy of each picture: two catalog entries can share one image — the seeded dev catalog does — and the
+    /// mosaic must not show it twice.
+    static func deduplicated(_ previews: [PreviewImage]) -> [PreviewImage] {
+        var seen: Set<String> = []
+        return previews.filter { seen.insert($0.sha256).inserted }
     }
 }
