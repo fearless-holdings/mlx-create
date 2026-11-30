@@ -217,8 +217,9 @@ def restore_prefs(snapshot_path, had_domain, domain=PREFS_DOMAIN):
     """Put the whole domain back as the snapshot had it, keys and value types exactly. The domain is deleted first so
     keys the run added cannot survive the import. Run it after the app is dead: a live app rewrites its keys."""
     subprocess.run(["defaults", "delete", domain], capture_output=True)
-    if had_domain:
-        subprocess.run(["defaults", "import", domain, snapshot_path], capture_output=True)
+    if not had_domain:
+        return True
+    return subprocess.run(["defaults", "import", domain, snapshot_path], capture_output=True).returncode == 0
 
 
 def library_fingerprint(root=REAL_LIBRARY):
@@ -507,8 +508,11 @@ def run_locked(args, started):
         phases["cleanup"] = time.time() - mark
         if killed:
             print(f"cleanup stopped {len(killed)} leftover process(es) that carried {home}")
-        restore_prefs(prefs_snapshot, had_domain)
-        print(f"restored the whole {PREFS_DOMAIN} preferences domain from the pre-run snapshot")
+        if restore_prefs(prefs_snapshot, had_domain):
+            print(f"restored the whole {PREFS_DOMAIN} preferences domain from the pre-run snapshot")
+        else:
+            print(f"COULD NOT restore {PREFS_DOMAIN}: re-import it with `defaults import {PREFS_DOMAIN} {prefs_snapshot}`")
+            code = EXIT_FAIL
         touched = changed_paths(library_before, library_fingerprint())
         if touched:
             print(f"FAILED: the real library changed during the run ({len(touched)} path(s), first: {', '.join(touched[:5])}); isolation did not hold")
