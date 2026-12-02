@@ -44,6 +44,23 @@ private let firstPlan =
         #expect(!text.contains("a newer lighthouse"))
     }
 
+    @Test func theAutoOpenedImageStaysTheImplicitReferentAfterHistoryClears() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow, chat: { _, _ in planReply(firstPlan) })
+        let chat = harness.model.chat!
+
+        await chat.send(text: "a stormy lighthouse")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+        let open = try #require(chat.largeImageID)
+        await chat.clearConversation(collectionID: harness.collectionID)
+
+        let context = await chat.buildContext(history: [], newUserText: "the same again")
+        #expect(context.referent?.isExplicit == false)
+        let openImage = try #require(try await harness.store.image(id: open))
+        #expect(context.referent?.settings == openImage.settings)
+    }
+
     @Test func aSingleGallerySelectionIsTheReferent() async throws {
         let harness = try await chatHarness(
             script: chatImageNow, chat: { _, _ in planReply(keepPlan) })
@@ -72,6 +89,9 @@ private let firstPlan =
         await chat.send(text: "a stormy lighthouse")
         await chat.turnTask?.value
         try await eventually { chat.phase == .idle }
+        // Turn one's after-image check is a chat request too. Wait for it before numbering the requests, or the
+        // second turn can race it and shift the indexes.
+        try await eventually { agentChatRequests(harness).count >= 2 }
         guard case .result(let first) = chat.messages[1].body else {
             Issue.record("the first turn did not record a result")
             return

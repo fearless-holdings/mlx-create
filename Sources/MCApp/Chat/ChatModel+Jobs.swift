@@ -40,8 +40,11 @@ extension ChatModel {
             guard case .generating(jobID) = phase else { return }
             followedProgress = (step, total)
             await updateFollowing()
-        case .imageSaved, .jobChanged:
-            await refreshJobCache()
+        case .imageSaved(let jobID, _):
+            await refreshJobCache(jobID: jobID, refreshImages: true)
+            await updateFollowing()
+        case .jobChanged(let jobID):
+            await refreshJobCache(jobID: jobID, refreshImages: false)
             await updateFollowing()
         case .calibrationChanged:
             // A thinking or still-queued turn waits on the measurement: the status names it while it runs.
@@ -79,6 +82,22 @@ extension ChatModel {
             if case .result(let result) = $0.body { return result.jobID == jobID }
             return false
         }
+    }
+
+    /// Re-reads one result job after one of its events. A save refreshes that job's batch-ordered images; a status
+    /// change leaves the other jobs — and this job's image rows — alone, so a batch does not decode the whole
+    /// conversation again for every landed image.
+    func refreshJobCache(jobID: UUID, refreshImages: Bool) async {
+        guard isConversationResult(jobID) || resultJobs[jobID] != nil || phase == .generating(jobID: jobID) else { return }
+        if let job = try? await app.store.job(id: jobID) {
+            resultJobs[jobID] = job
+        } else {
+            resultJobs.removeValue(forKey: jobID)
+        }
+        guard refreshImages else { return }
+        let images = (try? await app.store.images(jobID: jobID)) ?? []
+        resultImages[jobID] = images
+        resultCounts[jobID] = images.count
     }
 
     /// Re-reads the job rows and saved-image counts of every `.result` in the shown conversation. A reload or a clear

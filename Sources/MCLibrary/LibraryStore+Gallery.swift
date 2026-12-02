@@ -142,6 +142,46 @@ extension LibraryStore {
         }
     }
 
+    /// The nearest matching neighbours of `id` in gallery order: `before` is the newer image, `after` the older one.
+    /// This answers without paging the collection into memory, so an open Chat result outside the loaded page can
+    /// still step within the active query. Ties use the id ordering of `recentImages`.
+    public func neighborIDs(of id: UUID, matching query: GalleryQuery) throws -> (before: UUID?, after: UUID?) {
+        try dbQueue.read { db in
+            let (sql, arguments) = query.predicate()
+            var targetArgs = arguments
+            targetArgs += [id.uuidString]
+            guard
+                let target = try ImageRow.fetchOne(
+                    db, sql: "SELECT i.* FROM image i WHERE \(sql) AND i.id = ?", arguments: targetArgs)
+            else { return (nil, nil) }
+            let createdAt = target.image.createdAt
+            let uuid = id.uuidString
+
+            func one(_ direction: Comparison, _ ordering: String) throws -> UUID? {
+                var args = arguments
+                args += [createdAt, createdAt, uuid]
+                let comparison = direction == .newer ? ">" : "<"
+                let row = try String.fetchOne(
+                    db,
+                    sql: """
+                        SELECT i.id FROM image i
+                        WHERE \(sql) AND (i.created_at \(comparison) ?
+                              OR (i.created_at = ? AND i.id \(comparison) ?))
+                        ORDER BY i.created_at \(ordering), i.id \(ordering)
+                        LIMIT 1
+                        """,
+                    arguments: args)
+                return row.flatMap(UUID.init(uuidString:))
+            }
+            return (try one(.newer, "ASC"), try one(.older, "DESC"))
+        }
+    }
+
+    private enum Comparison {
+        case newer
+        case older
+    }
+
     /// The ids of `ids` that match the query, so a selection can be cut down to what the gallery shows (R3).
     public func ids(_ ids: [UUID], matching query: GalleryQuery) throws -> Set<UUID> {
         guard !ids.isEmpty else { return [] }

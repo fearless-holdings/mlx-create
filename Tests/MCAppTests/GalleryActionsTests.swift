@@ -107,6 +107,21 @@ private func startedHarness(
         #expect(GalleryNavigation.move(from: model.galleryArrowOrigin, in: order, by: 1) == order[3])
     }
 
+    @Test func aRangeCanUseTheDisplayedOrderInsteadOfTheChronologicalPageOrder() async throws {
+        let harness = try await startedHarness()
+        let older = try await save(harness, prompt: "older")
+        let middle = try await save(harness, prompt: "middle")
+        let newer = try await save(harness, prompt: "newer")
+        await harness.model.reload()
+
+        harness.model.selectGalleryImage(newer.id, click: .plain)
+        harness.model.selectGalleryImage(
+            older.id, click: .range, orderedIDs: [newer.id, older.id, middle.id])
+
+        // Display order — not timestamp order — decides the range, so the visually absent middle image is not selected.
+        #expect(harness.model.gallerySelection == [newer.id, older.id])
+    }
+
     @Test func rightClickKeepsASelectedImagesSelectionAndReplacesItForAnUnselectedOne() async throws {
         let harness = try await startedHarness()
         let model = harness.model

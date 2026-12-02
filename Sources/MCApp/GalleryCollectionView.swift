@@ -316,7 +316,12 @@ struct GalleryCollection: NSViewRepresentable {
         private func select(_ id: UUID) {
             let flags = NSApp.currentEvent?.modifierFlags ?? []
             let click: GalleryClick = flags.contains(.command) ? .toggle : flags.contains(.shift) ? .range : .plain
-            model.selectGalleryImage(id, click: click)
+            if click == .range {
+                let ordered = dataSource?.snapshot().itemIdentifiers.filter { pendingByID[$0] == nil } ?? []
+                model.selectGalleryImage(id, click: click, orderedIDs: ordered)
+            } else {
+                model.selectGalleryImage(id, click: click)
+            }
             // A plain click in Chat mode opens the tile large (R4); ⌘ and ⇧ keep their selection behaviour.
             if click == .plain, model.windowMode == .chat {
                 model.chat.largeImageID = id

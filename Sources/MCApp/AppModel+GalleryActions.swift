@@ -143,7 +143,7 @@ extension AppModel {
     /// from the anchor, and neither changes the canvas (R1). Every click kind hands the canvas back to the user until the
     /// next Generate (I02). A modifier-click before the followed job has saved its first image freezes the canvas on the
     /// image it shows now, so that first image does not take it back.
-    func selectGalleryImage(_ id: UUID, click: GalleryClick) {
+    func selectGalleryImage(_ id: UUID, click: GalleryClick, orderedIDs: [UUID]? = nil) {
         if click != .plain, let pending = selection, canvasFollowedJobs.contains(pending) {
             selection = canvasImage?.id
         }
@@ -158,7 +158,7 @@ extension AppModel {
             galleryAnchor = id
         case .range:
             if let anchor = galleryAnchor,
-                let range = GalleryNavigation.range(from: anchor, to: id, in: galleryImages.map(\.id))
+                let range = GalleryNavigation.range(from: anchor, to: id, in: orderedIDs ?? galleryImages.map(\.id))
             {
                 gallerySelection = Set(range)
             } else {
@@ -184,16 +184,22 @@ extension AppModel {
     /// ← and → away from the grid (P09): move the highlight one image in gallery order, clamped to the ends.
     /// `current` is the image on screen — the large view's or the canvas's — and an open Chat large view follows the move.
     /// Past the last loaded image the next page loads first, as the grid's scrolling would load it.
-    func stepImageSelection(from current: UUID?, by offset: Int) {
-        guard
-            let target = GalleryNavigation.move(
-                from: current ?? galleryArrowOrigin, in: galleryImages.map(\.id), by: offset)
-        else {
+    func stepImageSelection(from current: UUID?, by offset: Int) async {
+        var target = GalleryNavigation.move(
+            from: current ?? galleryArrowOrigin, in: galleryImages.map(\.id), by: offset)
+        if target == nil, let current, !galleryImages.contains(where: { $0.id == current }),
+            let neighbours = try? await store.neighborIDs(of: current, matching: galleryQuery)
+        {
+            // An open Chat result can sit outside the loaded page or the visible row structure. Resolve its nearest
+            // neighbours inside the active query instead of treating the missing current image as nothing selected.
+            target = offset < 0 ? neighbours.before : neighbours.after
+        }
+        guard let target else {
             guard offset > 0, hasMoreImages else { return }
             let loaded = galleryImages.count
             Task {
                 await loadMoreImages()
-                if galleryImages.count > loaded { stepImageSelection(from: current, by: offset) }
+                if galleryImages.count > loaded { await stepImageSelection(from: current, by: offset) }
             }
             return
         }
@@ -241,9 +247,18 @@ extension AppModel {
     /// The selected images that the current query still matches, in gallery order. `only` replaces the selection with
     /// one image, for a control that acts on the image it sits under whatever the selection becomes meanwhile.
     private func actionableSelection(only imageID: UUID? = nil) async -> [LibraryImage] {
-        let chosen = galleryImages.filter { image in
-            if let imageID { image.id == imageID } else { gallerySelection.contains(image.id) }
+        if let imageID {
+            // An explicit target is the image on screen — the canvas action or an open Chat result. It can sit
+            // outside the loaded page or the active filter, so it resolves directly and only the collection is enforced.
+            do {
+                guard let image = try await store.image(id: imageID), image.collectionID == currentCollection.id else { return [] }
+                return [image]
+            } catch {
+                lastError = message(for: error)
+                return []
+            }
         }
+        let chosen = galleryImages.filter { gallerySelection.contains($0.id) }
         guard !chosen.isEmpty else { return [] }
         do {
             let visible = try await store.ids(chosen.map(\.id), matching: galleryQuery)

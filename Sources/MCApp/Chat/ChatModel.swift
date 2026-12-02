@@ -35,6 +35,14 @@ enum ChatResultState: Equatable, Sendable {
     case stopped
 }
 
+/// The large-view state a send was claimed with (D63). Planning can take seconds; eligibility is judged against
+/// this snapshot, not against whichever image happens to be open when the agent answers.
+struct SendViewSnapshot: Equatable {
+    var largeImageID: UUID?
+    var collectionID: UUID
+    var epoch: Int
+}
+
 /// Chat mode's state and actions (docs/lld/agent.md §7): the current collection's conversation, the turn in flight and
 /// the job it follows. Planning runs through `MCAgent`, generation through the composer and persistence through the
 /// store; nothing infers here.
@@ -150,11 +158,12 @@ final class ChatModel {
         await app.ensureCurrentCollection()
         guard beginTurn() else { return }
         let collectionID = app.currentCollection.id
+        let viewSnapshot = SendViewSnapshot(largeImageID: largeImageID, collectionID: collectionID, epoch: viewEpoch)
         turnCollectionID = collectionID
         turnReferentImageID = referentImageID
         turnAgentNote = agentNote
         turnTask = Task {
-            await self.runTurn(text: text, collectionID: collectionID)
+            await self.runTurn(text: text, collectionID: collectionID, viewSnapshot: viewSnapshot)
             await self.resumeHeldRequests()
         }
     }

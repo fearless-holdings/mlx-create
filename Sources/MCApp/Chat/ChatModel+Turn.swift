@@ -15,7 +15,8 @@ extension ChatModel {
     /// below `replayingBelowMessageID` rather than a later send's identical prompt; a setup card's parked sends
     /// all land above it, where the latest match is the held one.
     func runTurn(
-        text: String, collectionID: UUID, replayingUserText: Bool = false, replayingBelowMessageID: Int64? = nil
+        text: String, collectionID: UUID, replayingUserText: Bool = false, replayingBelowMessageID: Int64? = nil,
+        viewSnapshot: SendViewSnapshot? = nil
     ) async {
         turnCollectionID = collectionID
         turnUserText = text
@@ -93,7 +94,7 @@ extension ChatModel {
                 await append(.question(ChatQuestion(text: asked, suggestions: suggestions)), collectionID: collectionID)
                 return
             case .generate(let generation):
-                await queue(generation, collectionID: collectionID)
+                await queue(generation, collectionID: collectionID, viewSnapshot: viewSnapshot)
                 return
             case .proposeDownload(let proposal, let loras, let models, let without):
                 // The offer becomes a card (D60); the turn's request waits as its pending request (R28),
@@ -103,7 +104,7 @@ extension ChatModel {
                     referentImageID: turnReferentImageID, agentNote: turnAgentNote)
                 if card.items.isEmpty {
                     // Defensive: an option that was not a shelf entry carries no card, so the request still runs.
-                    if let without { await queue(without, collectionID: collectionID) }
+                    if let without { await queue(without, collectionID: collectionID, viewSnapshot: viewSnapshot) }
                 } else {
                     await append(.download(card), collectionID: collectionID)
                 }
@@ -192,7 +193,7 @@ extension ChatModel {
     }
 
     /// Queues the resolved generation, records the `.result` message and hands the job to the follower.
-    private func queue(_ generation: ResolvedGeneration, collectionID: UUID) async {
+    private func queue(_ generation: ResolvedGeneration, collectionID: UUID, viewSnapshot: SendViewSnapshot?) async {
         do {
             let job = try await app.composer.enqueue(generation.draft, collectionID: collectionID)
             do {
@@ -212,12 +213,17 @@ extension ChatModel {
             // The finished image becomes the gallery's highlighted first tile through `prependImage` (R7); it does
             // not open large by itself.
             app.canvasFollowedJobs.insert(job.id)
-            // A refinement landing while its source is open large takes the large view over (D54/F2).
-            largeFollow = largeImageID.map { (job.id, $0) }
-            // Sent this session with nothing open large: the first image may open itself (D63). The follow above
-            // means a turn sent with an image open never arms, as the refinement exception owns that case.
-            if largeImageID == nil {
-                autoOpenArm = (jobID: job.id, collectionID: collectionID, epoch: viewEpoch)
+            // A refinement landing while its source is open large takes the large view over (D54/F2), but only
+            // when the view still shows the image that was open when this send was claimed. Likewise the send-time
+            // epoch decides the auto-open: opening or closing anything while the agent thinks never creates one.
+            largeFollow = nil
+            autoOpenArm = nil
+            if let viewSnapshot, viewSnapshot.epoch == viewEpoch {
+                if let source = viewSnapshot.largeImageID {
+                    if largeImageID == source { largeFollow = (job.id, source) }
+                } else if largeImageID == nil {
+                    autoOpenArm = (jobID: job.id, collectionID: collectionID, epoch: viewSnapshot.epoch)
+                }
             }
             beginGenerating(job.id)
             followedFromCurrentTurn = true
