@@ -19,7 +19,7 @@ From an Eval Python cell, with mlx-create quit:
 ```python
 import subprocess, sys
 r = subprocess.run(
-    [sys.executable, "scripts/gui-smoke/run_smoke.py",
+    ["caffeinate", "-d", sys.executable, "scripts/gui-smoke/run_smoke.py",
      "--models", "<Models/Weights dir>", "--model-id", "Runpod/FLUX.2-klein-4B-mflux-4bit"],
     capture_output=True, text=True)
 print(r.stdout, r.stderr)

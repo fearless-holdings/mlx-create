@@ -46,7 +46,7 @@ private let zoomPlan =
 
         let order = harness.model.galleryImages.map(\.id)
         let offset = try #require(order.firstIndex(of: second.id)) - order.firstIndex(of: first.id)!
-        harness.model.stepImageSelection(from: first.id, by: offset)
+        await harness.model.stepImageSelection(from: first.id, by: offset)
 
         #expect(chat.largeImageID == second.id)
         #expect(chat.largeOpenSource == nil)
@@ -65,6 +65,24 @@ private let zoomPlan =
 
         let opened = try #require(chat.largeImageID)
         #expect(chat.largeOpenSource == LargeOpenSource(imageID: opened, rect: tileRect))
+    }
+
+    @Test func theAutoOpenUsesTheVisiblePendingTileWhenTheImageHasNoTileYet() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow, chat: { _, _ in planReply(zoomPlan) })
+        let chat = harness.model.chat!
+        let pendingRect = CGRect(x: 12, y: 34, width: 150, height: 150)
+        harness.model.galleryTileFrame = { id in
+            let isSavedResult = chat.resultImages.values.flatMap { $0 }.contains { $0.id == id }
+            return isSavedResult ? nil : pendingRect
+        }
+
+        await chat.send(text: "a sitting fox")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+
+        let opened = try #require(chat.largeImageID)
+        #expect(chat.largeOpenSource == LargeOpenSource(imageID: opened, rect: pendingRect))
     }
 
     @Test func theContentSpaceConversionSubtractsTheOrigin() {
