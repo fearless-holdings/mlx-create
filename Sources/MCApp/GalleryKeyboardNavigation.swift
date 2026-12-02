@@ -16,7 +16,7 @@ extension GalleryCollection.Coordinator {
         }
         // A plain click in Chat mode opens the tile large (R4); ⌘ and ⇧ keep their selection behaviour.
         if click == .plain, model.windowMode == .chat {
-            model.chat.largeImageID = id
+            model.chat.openLarge(id, rect: model.galleryTileFrame?(id))
         }
         collectionView?.window?.makeFirstResponder(collectionView)
     }
