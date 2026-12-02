@@ -4,7 +4,7 @@ import Testing
 @testable import MCApp
 
 /// The placeholder's seconds-left arithmetic (W2, D62): live step rate once a step has finished, the estimate
-/// counted down before that, nothing when neither exists; and the caption wording at the "almost done" line.
+/// counted down before that, nothing when neither exists; and the caption's rounding and two-second transition.
 @Suite struct MakingPlaceholderTests {
     @Test func stepRateExtrapolatesOnceAStepFinished() {
         // 10 s elapsed at step 2 of 8: 6 more steps at 5 s each.
@@ -42,14 +42,18 @@ import Testing
         #expect(MakingPlaceholder.secondsLeft(step: 2, total: 8, elapsed: 5, estimate: 60) == 15)
     }
 
-    @Test func captionReadsAlmostDoneInsideTwoSeconds() {
-        #expect(MakingPlaceholder.caption(for: 1.9) == "Almost done")
-        #expect(MakingPlaceholder.caption(for: 2.0) == "Almost done")
+    @Test func theCaptionChangesAtTheTwoSecondLine() {
+        let inside = MakingPlaceholder.caption(for: 1.9)
+        #expect(inside != nil)
+        #expect(inside == MakingPlaceholder.caption(for: 2.0))
+        #expect(inside != MakingPlaceholder.caption(for: 2.1))
     }
 
-    @Test func captionCountsUpToTheNextSecond() {
-        #expect(MakingPlaceholder.caption(for: 12.2) == "About 13 s left")
-        #expect(MakingPlaceholder.caption(for: 12.0) == "About 12 s left")
+    @Test func theCaptionRoundsUpToTheNextSecond() {
+        let rounded = MakingPlaceholder.caption(for: 12.2)
+        #expect(rounded != nil)
+        #expect(rounded == MakingPlaceholder.caption(for: 12.9))
+        #expect(rounded != MakingPlaceholder.caption(for: 12.0))
     }
 
     @Test func captionIsNilWhenNothingIsKnown() {

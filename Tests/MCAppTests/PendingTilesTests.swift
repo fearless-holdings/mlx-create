@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import MCLibrary
 import Testing
@@ -154,5 +155,42 @@ import Testing
         let waiting = tiles.first(where: { !$0.isRunning })
         #expect(live?.startedAt == started && live?.stepObservedAt == started.addingTimeInterval(4) && live?.estimatedSeconds == 24)
         #expect(waiting?.startedAt == nil && waiting?.estimatedSeconds == nil)
+    }
+
+    /// The square grid frame hosts the placeholder at the render's aspect, so a wide or tall job never reads as square.
+    @Test func theCellFitsTheRenderAspectInsideItsSquareFrame() {
+        let square = CGSize(width: 120, height: 120)
+        let landscape = PendingTileCell.aspectFit(aspectRatio: 16.0 / 9.0, in: square)
+        #expect(abs(landscape.width - 120) < 0.001)
+        #expect(abs(landscape.height - 67.5) < 0.001)
+
+        let portrait = PendingTileCell.aspectFit(aspectRatio: 3.0 / 4.0, in: square)
+        #expect(abs(portrait.width - 90) < 0.001)
+        #expect(abs(portrait.height - 120) < 0.001)
+    }
+
+    /// A done job leaves the strip without passing through its placeholder projection, so the queue reload clears
+    /// every per-run timer entry that is not the still-running job's.
+    @Test func finishedJobsDropTheirTimingEntries() async throws {
+        let harness = try await AppHarness.make()
+        let finished = UUID()
+        let running = UUID()
+        for id in [finished, running] {
+            harness.model.runningStartedAt[id] = Date()
+            harness.model.runningStepObservedAt[id] = Date()
+            harness.model.runningEstimatedSeconds[id] = 24
+            harness.model.runningEstimateAttempts.insert(id)
+        }
+
+        harness.model.clearMakingTiming(except: running)
+
+        #expect(harness.model.runningStartedAt[finished] == nil)
+        #expect(harness.model.runningStepObservedAt[finished] == nil)
+        #expect(harness.model.runningEstimatedSeconds[finished] == nil)
+        #expect(!harness.model.runningEstimateAttempts.contains(finished))
+        #expect(harness.model.runningStartedAt[running] != nil)
+        #expect(harness.model.runningStepObservedAt[running] != nil)
+        #expect(harness.model.runningEstimatedSeconds[running] == 24)
+        #expect(harness.model.runningEstimateAttempts.contains(running))
     }
 }

@@ -47,6 +47,21 @@ extension AppModel {
         queueJobs[index].total = total
     }
 
+    /// Drops the per-run timing state of jobs no longer running. Done jobs leave the strip entirely, so they never pass
+    /// through `placeholder(for:)`, where failed, cancelled, queued and paused jobs are cleaned.
+    func clearMakingTiming(except runningJobID: UUID?) {
+        let ids = Set(runningStartedAt.keys)
+            .union(runningStepObservedAt.keys)
+            .union(runningEstimatedSeconds.keys)
+            .union(runningEstimateAttempts)
+        for id in ids where id != runningJobID {
+            runningStartedAt.removeValue(forKey: id)
+            runningStepObservedAt.removeValue(forKey: id)
+            runningEstimatedSeconds.removeValue(forKey: id)
+            runningEstimateAttempts.remove(id)
+        }
+    }
+
     /// Rebuilds the queue strip, the queue header and the gallery from the library.
     func reload() async {
         await ensureCurrentCollection()
@@ -75,6 +90,7 @@ extension AppModel {
                 let cancelled = cancelledEverywhere.filter { $0.collectionID == collectionID }
                 // A dismissal is remembered against every collection's finished jobs, so one made elsewhere survives.
                 let finishedIDs = Set((failedEverywhere + cancelledEverywhere).map(\.id))
+                clearMakingTiming(except: running?.id)
 
                 var items: [JobItem] = []
                 if let running {
