@@ -90,7 +90,9 @@ extension AppModel {
                 let cancelled = cancelledEverywhere.filter { $0.collectionID == collectionID }
                 // A dismissal is remembered against every collection's finished jobs, so one made elsewhere survives.
                 let finishedIDs = Set((failedEverywhere + cancelledEverywhere).map(\.id))
-                clearMakingTiming(except: running?.id)
+                // The clock belongs to the executor's running job even when collection filtering hides it here;
+                // switching away and back must not restart a render that never stopped.
+                clearMakingTiming(except: snapshot.running?.id)
 
                 var items: [JobItem] = []
                 if let running {
