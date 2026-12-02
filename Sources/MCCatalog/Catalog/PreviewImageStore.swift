@@ -10,6 +10,9 @@ import ImageIO
 public actor PreviewImageStore {
     /// Largest accepted preview body. Anything larger is rejected, never cached.
     public static let maxBytes = 3 * 1024 * 1024
+    /// Posted after a fetched image enters the cache, with its SHA-256 in `userInfo["sha256"]`. Cache-only
+    /// surfaces listen instead of fetching or polling.
+    public static let didCacheImageNotification = Notification.Name("MCCatalogPreviewImageStoreDidCacheImage")
 
     private let directory: URL
     private let transport: any CatalogTransport
@@ -80,7 +83,10 @@ public actor PreviewImageStore {
             if !FileManager.default.fileExists(atPath: file.path) {
                 try? FileManager.default.moveItem(at: temp, to: file)
             }
-            return FileManager.default.fileExists(atPath: file.path) ? file : nil
+            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+            NotificationCenter.default.post(
+                name: Self.didCacheImageNotification, object: nil, userInfo: ["sha256": preview.sha256])
+            return file
         } catch {
             return nil
         }

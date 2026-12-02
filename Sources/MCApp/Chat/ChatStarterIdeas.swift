@@ -48,6 +48,7 @@ enum ChatStarterIdeas {
 /// The line and the chips, centred where the empty gallery's text used to be.
 struct ChatStarterIdeasView: View {
     let model: AppModel
+    @State private var today = Date()
 
     var body: some View {
         VStack(spacing: MCSpacing.regular) {
@@ -56,14 +57,14 @@ struct ChatStarterIdeasView: View {
                 .font(.mcSupporting)
                 .foregroundStyle(.secondary)
             VStack(spacing: MCSpacing.compact) {
-                ForEach(ChatStarterIdeas.ideas(), id: \.self) { idea in
+                ForEach(ChatStarterIdeas.ideas(for: today), id: \.self) { idea in
                     Button {
                         Task { await model.chat.send(text: idea) }
                     } label: {
                         Text(idea)
                             .font(.mcSupporting)
                             .padding(.horizontal, MCSpacing.regular)
-                            .frame(minHeight: 28)
+                            .frame(minHeight: MCSize.minHitTarget)
                     }
                     .buttonStyle(.bordered)
                     .accessibilityLabel(idea)
@@ -71,5 +72,8 @@ struct ChatStarterIdeasView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            today = Date()
+        }
     }
 }

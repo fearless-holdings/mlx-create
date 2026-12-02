@@ -40,7 +40,21 @@ struct PreviewMosaic: View {
                 }
             }
         }
-        .task(id: previews) { await load(previews) }
+        .task(id: previews) {
+            await load(previews)
+            // Bytes can arrive while the signed descriptors stay unchanged — the Models sheet fills the shared
+            // cache behind this view. The store's cache notification is therefore part of the load key's lifetime:
+            // it wakes this same task without making Chat fetch anything itself.
+            for await notification in NotificationCenter.default.notifications(
+                named: PreviewImageStore.didCacheImageNotification)
+            {
+                guard !Task.isCancelled else { return }
+                guard let sha256 = notification.userInfo?["sha256"] as? String,
+                    previews.contains(where: { $0.sha256 == sha256 })
+                else { continue }
+                await load(previews)
+            }
+        }
         .task { await rotate() }
     }
 

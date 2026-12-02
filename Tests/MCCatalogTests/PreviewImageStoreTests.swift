@@ -25,6 +25,23 @@ import Testing
         }
     }
 
+    final class NotificationRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var hashes: [String] = []
+
+        func record(_ hash: String) {
+            lock.lock()
+            hashes.append(hash)
+            lock.unlock()
+        }
+
+        var recorded: [String] {
+            lock.lock()
+            defer { lock.unlock() }
+            return hashes
+        }
+    }
+
     /// A small valid PNG, built once per test run.
     static func pngBytes() throws -> Data {
         // 1×1 transparent PNG.
@@ -55,6 +72,29 @@ import Testing
         #expect(file != nil)
         #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent(Self.sha256Hex(body)).path))
         #expect(transport.calls.count == 1)
+    }
+
+    @Test func fetchingANewImagePostsTheCacheNotification() async throws {
+        // A different valid PNG from the shared fixture's: the suite runs in parallel, and the notification is global.
+        let body = try #require(
+            Data(
+                base64Encoded:
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
+        let transport = CountingTransport(body: body)
+        let (store, _) = try store(transport)
+        let recorder = NotificationRecorder()
+        let expectedSHA = Self.sha256Hex(body)
+        let observer = NotificationCenter.default.addObserver(
+            forName: PreviewImageStore.didCacheImageNotification, object: nil, queue: nil
+        ) { notification in
+            if let sha256 = notification.userInfo?["sha256"] as? String, sha256 == expectedSHA {
+                recorder.record(sha256)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        #expect(await store.image(for: preview(body: body)) != nil)
+        #expect(recorder.recorded == [Self.sha256Hex(body)])
     }
 
     @Test func cacheHitMakesNoNetworkCall() async throws {
