@@ -229,7 +229,9 @@ extension AppModel {
             if galleryLoaded, !galleryImages.contains(where: { $0.id == imageID }) {
                 galleryImages.insert(image, at: 0)
                 // Only a landing image enters with the scale-and-fade (W1): paging, reloads and switches never record here.
-                newlyLandedImageIDs.insert(imageID)
+                // An image the landing just opened large has no grid on screen to enter in, so no marker is left to animate
+                // when that preview later closes.
+                if chat?.largeImageID != imageID { newlyLandedImageIDs.insert(imageID) }
             }
             await refreshGalleryMeta()
         } catch {

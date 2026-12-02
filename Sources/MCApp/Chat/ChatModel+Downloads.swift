@@ -111,6 +111,7 @@ extension ChatModel {
         turnCollectionID = record.collectionID
         turnReferentImageID = card.pendingReferentImageID
         turnAgentNote = card.pendingAgentNote
+        let viewSnapshot = heldViewSnapshots.removeValue(forKey: record.id)
         await updateDownload(record) {
             $0.pendingRequest = nil
             $0.pendingReferentImageID = nil
@@ -119,7 +120,8 @@ extension ChatModel {
         turnTask = Task {
             await self.runTurn(
                 text: request, collectionID: record.collectionID,
-                replayingUserText: true, replayingBelowMessageID: card.isSetup ? nil : record.id)
+                replayingUserText: true, replayingBelowMessageID: card.isSetup ? nil : record.id,
+                viewSnapshot: viewSnapshot)
             await self.resumeHeldRequests()
         }
     }

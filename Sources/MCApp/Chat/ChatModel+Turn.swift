@@ -106,7 +106,9 @@ extension ChatModel {
                     // Defensive: an option that was not a shelf entry carries no card, so the request still runs.
                     if let without { await queue(without, collectionID: collectionID, viewSnapshot: viewSnapshot) }
                 } else {
-                    await append(.download(card), collectionID: collectionID)
+                    if let record = await append(.download(card), collectionID: collectionID), let viewSnapshot {
+                        heldViewSnapshots[record.id] = viewSnapshot
+                    }
                 }
                 return
             case .invalid(let reason):

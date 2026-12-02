@@ -230,6 +230,22 @@ private func startedHarness(
         #expect(model.selection == order[0])
     }
 
+    /// The Image menu can target an open Chat result outside the loaded gallery page; trashing it closes the
+    /// preview immediately rather than leaving a dead large view up.
+    @Test func deletingAnOpenChatResultOutsideTheLoadedGalleryClosesIt() async throws {
+        let harness = try await startedHarness()
+        let model = harness.model
+        model.trashFile = try TrashLog().function
+        let image = try await save(harness, prompt: "open in chat")
+        model.chat.largeImageID = image.id
+        #expect(model.galleryImages.contains { $0.id == image.id } == false)
+
+        await model.deleteSelected(only: image.id)
+
+        #expect(model.chat.largeImageID == nil)
+        #expect(try await harness.store.image(id: image.id) == nil)
+    }
+
     @Test func deleteSkipsImagesOfAnUnfinishedJobAndSaysSo() async throws {
         let harness = try await startedHarness()
         let model = harness.model

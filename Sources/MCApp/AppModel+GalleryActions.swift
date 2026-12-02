@@ -299,6 +299,7 @@ extension AppModel {
         }
         let canvasLost = selection.map(deleted.contains) ?? false
         removeFromGallery(deleted, canvasToNeighbour: true)
+        if let open = chat?.largeImageID, deleted.contains(open) { chat?.largeImageID = nil }
         await reloadGallery()
         if canvasLost, selection == nil { selection = galleryImages.first?.id }
         // A deleted image leaves its result's strip (D62), and the count the strip's job reports follows it.

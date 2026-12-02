@@ -75,7 +75,7 @@ struct ChatResultStrip: View {
             Text("+\(images.count - 4)")
                 .font(.mcBadge)
                 .foregroundStyle(.primary)
-                .frame(width: 44, height: MCSize.chatResultThumbHeight)
+                .frame(width: MCSize.chatResultOverflowWidth, height: MCSize.chatResultThumbHeight)
                 .background(MCTone.cardFill, in: RoundedRectangle(cornerRadius: MCRadius.card))
                 .contentShape(RoundedRectangle(cornerRadius: MCRadius.card))
         }

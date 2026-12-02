@@ -66,6 +66,28 @@ private let riPairPlan =
         try await eventually { harness.model.newlyLandedImageIDs.count == 2 }
     }
 
+    /// A landed image that opens large leaves no grid on screen, so its entrance marker is consumed at once rather
+    /// than animating when the preview later closes.
+    @Test func anAutoOpenedImageConsumesItsEntranceMarker() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow,
+            chat: { _, _ in
+                planReply(
+                    #"{"intent":"","text":"One fox.","action":"generate","model":"m1","prompt":"a sitting fox","size":"square","seed":"new","loras":[],"count":1}"#
+                )
+            })
+        let chat = harness.model.chat!
+        await harness.model.reload()
+        try await eventually { harness.model.galleryLoaded }
+
+        await chat.send(text: "a sitting fox")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+
+        #expect(chat.largeImageID != nil)
+        #expect(harness.model.newlyLandedImageIDs.isEmpty)
+    }
+
     @Test func aDirectStoreWriteRecordsNoEntrance() async throws {
         let harness = try await chatHarness()
         _ = try await harness.saveImage(prompt: "a sitting fox")

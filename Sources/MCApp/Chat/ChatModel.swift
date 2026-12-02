@@ -105,6 +105,9 @@ final class ChatModel {
     var turnReferentImageID: UUID?
     /// Text appended to the user turn the agent sees, never stored or shown.
     var turnAgentNote: String?
+    /// The send-time view state of requests parked on download cards, keyed by the card message. It is session
+    /// state, not conversation data: after a relaunch a replayed request must not inherit an auto-open arm (D63).
+    var heldViewSnapshots: [Int64: SendViewSnapshot] = [:]
     /// Whether the followed job's turn ran in this session; a relaunched job's finish never starts the check (D59).
     var followedFromCurrentTurn = false
     /// The newest `.progress` step and total the followed job reported.

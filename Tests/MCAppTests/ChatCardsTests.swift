@@ -245,6 +245,38 @@ private func cardBody(_ chat: ChatModel, id: Int64? = nil) -> ChatDownload? {
         try await eventually { try await jobCount(harness) >= 1 }
     }
 
+    /// R28/D63: the card's replay is the send it interrupted, so a one-image result still auto-opens when the
+    /// user left the view untouched while the download waited.
+    @Test func aCardReplayKeepsItsSendTimeAutoOpen() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow,
+            chat: { number, _ in planReply(number == 1 ? modelPlan : cardJobPlan) },
+            catalog: modelCardCatalog)
+        let chat = harness.model.chat!
+
+        await chat.send(text: "a fox in snow")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+        let record = try #require(
+            chat.messages.last(where: {
+                if case .download = $0.body { return true }
+                return false
+            }))
+        // The engine already lists the offered model, so Accept finishes the card and replays its request.
+        harness.engine.setModels([
+            (id: kreaModel, architecture: "krea2_turbo"),
+            (id: BrowserFixture.agent.repo, architecture: "gemma4"),
+            (id: tiny.repo, architecture: "krea2_turbo"),
+        ])
+        await chat.acceptDownload(messageID: record.id)
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+        try await eventually { try await jobCount(harness) >= 1 }
+
+        #expect(chat.largeImageID != nil)
+        #expect(chat.largeOpenedAutomatically == true)
+    }
+
     @Test func anUnansweredModelOfferStaysOfferedThroughARefresh() async throws {
         let harness = try await chatHarness(
             script: chatImageNow,

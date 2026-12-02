@@ -61,6 +61,8 @@ enum MCSize {
 
     /// Height of a result strip thumbnail in the conversation (D62).
     static let chatResultThumbHeight: CGFloat = 72
+    /// The width of the result strip's overflow chip.
+    static let chatResultOverflowWidth: CGFloat = 44
     /// The fraction of the window's height an unfurled conversation takes (D54, R3: "two thirds").
     static let chatUnfurledFraction: CGFloat = 2.0 / 3.0
     /// The tallest a license text inside a chat download card grows (KTD15).
