@@ -69,8 +69,12 @@ enum StyleWordingMigration {
         return nil
     }
 
-    /// Fixed prefixes whose remainder is a size or count, never a style name.
+    /// Fixed prefixes whose remainder is a size, count or underlying error reason, never wording the migration owns.
     private static func rewriteFixedPrefixes(_ text: String) -> String {
+        let copyFailedPrefix = "The LoRA could not be copied into the library: "
+        if text.hasPrefix(copyFailedPrefix) {
+            return "The style could not be copied into the library: " + text.dropFirst(copyFailedPrefix.count)
+        }
         if text.hasPrefix("This LoRA is ") {
             return "This style is " + text.dropFirst("This LoRA is ".count)
         }
