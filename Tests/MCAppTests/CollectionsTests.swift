@@ -109,6 +109,29 @@ private func storeImage(_ harness: AppHarness, into collectionID: UUID, prompt: 
         #expect(model.selection == nil)
     }
 
+    @Test func switchingAwayPreservesTheRunningJobsTimer() async throws {
+        let harness = try await AppHarness.make(script: { _, _ in
+            .init(status: 200, body: PNGFixture.sseHead(steps: 2), tail: PNGFixture.sseTail(width: 512, height: 512))
+        })
+        let model = harness.model
+        await model.start()
+        await model.refreshModels()
+        model.prompt = "a lighthouse at dusk"
+        await model.generate()
+        let jobID = try #require(model.selection)
+        try await eventually { model.runningStartedAt[jobID] != nil }
+        let started = try #require(model.runningStartedAt[jobID])
+        let other = try await harness.store.createCollection(name: "Elsewhere")
+
+        await model.switchCollection(to: other.id)
+        #expect(model.runningStartedAt[jobID] == started)
+
+        await model.switchCollection(to: harness.collectionID)
+        #expect(model.runningStartedAt[jobID] == started)
+        try await harness.engineHasReceived("v1/images/generations")
+        EngineStubProtocol.finishHeld(harness.endpoint)
+    }
+
     @Test func applyingDefaultsKeepsTheModelWhenTheirsIsNotInstalledAndSnapsSizeToTheGrid() async throws {
         let harness = try await AppHarness.make()
         let model = harness.model
