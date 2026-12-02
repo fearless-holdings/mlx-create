@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 
+import run_smoke
 from run_smoke import (
     EXIT_FAIL,
     EXIT_NOT_RUN,
@@ -22,8 +23,11 @@ from run_smoke import (
     processes_mentioning,
     acquire_run_lock,
     real_prefs,
+    PrefsBackupError,
     remove_home,
     restore_prefs,
+    run_lock_path,
+    terminate_process_group,
     smoke_session_processes,
     snapshot_prefs,
 )
@@ -86,6 +90,12 @@ def self_test(run_smoke_file):
             check("a missing extra id stops preflight", False)
         except NotRun as error:
             check("a missing extra id stops preflight", "--extra-model-id" in str(error))
+        for bad in ("../Flat", "Org/../Flat", "Org"):
+            try:
+                extra_folder_for(scratch, bad)
+                check("a malformed extra id never reaches the flat fallback", False)
+            except NotRun:
+                check("a malformed extra id never reaches the flat fallback", True)
 
         sleeper = "import time; time.sleep(60)"
         ours = subprocess.Popen([sys.executable, "-c", sleeper, home])
@@ -152,10 +162,24 @@ def self_test(run_smoke_file):
             check("the whole domain means NS keys snap back too", "NSWindow Frame x" not in now)
             missing = os.path.join(scratch, "no-domain.plist")
             check("a missing domain snapshots as absent", snapshot_prefs(missing, domain + "-none") is False)
+            real_run = run_smoke.subprocess.run
+            def failing_run(*args, **kwargs):
+                return subprocess.CompletedProcess(args[0], 1, stdout=b"", stderr=b"simulated defaults failure")
+            try:
+                run_smoke.subprocess.run = failing_run
+                try:
+                    snapshot_prefs(os.path.join(scratch, "failed.plist"), domain)
+                    check("a failed preference backup raises instead of proving absence", False)
+                except PrefsBackupError:
+                    check("a failed preference backup raises instead of proving absence", True)
+            finally:
+                run_smoke.subprocess.run = real_run
         finally:
             subprocess.run(["defaults", "delete", domain], capture_output=True)
 
         lock_path = os.path.join(scratch, "gui-smoke", ".run.lock")
+        check("the shared smoke lock lives outside any checkout", run_lock_path(domain) != lock_path and "Library/Caches/mlx-create" in run_lock_path(domain))
+        check("the shared smoke lock is keyed by app domain", run_lock_path(domain) != run_lock_path(domain + "-other"))
         held = acquire_run_lock(lock_path)
         try:
             try:
@@ -168,6 +192,10 @@ def self_test(run_smoke_file):
         again = acquire_run_lock(lock_path)
         again.close()
         check("the lock is free once the holder closes it", True)
+
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        terminate_process_group(child, grace=0.2)
+        check("an interrupted child process group is terminated and reaped", child.poll() is not None)
 
         smoker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "-MLXCSmokeHome", "/tmp/selftest-home"])
         try:
