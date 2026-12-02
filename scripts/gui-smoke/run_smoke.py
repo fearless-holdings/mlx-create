@@ -48,6 +48,10 @@ class RunFailed(Exception):
     """The run started and then failed (a build, a hang, a test): exit 1, with the evidence on disk, never NOT RUN."""
 
 
+class PrefsBackupError(Exception):
+    """The real preferences could neither be backed up nor positively established as absent."""
+
+
 # --- preflight ---------------------------------------------------------------------------------------------------
 
 
@@ -70,11 +74,19 @@ def developer_mode_enabled():
     return "enabled" in (result.stdout + result.stderr).lower()
 
 
+def validate_model_id(model_id, flag):
+    """The two path components of ORG/NAME, or NotRun. `.` and `..` are not safe names: the id becomes a
+    symlink destination inside the throwaway home, so it must never be able to climb out of it."""
+    parts = model_id.split("/")
+    if len(parts) != 2 or any(not re.fullmatch(r"[A-Za-z0-9._-]+", part) or part in (".", "..") for part in parts):
+        raise NotRun(f"{flag} must look like ORG/NAME, got {model_id!r}")
+    return parts
+
+
 def model_folder_for(models, model_id, flag):
     """The ORG/NAME folder under `models`, or NotRun with the reason."""
-    if not re.fullmatch(r"[\w.\-]+/[\w.\-]+", model_id):
-        raise NotRun(f"{flag} must look like ORG/NAME, got {model_id!r}")
-    folder = os.path.join(os.path.abspath(models), *model_id.split("/"))
+    parts = validate_model_id(model_id, flag)
+    folder = os.path.join(os.path.abspath(models), *parts)
     if not os.path.isdir(folder):
         raise NotRun(f"model folder missing: {folder}")
     if not any(os.path.isfile(os.path.join(folder, name)) for name in MODEL_MARKERS):
@@ -105,7 +117,9 @@ def preflight(models, model_id, agent_models=None, agent_model_id=None, running=
 
 def extra_folder_for(models, model_id):
     """The folder for an --extra-model-id: ORG/NAME under the models dir, falling back to a flat NAME folder,
-    which is how a hand-placed install lies. The symlink into the home always lands at ORG/NAME."""
+    which is how a hand-placed install lies. The symlink into the home always lands at ORG/NAME. The flat fallback
+    exists only for an already valid id; a malformed id is refused before its last component can be trusted."""
+    validate_model_id(model_id, "--extra-model-id")
     try:
         return model_folder_for(models, model_id, "--extra-model-id")
     except NotRun:
@@ -115,23 +129,30 @@ def extra_folder_for(models, model_id):
         raise NotRun(f"--extra-model-id {model_id}: neither {model_id} nor {model_id.split('/')[-1]} is a model folder under {models}")
 
 
+def link_model(weights_root, model_folder, model_id):
+    """Link `model_folder` at ORG/NAME under `weights_root`, proving the destination stays inside that root first."""
+    parts = validate_model_id(model_id, "--model-id")
+    parent = os.path.join(weights_root, *parts[:-1])
+    os.makedirs(parent, exist_ok=True)
+    root_real = os.path.realpath(weights_root)
+    parent_real = os.path.realpath(parent)
+    destination = os.path.join(parent_real, parts[-1])
+    if os.path.commonpath([root_real, parent_real]) != root_real or os.path.dirname(destination) != parent_real:
+        raise RuntimeError(f"model link destination escapes the throwaway home: {destination}")
+    os.symlink(model_folder, destination)
+
+
 def make_home(model_folder, model_id, agent_folder=None, agent_model_id=None, extras=None):
     """A fresh home whose library holds only the model, as a symlink. Created here: the test runner cannot."""
     home = tempfile.mkdtemp(prefix=HOME_PREFIX, dir="/tmp")
     weights_root = os.path.join(home, "Library", "Application Support", "mlx-create", "Models", "Weights")
-    weights = os.path.join(weights_root, *model_id.split("/")[:-1])
-    os.makedirs(weights)
-    os.symlink(model_folder, os.path.join(weights, model_id.split("/")[-1]))
+    link_model(weights_root, model_folder, model_id)
     if agent_folder and agent_model_id:
-        agent_parent = os.path.join(weights_root, *agent_model_id.split("/")[:-1])
-        os.makedirs(agent_parent, exist_ok=True)
-        os.symlink(agent_folder, os.path.join(agent_parent, agent_model_id.split("/")[-1]))
+        link_model(weights_root, agent_folder, agent_model_id)
     for extra_folder, extra_id in extras or []:
         if extra_id == model_id:
             continue
-        parent = os.path.join(weights_root, *extra_id.split("/")[:-1])
-        os.makedirs(parent, exist_ok=True)
-        os.symlink(extra_folder, os.path.join(parent, extra_id.split("/")[-1]))
+        link_model(weights_root, extra_folder, extra_id)
     return home
 
 
@@ -190,17 +211,30 @@ REAL_LIBRARY = os.path.join(os.path.expanduser("~"), "Library", "Application Sup
 DEFAULTS_FLAGS = {str: "-string", bool: "-bool", int: "-int", float: "-float"}
 
 
+def domain_positively_absent(domain):
+    """True only when `defaults read` positively says the domain is absent. Any other answer is not proof."""
+    result = subprocess.run(["defaults", "read", domain], capture_output=True)
+    return result.returncode != 0 and b"not found" in result.stderr.lower()
+
+
 def snapshot_prefs(path, domain=PREFS_DOMAIN):
-    """Export the whole domain to `path`; returns False when the domain does not exist, so the restore can delete
-    whatever the run created. `defaults export` keeps every value type exactly, which the per-key rewrite could not."""
+    """Export the whole domain to `path`; returns False only when absence is positively established, so the restore
+    can delete whatever the run created. An export, read or parse failure raises instead: it is never evidence of a
+    fresh install. `defaults export` keeps every value type exactly, which the per-key rewrite could not."""
+    if domain_positively_absent(domain):
+        return False
+    probe = subprocess.run(["defaults", "read", domain], capture_output=True)
+    if probe.returncode != 0:
+        raise PrefsBackupError(f"could not read the {domain} preferences before the run: {probe.stderr.decode(errors='replace').strip()}")
     result = subprocess.run(["defaults", "export", domain, path], capture_output=True)
     if result.returncode != 0:
-        return False
+        raise PrefsBackupError(f"could not export the {domain} preferences before the run: {result.stderr.decode(errors='replace').strip()}")
     try:
         with open(path, "rb") as handle:
-            return bool(plistlib.load(handle))
-    except Exception:
-        return False
+            plistlib.load(handle)
+    except Exception as error:
+        raise PrefsBackupError(f"the exported {domain} preferences at {path} are unreadable: {error}") from error
+    return True
 
 
 def real_prefs(domain=PREFS_DOMAIN):
@@ -215,10 +249,16 @@ def real_prefs(domain=PREFS_DOMAIN):
 
 def restore_prefs(snapshot_path, had_domain, domain=PREFS_DOMAIN):
     """Put the whole domain back as the snapshot had it, keys and value types exactly. The domain is deleted first so
-    keys the run added cannot survive the import. Run it after the app is dead: a live app rewrites its keys."""
-    subprocess.run(["defaults", "delete", domain], capture_output=True)
+    keys the run added cannot survive the import. Run it after the app is dead: a live app rewrites its keys.
+    Delete-only cleanup is allowed solely for a positively verified absent domain, and even that verifies the absence
+    afterwards rather than reporting a failed delete as a restore."""
+    deleted = subprocess.run(["defaults", "delete", domain], capture_output=True)
     if not had_domain:
-        return True
+        if deleted.returncode != 0 and b"not found" not in deleted.stderr.lower():
+            return False
+        return domain_positively_absent(domain)
+    if deleted.returncode != 0:
+        return False
     return subprocess.run(["defaults", "import", domain, snapshot_path], capture_output=True).returncode == 0
 
 
@@ -323,16 +363,38 @@ class WindowPinner(threading.Thread):
 # --- run ---------------------------------------------------------------------------------------------------------
 
 
+def terminate_process_group(process, grace=2.0):
+    """Terminate and reap a process group started with `start_new_session`, escalating to SIGKILL when needed."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=grace)
+        return
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+
+
 def run_logged(command, log_path, env=None, timeout=None):
-    """Run `command`, writing all output to `log_path`. A timeout kills the whole process group."""
+    """Run `command`, writing all output to `log_path`. A timeout or interruption kills the whole process group."""
     with open(log_path, "ab") as log:
         process = subprocess.Popen(command, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             return process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+            terminate_process_group(process, grace=0)
             raise RunFailed(f"timed out after {timeout}s running {' '.join(command[:3])} …; see {log_path}") from None
+        except BaseException:
+            # Ctrl-C unwinds through preference restoration in the outer finally. The build must be dead and reaped
+            # before then: a still-running xcodebuild could launch the test app after the real domain was restored.
+            terminate_process_group(process)
+            raise
 
 
 def export_screenshots(result_bundle, out_dir):
@@ -422,9 +484,16 @@ def smoke_session_processes(scan=processes_mentioning):
     return [(pid, args) for pid, args in scan("-MLXCSmokeHome") if pid != os.getpid()]
 
 
+def run_lock_path(domain=PREFS_DOMAIN):
+    """The per-user lock shared by every checkout of this app domain. Sibling worktrees share one display and one real
+    preferences domain, so a lock inside either repository would let their runs overlap."""
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", domain)
+    return os.path.join(os.path.expanduser("~"), "Library", "Caches", "mlx-create", f"gui-smoke-{safe}.lock")
+
+
 def run(args):
     started = time.time()
-    lock = acquire_run_lock(os.path.join(REPO, "build", "gui-smoke", ".run.lock"))
+    lock = acquire_run_lock(run_lock_path())
     try:
         if smoke_session_processes():
             raise NotRun("a process carrying -MLXCSmokeHome is alive, so a gui-smoke run is still in progress; let it finish or kill it")
@@ -443,7 +512,10 @@ def run_locked(args, started):
     result_bundle = os.path.join(out_dir, "result.xcresult")
     phases = {}
     prefs_snapshot = os.path.join(out_dir, "prefs-before.plist")
-    had_domain = snapshot_prefs(prefs_snapshot)
+    try:
+        had_domain = snapshot_prefs(prefs_snapshot)
+    except PrefsBackupError as error:
+        raise NotRun(f"the real preferences cannot be protected, so the app will not launch: {error}") from error
     library_before = library_fingerprint()
     bounds = builtin_display_bounds()
     if bounds is None:
