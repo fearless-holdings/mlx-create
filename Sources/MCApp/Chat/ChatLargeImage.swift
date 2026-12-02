@@ -54,7 +54,7 @@ struct ChatLargeImage: View {
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(keys: [.leftArrow, .rightArrow], phases: .down) { press in
-            model.stepImageSelection(from: imageID, by: press.key == .leftArrow ? -1 : 1)
+            Task { await model.stepImageSelection(from: imageID, by: press.key == .leftArrow ? -1 : 1) }
             return .handled
         }
         // Focus once, on appear: a new image landing in the open view must not pull focus out of the Chat input,
