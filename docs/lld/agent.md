@@ -168,7 +168,7 @@ The check is skipped when the result held more than one image, when its several-
 
 ## 9. Messages and storage
 
-Messages live in table `chat_message`, migration `v12-chat-message`. Columns: `id` (autoincrement, the order), `collection_id` (cascades on collection delete), `author` (`user` or `agent`), `kind`, `body` (JSON, a Codable payload per kind), `job_id` (nullable, no foreign key), `created_at`. The store API is append, list, update a message's body and clear a collection's conversation. A result's outcome is read from its job row and its live step progress from the executor's events.
+Messages live in table `chat_message`, migration `v12-chat-message`. Migration `v14-style-wording` rewrites the app-generated LoRA terminology already stored in error and download-card bodies (D65); quoted spans are left alone because they can belong to a style's name. Columns: `id` (autoincrement, the order), `collection_id` (cascades on collection delete), `author` (`user` or `agent`), `kind`, `body` (JSON, a Codable payload per kind), `job_id` (nullable, no foreign key), `created_at`. The store API is append, list, update a message's body and clear a collection's conversation. A result's outcome is read from its job row and its live step progress from the executor's events.
 
 Current kinds:
 

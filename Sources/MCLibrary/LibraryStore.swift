@@ -210,6 +210,7 @@ public actor LibraryStore {
                 try db.execute(sql: "UPDATE job SET position = ? WHERE id = ?", arguments: [index + 1, id])
             }
         }
+        migrator.registerMigration("v14-style-wording", migrate: StyleWordingMigration.migrate)
         return migrator
     }
 
