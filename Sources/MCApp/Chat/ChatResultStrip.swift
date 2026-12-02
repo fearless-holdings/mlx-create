@@ -72,8 +72,10 @@ struct ChatResultStrip: View {
     private func moreChip(images: [LibraryImage]) -> some View {
         Button {
             if images.count > 4 {
-                model.selectGalleryImage(images[4].id, click: .plain)
-                model.chat.openLarge(images[4].id, rect: model.chat.stripFrames[images[4].id])
+                let fifth = images[4]
+                model.selectGalleryImage(fifth.id, click: .plain)
+                model.chat.openLarge(
+                    fifth.id, rect: model.chat.stripFrames[fifth.id] ?? model.chat.stripOverflowFrames[jobID])
             }
         } label: {
             Text("+\(images.count - 4)")
@@ -87,6 +89,10 @@ struct ChatResultStrip: View {
         .frame(minWidth: MCSize.minHitTarget, minHeight: MCSize.minHitTarget)
         .accessibilityLabel("\(images.count - 4) more images")
         .accessibilityHint("Opens the next one large")
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ChatModeSpace.coordinateSpace)) }) { frame in
+            model.chat.stripOverflowFrames[jobID] = frame
+        }
+        .onDisappear { model.chat.stripOverflowFrames[jobID] = nil }
     }
 
     /// The placeholders of the images still to make, batch order left to right. `pendingTiles` is newest-first for

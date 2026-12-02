@@ -101,6 +101,9 @@ final class ChatModel {
     /// Strip thumbnails report their global frames here, keyed by image id, so an open from the strip can zoom from
     /// the thumbnail. Only visible rows hold entries.
     var stripFrames: [UUID: CGRect] = [:]
+    /// Overflow chips report their frames here, keyed by their result job. The fifth image has no measured thumbnail
+    /// of its own, so the chip is the zoom source for opening it.
+    var stripOverflowFrames: [UUID: CGRect] = [:]
     /// The fitted image frame the open large view reports, in the window's top-left space (W6). The close zoom
     /// springs from it.
     var largeFittedFrame: CGRect?
