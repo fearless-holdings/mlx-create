@@ -15,14 +15,16 @@ struct PendingTile: Identifiable, Equatable, Sendable {
     /// The render size the job asked for, so the tile can take its aspect (W2, D62).
     let width: Int
     let height: Int
-    /// When the running job was first seen running; nil for waiting tiles.
+    /// When the current image started; nil for waiting tiles.
     let startedAt: Date?
+    /// When the latest step sample arrived; nil before the first sample and for waiting tiles.
+    let stepObservedAt: Date?
     /// The once-per-run estimate for one image, in seconds; nil for waiting tiles and without a reference.
     let estimatedSeconds: Double?
 
     init(
         id: UUID, jobID: UUID, isRunning: Bool, step: Int?, total: Int?,
-        width: Int = 0, height: Int = 0, startedAt: Date? = nil, estimatedSeconds: Double? = nil
+        width: Int = 0, height: Int = 0, startedAt: Date? = nil, stepObservedAt: Date? = nil, estimatedSeconds: Double? = nil
     ) {
         self.id = id
         self.jobID = jobID
@@ -32,6 +34,7 @@ struct PendingTile: Identifiable, Equatable, Sendable {
         self.width = width
         self.height = height
         self.startedAt = startedAt
+        self.stepObservedAt = stepObservedAt
         self.estimatedSeconds = estimatedSeconds
     }
 
@@ -78,6 +81,7 @@ extension AppModel {
                         width: job.width,
                         height: job.height,
                         startedAt: isRunningTile ? runningStartedAt[job.id] : nil,
+                        stepObservedAt: isRunningTile ? runningStepObservedAt[job.id] : nil,
                         estimatedSeconds: isRunningTile ? runningEstimatedSeconds[job.id] : nil))
             }
         }
