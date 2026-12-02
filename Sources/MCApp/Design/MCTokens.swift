@@ -39,6 +39,8 @@ enum MCStroke {
     static let selection: CGFloat = 3
     /// A field's outline.
     static let hairline: CGFloat = 1
+    /// The making placeholder's progress ring.
+    static let makingRing: CGFloat = 3.5
 }
 
 enum MCSize {
@@ -66,6 +68,8 @@ enum MCSize {
     static let chatSetupSymbol: CGFloat = 56
     /// The tallest a license summary grows inside a Settings list row.
     static let licenseSummaryHeight: CGFloat = 120
+    /// The gap between the making ring's backing disc and its stroke.
+    static let makingRingInset: CGFloat = 2.5
 }
 
 /// Shadows. Panels floating over content use `panel*`; the image on the studio backdrop uses `image*`;
@@ -134,6 +138,8 @@ enum MCTone {
                 ? NSColor(white: 1, alpha: 0.9)
                 : NSColor(white: 0, alpha: 0.55)
         })
+    /// The opacity of the making ring's unfinished track.
+    static let ringTrackOpacity: Double = 0.18
     /// The backing disc behind the making ring (W2): Safelight against the bare card fill measures under 3:1, so
     /// the ring sits on a light or dark disc the arc always clears (D62).
     static let ringBacking = Color(

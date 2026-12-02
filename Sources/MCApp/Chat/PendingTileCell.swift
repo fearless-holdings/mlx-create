@@ -7,15 +7,30 @@ struct PendingTileCell: View {
     let tile: PendingTile
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            MakingPlaceholder(
-                aspectRatio: aspect,
-                state: state(at: context.date)
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label(at: context.date))
-            .accessibilityAddTraits(.isImage)
+        GeometryReader { geo in
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                MakingPlaceholder(
+                    aspectRatio: aspect,
+                    state: state(at: context.date)
+                )
+                .frame(
+                    width: Self.aspectFit(aspectRatio: aspect, in: geo.size).width,
+                    height: Self.aspectFit(aspectRatio: aspect, in: geo.size).height
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label(at: context.date))
+                .accessibilityAddTraits(.isImage)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            }
         }
+    }
+
+    /// The largest rectangle of the render's aspect inside the square grid frame. Finished thumbnails are square
+    /// crops in this grid, but the placeholder already reads as the image that will land (W2, D62).
+    static func aspectFit(aspectRatio: CGFloat, in size: CGSize) -> CGSize {
+        guard aspectRatio > 0, size.width > 0, size.height > 0 else { return size }
+        let width = min(size.width, size.height * aspectRatio)
+        return CGSize(width: width, height: width / aspectRatio)
     }
 
     private var aspect: CGFloat {

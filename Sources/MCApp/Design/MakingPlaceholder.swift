@@ -92,19 +92,19 @@ struct MakingPlaceholder: View {
             Circle()
                 .fill(MCTone.ringBacking)
             Circle()
-                .stroke(.primary.opacity(0.18), lineWidth: 3.5)
-                .padding(2.5)
+                .stroke(.primary.opacity(MCTone.ringTrackOpacity), lineWidth: MCStroke.makingRing)
+                .padding(MCSize.makingRingInset)
             if let progress {
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(MCTone.selection, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .stroke(MCTone.selection, style: StrokeStyle(lineWidth: MCStroke.makingRing, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .padding(2.5)
+                    .padding(MCSize.makingRingInset)
                     // The 1 s tick's increment glides over the tick itself, so the sweep reads continuous.
                     .animation(reduceMotion ? nil : .linear(duration: 1), value: progress)
             } else {
                 IndeterminateArc()
-                    .padding(2.5)
+                    .padding(MCSize.makingRingInset)
             }
         }
     }
@@ -159,7 +159,7 @@ private struct IndeterminateArc: View {
     var body: some View {
         Circle()
             .trim(from: 0, to: 0.25)
-            .stroke(MCTone.selection, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+            .stroke(MCTone.selection, style: StrokeStyle(lineWidth: MCStroke.makingRing, lineCap: .round))
             .rotationEffect(.degrees(-90 + turns * 360))
             .onAppear {
                 guard !reduceMotion else { return }
