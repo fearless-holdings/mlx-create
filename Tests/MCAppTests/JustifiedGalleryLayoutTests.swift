@@ -89,6 +89,43 @@ import Testing
         #expect(output.verticalNeighbor(run: 0, item: 0, below: false) == nil)
     }
 
+    @Test func verticalNeighborChoosesAnotherSelectableCellInTheAdjacentRow() {
+        let output = model(width: 500, height: 100, spacing: 8).layout(runs: [
+            .init(items: items(Array(repeating: 1, count: 20)), headerHeight: nil)
+        ])
+        let nearest = output.verticalNeighbor(run: 0, item: 0, below: true)
+        let row = output.rows.first { row in row.items.contains(nearest?.item ?? -1) }
+        let farthestItem = row?.items.max { left, right in
+            guard let row else { return false }
+            let lf = row.frames[row.items.firstIndex(of: left)!].midX
+            let rf = row.frames[row.items.firstIndex(of: right)!].midX
+            let origin = output.frame(run: 0, item: 0)!.midX
+            return abs(lf - origin) < abs(rf - origin)
+        }
+
+        let target = output.verticalNeighbor(run: 0, item: 0, below: true) { run, item in
+            run == 0 && item == farthestItem
+        }
+        #expect(target?.item == farthestItem)
+        #expect(target?.item != nearest?.item)
+    }
+
+    @Test func verticalNeighborKeepsTheOriginCentreAcrossAWholeUnavailableRow() {
+        let output = model(width: 500, height: 100, spacing: 8).layout(runs: [
+            .init(items: items(Array(repeating: 1, count: 20)), headerHeight: nil)
+        ])
+        let nearest = output.verticalNeighbor(run: 0, item: 0, below: true)
+        let blockedRow = output.rows.firstIndex { row in row.items.contains(nearest?.item ?? -1) }
+        let blockedItems = blockedRow.map { output.rows[$0].items } ?? []
+
+        let target = output.verticalNeighbor(run: 0, item: 0, below: true) { _, item in
+            !blockedItems.contains(item)
+        }
+        let targetRow = output.rows.firstIndex { row in row.items.contains(target?.item ?? -1) }
+        #expect(target != nil)
+        #expect(targetRow ?? 0 > (blockedRow ?? 0))
+    }
+
     @Test func tenThousandItemsLayOutFast() {
         var many: [JustifiedGalleryLayoutModel.Item] = []
         for index in 0..<10_000 {
@@ -117,6 +154,9 @@ import Testing
         // than a five-item row stretched above it, so the break keeps it.
         let output = model().layout(runs: [.init(items: items([0.9, 0.9, 0.9, 0.9, 0.9, 0.9]), headerHeight: nil)])
         #expect(output.rows[0].frames.count == 6)
+        // Gaps count toward the fit: six 162 pt spans leave only 28 pt for five 8 pt gaps, so the row must shrink
+        // rather than letting its right edge clip 12 pt past the width.
+        #expect((output.rows[0].frames.last?.maxX ?? .infinity) <= 1000.5)
     }
 
     @Test func theFirstRunPaysNoRunSpacing() {

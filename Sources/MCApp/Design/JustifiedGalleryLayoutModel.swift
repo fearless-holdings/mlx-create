@@ -107,7 +107,8 @@ struct JustifiedGalleryLayoutModel: Sendable {
                     // A run's last row is never stretched up (D64); it only shrinks when even the target height
                     // would overflow, which a single wide item can do.
                     let inner = width - spacing * CGFloat(rowItems.count - 1)
-                    let height = isLastRow && spans <= width ? targetHeight : targetHeight * inner / spans
+                    let fitsAtTarget = rowWidth <= width
+                    let height = isLastRow && fitsAtTarget ? targetHeight : targetHeight * inner / spans
                     var x: CGFloat = 0
                     var frames: [CGRect] = []
                     frames.reserveCapacity(rowItems.count)
@@ -142,18 +143,25 @@ extension JustifiedGalleryLayoutModel.Output {
         return nil
     }
 
-    /// The nearest item in the row above or below by horizontal centre (D64's ↑↓), crossing run boundaries. Nil
-    /// when no row exists in that direction.
-    func verticalNeighbor(run: Int, item: Int, below: Bool) -> (run: Int, item: Int)? {
+    /// The nearest selectable item in the row above or below by the origin's horizontal centre (D64's ↑↓), crossing
+    /// run boundaries. A row whose nearest cell is unavailable still offers its other selectable cells; when the whole
+    /// row is unavailable the search keeps the origin's centre and crosses to the next row. Nil when none exists.
+    func verticalNeighbor(
+        run: Int, item: Int, below: Bool, isSelectable: (Int, Int) -> Bool = { _, _ in true }
+    ) -> (run: Int, item: Int)? {
         guard let rowIndex = rows.firstIndex(where: { $0.run == run && $0.items.contains(item) }),
             let frame = frame(run: run, item: item)
         else { return nil }
         let midX = frame.midX
-        let candidate = below ? rowIndex + 1 : rowIndex - 1
-        guard rows.indices.contains(candidate) else { return nil }
-        let row = rows[candidate]
-        guard let best = row.frames.enumerated().min(by: { abs($0.element.midX - midX) < abs($1.element.midX - midX) })
-        else { return nil }
-        return (row.run, row.items[best.offset])
+        var candidate = below ? rowIndex + 1 : rowIndex - 1
+        while rows.indices.contains(candidate) {
+            let row = rows[candidate]
+            let selectable = row.frames.enumerated().filter { isSelectable(row.run, row.items[$0.offset]) }
+            if let best = selectable.min(by: { abs($0.element.midX - midX) < abs($1.element.midX - midX) }) {
+                return (row.run, row.items[best.offset])
+            }
+            candidate += below ? 1 : -1
+        }
+        return nil
     }
 }
