@@ -77,26 +77,33 @@ struct GalleryStructure: Equatable, Sendable {
             var runs: [Run] = []
             var consumed = Set<UUID>()
 
-            // Groups with pending tiles lead Today: tiles first, then the job's landed images (D64).
+            // Pending jobs lead Today in their queue order. A batch-of-one tile flows headerless where it stands;
+            // grouping every lone tile at the front would reorder the queue behind batch jobs (D64).
             if day == today {
+                var loneFlow: [Item] = []
                 for jobID in pendingJobOrder {
                     let tiles = pendingByJob[jobID] ?? []
                     let landed = dayImages.filter { $0.jobID == jobID }
                     let info = jobs[jobID]
                     let count = info?.batchCount ?? tiles.count + landed.count
-                    guard count >= 2 || tiles.count + landed.count >= 2 else {
-                        continue
+                    if count >= 2 || tiles.count + landed.count >= 2 {
+                        flushFlow(&loneFlow, into: &runs)
+                        var items = tiles.map { tile in
+                            Item(id: tile.id, aspect: aspect(width: tile.width, height: tile.height), isPending: true)
+                        }
+                        items += landed.map { image in
+                            consumed.insert(image.id)
+                            return Item(id: image.id, aspect: aspect(width: image.width, height: image.height), isPending: false)
+                        }
+                        let prompt = info?.prompt ?? landed.first?.prompt ?? ""
+                        runs.append(Run(header: GroupHeader(jobID: jobID, prompt: prompt, count: count), items: items))
+                    } else {
+                        loneFlow += tiles.map { tile in
+                            Item(id: tile.id, aspect: aspect(width: tile.width, height: tile.height), isPending: true)
+                        }
                     }
-                    var items = tiles.map { tile in
-                        Item(id: tile.id, aspect: aspect(width: tile.width, height: tile.height), isPending: true)
-                    }
-                    items += landed.map { image in
-                        consumed.insert(image.id)
-                        return Item(id: image.id, aspect: aspect(width: image.width, height: image.height), isPending: false)
-                    }
-                    let prompt = info?.prompt ?? landed.first?.prompt ?? ""
-                    runs.append(Run(header: GroupHeader(jobID: jobID, prompt: prompt, count: count), items: items))
                 }
+                flushFlow(&loneFlow, into: &runs)
             }
 
             // The regular walk: consecutive same-job images with two or more form a group; singles flow.
@@ -128,26 +135,6 @@ struct GalleryStructure: Equatable, Sendable {
                 index += 1
             }
             flushFlow(&flow, into: &runs)
-
-            // A lone pending tile of a batch-of-one job flows headerless at the front of Today.
-            if day == today {
-                let grouped = Set(
-                    pendingJobOrder.filter { jobID in
-                        let tiles = pendingByJob[jobID] ?? []
-                        let landedCount = dayImages.filter { $0.jobID == jobID }.count
-                        let info = jobs[jobID]
-                        return (info?.batchCount ?? tiles.count + landedCount) >= 2 || tiles.count + landedCount >= 2
-                    })
-                let lone = pendingJobOrder.filter { !grouped.contains($0) }.flatMap { pendingByJob[$0] ?? [] }
-                if !lone.isEmpty {
-                    let items = lone.map { Item(id: $0.id, aspect: aspect(width: $0.width, height: $0.height), isPending: true) }
-                    if let first = runs.first, first.header == nil {
-                        runs[0] = Run(header: nil, items: items + first.items)
-                    } else {
-                        runs.insert(Run(header: nil, items: items), at: 0)
-                    }
-                }
-            }
 
             guard !runs.isEmpty else { return nil }
             return DaySection(day: day, title: dayTitle(day, now: now, calendar: calendar), runs: runs)

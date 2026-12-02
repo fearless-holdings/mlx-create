@@ -163,16 +163,27 @@ final class JustifiedGalleryLayout: NSCollectionViewLayout {
         supplementary[indexPath + elementKind]
     }
 
-    /// The nearest item by horizontal centre in the row above or below, across section and group boundaries (D64).
-    func verticalTarget(from indexPath: IndexPath, below: Bool) -> IndexPath? {
+    /// The nearest selectable item by the origin's horizontal centre in the row above or below, across section and
+    /// group boundaries (D64). A row whose nearest cell is not selectable still offers its other selectable cells;
+    /// when the whole row is unavailable the search keeps the original centre and crosses to the next row.
+    func verticalTarget(
+        from indexPath: IndexPath, below: Bool, isSelectable: (IndexPath) -> Bool = { _ in true }
+    ) -> IndexPath? {
         guard let rowIndex = rows.firstIndex(where: { $0.entries.contains(where: { $0.indexPath == indexPath }) })
         else { return nil }
         let row = rows[rowIndex]
         guard let entry = row.entries.first(where: { $0.indexPath == indexPath }) else { return nil }
-        let candidate = below ? rowIndex + 1 : rowIndex - 1
-        guard rows.indices.contains(candidate) else { return nil }
         let midX = entry.frame.midX
-        return rows[candidate].entries.min(by: { abs($0.frame.midX - midX) < abs($1.frame.midX - midX) })?.indexPath
+        var candidate = below ? rowIndex + 1 : rowIndex - 1
+        while rows.indices.contains(candidate) {
+            if let target = rows[candidate].entries.filter({ isSelectable($0.indexPath) })
+                .min(by: { abs($0.frame.midX - midX) < abs($1.frame.midX - midX) })?.indexPath
+            {
+                return target
+            }
+            candidate += below ? 1 : -1
+        }
+        return nil
     }
 }
 

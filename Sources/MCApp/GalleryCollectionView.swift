@@ -54,7 +54,7 @@ struct GalleryCollection: NSViewRepresentable {
         _ = dayEpoch
         context.coordinator.update(
             images: images, selection: selection, fullWindow: fullWindow, pending: pending,
-            bottomInset: bottomInset)
+            bottomInset: bottomInset, dayEpoch: dayEpoch)
     }
 
     @MainActor
@@ -82,6 +82,13 @@ struct GalleryCollection: NSViewRepresentable {
         private var dayTitles: [Date: String] = [:]
         /// Group headers by section index and run index inside the section.
         private var groupHeaders: [Int: [Int: GalleryStructure.GroupHeader]] = [:]
+        /// The structural input and derived structure behind the layout. Progress, selection and inset updates leave
+        /// this key unchanged, so they never re-bucket the loaded gallery on the main thread (W3, D64).
+        private var structureKey: StructureKey?
+        private var cachedStructure: GalleryStructure?
+        /// Section start offsets and total count behind the paging threshold, maintained with the applied structure.
+        private var pagingOffsets: [Int] = []
+        private var pagingTotal = 0
 
         /// Gallery mode opens with the grid focused, so Return and the arrow keys work before the first click. The view may not
         /// be in a window yet when the mode is restored at launch, so the focus move waits for the next run-loop turn.
@@ -180,7 +187,7 @@ struct GalleryCollection: NSViewRepresentable {
         /// items pick the new lookups up when they scroll in.
         func update(
             images: [LibraryImage], selection: Set<UUID>, fullWindow: Bool, pending: [PendingTile],
-            bottomInset: CGFloat
+            bottomInset: CGFloat, dayEpoch: Int
         ) {
             guard let dataSource else { return }
             scrollView?.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
@@ -206,9 +213,24 @@ struct GalleryCollection: NSViewRepresentable {
                     jobs[tile.jobID] = (job.promptSnippet, job.batchCount)
                 }
             }
-            let structure = GalleryStructure.derive(
-                images: images, pending: pending, jobs: jobs, now: Date(), calendar: .current)
+            let key = StructureKey(
+                images: images,
+                pending: pending.map { PendingStructureKey(id: $0.id, jobID: $0.jobID, width: $0.width, height: $0.height) },
+                jobs: jobs.map { JobStructureKey(id: $0.key, prompt: $0.value.prompt, batchCount: $0.value.batchCount) }
+                    .sorted { $0.id.uuidString < $1.id.uuidString },
+                dayEpoch: dayEpoch)
+            let structure: GalleryStructure
+            if key == structureKey, let cachedStructure {
+                structure = cachedStructure
+            } else {
+                structure = GalleryStructure.derive(
+                    images: images, pending: pending, jobs: jobs, now: Date(), calendar: .current)
+                structureKey = key
+                self.cachedStructure = structure
+            }
 
+            let previousDayTitles = dayTitles
+            let previousGroupHeaders = groupHeaders
             var days: [Date] = []
             var titles: [Date: String] = [:]
             var groups: [Int: [Int: GalleryStructure.GroupHeader]] = [:]
@@ -235,6 +257,14 @@ struct GalleryCollection: NSViewRepresentable {
             dayTitles = titles
             groupHeaders = groups
             let ids = idsBySection.flatMap(\.ids)
+            var offsets: [Int] = []
+            var total = 0
+            for section in idsBySection {
+                offsets.append(total)
+                total += section.ids.count
+            }
+            pagingOffsets = offsets
+            pagingTotal = total
             if let layout = collectionView?.collectionViewLayout as? JustifiedGalleryLayout {
                 layout.targetHeight = fullWindow ? JustifiedGalleryLayout.fullWindowTargetHeight : JustifiedGalleryLayout.panelTargetHeight
                 layout.setInput(sectionInputs)
@@ -244,7 +274,14 @@ struct GalleryCollection: NSViewRepresentable {
                 images: newByID, was: imagesByID, pending: newPendingByID, was: pendingByID,
                 selection: selection, appliedSelection: appliedSelection)
 
-            let shownIDs = dataSource.snapshot().itemIdentifiers
+            let shownSnapshot = dataSource.snapshot()
+            let shownIDs = shownSnapshot.itemIdentifiers
+            let shownShape = shownSnapshot.sectionIdentifiers.map { ($0, shownSnapshot.itemIdentifiers(inSection: $0)) }
+            let sameShape =
+                shownShape.count == idsBySection.count
+                && zip(shownShape, idsBySection).allSatisfy { shown, new in
+                    shown.0 == new.day && shown.1 == new.ids
+                }
             imagesByID = newByID
             pendingByID = newPendingByID
             appliedSelection = selection
@@ -263,34 +300,43 @@ struct GalleryCollection: NSViewRepresentable {
                 }
             }
 
-            guard ids != shownIDs || !changed.isEmpty || !landed.isEmpty else {
-                serveScrollToTop()
+            let headersChanged = previousDayTitles != dayTitles || previousGroupHeaders != groupHeaders
+            let revealToTop = model.galleryScrollToTopRequest != lastScrollToTopRequest
+            if revealToTop { lastScrollToTopRequest = model.galleryScrollToTopRequest }
+
+            if headersChanged, sameShape {
+                var refresh = dataSource.snapshot()
+                refresh.reloadSections(refresh.sectionIdentifiers)
+                dataSource.apply(refresh, animatingDifferences: false)
+            }
+
+            guard !sameShape || !changed.isEmpty || !landed.isEmpty else {
+                if revealToTop { scrollToTop() }
                 return
             }
 
-            if ids != shownIDs {
+            if !sameShape {
                 var snapshot = NSDiffableDataSourceSnapshot<Section, UUID>()
                 snapshot.appendSections(idsBySection.map(\.day))
                 for section in idsBySection {
                     snapshot.appendItems(section.ids, toSection: section.day)
                 }
-                let scrollsToTop = model.galleryScrollToTopRequest != lastScrollToTopRequest
-                applyKeepingScroll(snapshot, dataSource: dataSource, restoresScroll: !scrollsToTop) { [weak self] in
+                applyKeepingScroll(snapshot, dataSource: dataSource, restoresScroll: !revealToTop) { [weak self] in
                     self?.reconfigureVisible(changed, dataSource: dataSource)
                     self?.animateLanded(landed, dataSource: dataSource)
+                    if revealToTop { self?.scrollToTop() }
                 }
             } else {
                 reconfigureVisible(changed, dataSource: dataSource)
                 animateLanded(landed, dataSource: dataSource)
+                if revealToTop { scrollToTop() }
             }
-            serveScrollToTop()
         }
 
         /// A batch's first image landing away from the top scrolls the grid back so the request's group shows (D63):
-        /// animated, unless Reduce Motion is on.
-        private func serveScrollToTop() {
-            guard model.galleryScrollToTopRequest != lastScrollToTopRequest else { return }
-            lastScrollToTopRequest = model.galleryScrollToTopRequest
+        /// animated, unless Reduce Motion is on. Snapshot-driven reveals call this only after the data source has
+        /// completed; restoring the pre-insert anchor first would otherwise undo the jump.
+        private func scrollToTop() {
             guard let scrollView else { return }
             let clip = scrollView.contentView
             let target = NSPoint(x: clip.bounds.minX, y: 0)
@@ -439,21 +485,24 @@ struct GalleryCollection: NSViewRepresentable {
             case .next:
                 target = GalleryNavigation.move(from: model.galleryArrowOrigin, in: ids, by: 1)
             case .up, .down:
-                guard let origin = model.galleryArrowOrigin ?? ids.first, var path = dataSource.indexPath(for: origin)
-                else { return }
+                guard let origin = model.galleryArrowOrigin ?? ids.first else { return }
+                guard let path = dataSource.indexPath(for: origin) else {
+                    // A new generation can leave `selection` pointing at a job or another non-image value. An absent
+                    // origin means no origin, so ↑↓ still select the first image instead of going dead.
+                    target = ids.first
+                    break
+                }
                 if model.galleryArrowOrigin == nil {
                     target = origin
                     break
                 }
-                var next = layout.verticalTarget(from: path, below: direction == .down)
-                while let candidate = next {
-                    guard let id = dataSource.itemIdentifier(for: candidate) else { break }
-                    if pendingByID[id] == nil {
-                        target = id
-                        break
-                    }
-                    path = candidate
-                    next = layout.verticalTarget(from: path, below: direction == .down)
+                if let candidate = layout.verticalTarget(
+                    from: path, below: direction == .down,
+                    isSelectable: {
+                        dataSource.itemIdentifier(for: $0).map { pendingByID[$0] == nil } ?? false
+                    })
+                {
+                    target = dataSource.itemIdentifier(for: candidate)
                 }
             }
             guard let target else { return }
@@ -478,7 +527,7 @@ struct GalleryCollection: NSViewRepresentable {
             restoresScroll: Bool = true,
             then completion: (() -> Void)? = nil
         ) {
-            let anchor = scrollAnchor(dataSource: dataSource)
+            let anchor = restoresScroll ? scrollAnchor(dataSource: dataSource) : nil
             let finish: () -> Void = { [weak self] in
                 if restoresScroll { self?.restoreScroll(to: anchor, dataSource: dataSource) }
                 completion?()
@@ -530,10 +579,9 @@ struct GalleryCollection: NSViewRepresentable {
             willDisplay item: NSCollectionViewItem,
             forRepresentedObjectAt indexPath: IndexPath
         ) {
-            let snapshot = dataSource?.snapshot()
-            let counts = (snapshot?.sectionIdentifiers ?? []).map { snapshot?.numberOfItems(inSection: $0) ?? 0 }
-            let (global, total) = GalleryPaging.globalIndex(indexPath: indexPath, sectionItemCounts: counts)
-            guard GalleryPaging.shouldLoadMore(global: global, total: total, hasMore: model.hasMoreImages)
+            guard model.hasMoreImages, pagingOffsets.indices.contains(indexPath.section) else { return }
+            let global = pagingOffsets[indexPath.section] + indexPath.item
+            guard GalleryPaging.shouldLoadMore(global: global, total: pagingTotal, hasMore: true)
             else { return }
             // The model ignores a trigger while a page is already loading, so repeated calls here are harmless.
             Task { await model.loadMoreImages() }
