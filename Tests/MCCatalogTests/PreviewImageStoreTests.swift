@@ -68,6 +68,33 @@ import Testing
         #expect(transport.calls.count == 1)
     }
 
+    @Test func aTruncatedCacheHitIsDiscardedAndRefetched() async throws {
+        let body = try Self.pngBytes()
+        let transport = CountingTransport(body: body)
+        let (store, directory) = try store(transport)
+        let file = directory.appendingPathComponent(Self.sha256Hex(body))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try body.prefix(body.count - 2).write(to: file)
+
+        #expect(await store.image(for: preview(body: body)) == file)
+        #expect(try Data(contentsOf: file) == body)
+        #expect(transport.calls.count == 1)
+    }
+
+    @Test func aValidButWrongCacheHitIsDiscardedAndRefetched() async throws {
+        let body = try Self.pngBytes()
+        let other = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")!
+        let transport = CountingTransport(body: body)
+        let (store, directory) = try store(transport)
+        let file = directory.appendingPathComponent(Self.sha256Hex(body))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try other.write(to: file)
+
+        #expect(await store.image(for: preview(body: body)) == file)
+        #expect(try Data(contentsOf: file) == body)
+        #expect(transport.calls.count == 1)
+    }
+
     @Test func shaMismatchIsRejectedAndNotCached() async throws {
         let body = try Self.pngBytes()
         let transport = CountingTransport(body: body)

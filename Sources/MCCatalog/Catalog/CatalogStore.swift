@@ -44,6 +44,18 @@ public struct CatalogHTTPResponse: Sendable, Equatable {
 /// The network seam for catalog refresh. Tests supply a stub; the app uses `URLSessionCatalogTransport`.
 public protocol CatalogTransport: Sendable {
     func get(_ url: URL, ifNoneMatch: String?) async throws -> CatalogHTTPResponse
+    /// GET bounded while the body streams. Implementations must cancel the response once more than `maxBytes` have
+    /// arrived, regardless of `Content-Length`; exceeding the bound throws rather than returning a truncated body.
+    func getBounded(_ url: URL, maxBytes: Int) async throws -> CatalogHTTPResponse
+}
+
+extension CatalogTransport {
+    /// Compatibility for small catalog stubs. The app's real transport overrides this with a streaming read.
+    public func getBounded(_ url: URL, maxBytes: Int) async throws -> CatalogHTTPResponse {
+        let response = try await get(url, ifNoneMatch: nil)
+        guard response.body.count <= maxBytes else { throw URLError(.dataLengthExceedsMaximum) }
+        return response
+    }
 }
 
 /// Ephemeral session with no cookies and no identifying headers beyond the fixed user agent (KTD20, R11).
@@ -78,6 +90,20 @@ public struct URLSessionCatalogTransport: CatalogTransport {
         let (data, response) = try await session.data(for: Self.makeRequest(url: url, ifNoneMatch: ifNoneMatch))
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return CatalogHTTPResponse(status: http.statusCode, body: data, etag: http.value(forHTTPHeaderField: "ETag"))
+    }
+
+    public func getBounded(_ url: URL, maxBytes: Int) async throws -> CatalogHTTPResponse {
+        let (bytes, response) = try await session.bytes(for: Self.makeRequest(url: url, ifNoneMatch: nil))
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        var body = Data()
+        body.reserveCapacity(min(maxBytes, 64 * 1024))
+        for try await byte in bytes {
+            body.append(byte)
+            if body.count > maxBytes {
+                throw URLError(.dataLengthExceedsMaximum)
+            }
+        }
+        return CatalogHTTPResponse(status: http.statusCode, body: body, etag: http.value(forHTTPHeaderField: "ETag"))
     }
 }
 
