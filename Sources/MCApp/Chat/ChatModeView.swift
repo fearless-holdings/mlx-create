@@ -191,10 +191,17 @@ struct ChatModeView: View {
         }
     }
 
-    /// The tile's thumbnail bytes, as the strip draws them.
+    /// The tile's thumbnail bytes, as the strip draws them. Chat results can sit outside the loaded gallery page,
+    /// so the strip cache and then the store answer before the zoom falls back to nothing.
     private func thumbnail(for imageID: UUID) async -> NSImage? {
-        guard let record = model.galleryImages.first(where: { $0.id == imageID }) else { return nil }
-        return NSImage(contentsOf: model.thumbnailURL(for: record))
+        let record =
+            model.galleryImages.first(where: { $0.id == imageID })
+            ?? model.chat.resultImages.values.flatMap { $0 }.first(where: { $0.id == imageID })
+        if let record {
+            return NSImage(contentsOf: model.thumbnailURL(for: record))
+        }
+        guard let stored = try? await model.store.image(id: imageID) else { return nil }
+        return NSImage(contentsOf: model.thumbnailURL(for: stored))
     }
 
     /// The overlay animating between a tile or thumbnail and the large view, in either direction (W6). It does not

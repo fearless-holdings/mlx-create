@@ -15,6 +15,8 @@ struct ChatLargeImage: View {
 
     /// The gallery record, or the store's answer when the image is not in the loaded page.
     @State private var image: LibraryImage?
+    /// The image view's letterboxed container frame, kept so an aspect change can refit even when the frame does not move.
+    @State private var containerFrame: CGRect?
     /// The view takes focus so ← and → step through the gallery (P09); Esc still reaches Close.
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var colorScheme
@@ -26,7 +28,12 @@ struct ChatLargeImage: View {
                     .opacity(pictureHidden ? 0 : 1)
                     // The zoom overlay targets the fitted image, not the letterboxed container (W6).
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ChatModeSpace.coordinateSpace)) }) { frame in
+                        containerFrame = frame
                         model.chat.largeFittedFrame = Self.fitted(frame: frame, image: image)
+                    }
+                    .onChange(of: image) { _, new in
+                        guard let containerFrame else { return }
+                        model.chat.largeFittedFrame = Self.fitted(frame: containerFrame, image: new)
                     }
                     .shadow(
                         color: MCTone.imageShadow.opacity(

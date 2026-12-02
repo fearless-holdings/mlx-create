@@ -26,7 +26,11 @@ extension ChatModel {
         else { return }
         let batch = resultJobs[jobID]?.batchCount ?? app.queueJobs.first(where: { $0.id == jobID })?.batchCount ?? 1
         if batch <= 1 {
-            openLarge(imageID, rect: app.galleryTileFrame?(imageID))
+            let savedRect = app.galleryTileFrame?(imageID)
+            let images = resultImages[jobID] ?? []
+            let imageIndex = images.firstIndex(where: { $0.id == imageID }) ?? max(0, (resultCounts[jobID] ?? 1) - 1)
+            let pendingRect = app.galleryTileFrame?(PendingTile.id(jobID: jobID, index: imageIndex))
+            openLarge(imageID, rect: savedRect ?? pendingRect)
             largeOpenedAutomatically = true
         } else {
             app.galleryScrollToTopRequest += 1
