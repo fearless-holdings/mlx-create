@@ -14,6 +14,9 @@ import Testing
             StyleWordingMigration.rewrite(
                 "This job carries 3 LoRAs and a job can use at most 2. Remove some from the stack, then generate again.")
                 == "This job carries 3 styles and a job can use at most 2. Remove some from the stack, then generate again.")
+        #expect(
+            StyleWordingMigration.rewrite("The LoRA could not be copied into the library: Permission denied")
+                == "The style could not be copied into the library: Permission denied")
     }
 
     @Test func interpolatedNamesSurviveQuotesAndFixedWording() {
