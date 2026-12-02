@@ -36,7 +36,7 @@ struct PreviewThumbnail: View {
         .task(id: preview) {
             image = nil
             guard let store else { return }
-            guard let file = await store.image(for: preview) else { return }
+            guard let file = await store.image(for: preview), !Task.isCancelled else { return }
             image = NSImage(contentsOf: file)
         }
     }

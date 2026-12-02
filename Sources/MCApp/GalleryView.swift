@@ -67,7 +67,13 @@ struct GalleryView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if showsStarterIdeas {
-                ChatStarterIdeasView(model: model)
+                GeometryReader { geometry in
+                    ScrollView {
+                        ChatStarterIdeasView(model: model)
+                            .frame(minHeight: max(0, geometry.size.height - bottomInset))
+                            .padding(.bottom, bottomInset)
+                    }
+                }
             } else {
                 Text("Your images will appear here")
                     .font(.mcSupporting)
