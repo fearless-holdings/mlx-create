@@ -174,6 +174,7 @@ enum CatalogDiff {
             }
             lines += timingLines(id: model.id, previous: old?.referenceTiming, next: model.referenceTiming)
             lines += bestForLines(id: model.id, previous: old?.bestFor, next: model.bestFor)
+            lines += previewLines(owner: model.id, previous: old?.previewImage, next: model.previewImage)
             let oldFiles = Dictionary((old?.files ?? []).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
             let newPaths = Set(model.files.map(\.path))
             for file in model.files {
@@ -192,6 +193,9 @@ enum CatalogDiff {
         let newIDs = Set(next.models.map(\.id))
         for old in previous?.models ?? [] where !newIDs.contains(old.id) {
             lines.append("- model \(old.id)")
+            if let preview = old.previewImage {
+                lines.append("- \(old.id) preview_image \(previewText(preview))")
+            }
         }
         return lines + shelfLines(previous: previous, next: next)
     }
@@ -215,6 +219,18 @@ enum CatalogDiff {
         "\(timing.width)x\(timing.height), \(timing.steps) steps, \(timing.seconds) s"
     }
 
+    /// A preview is signing-reviewed as a whole descriptor: URL, digest and dimensions all matter.
+    private static func previewLines(owner: String, previous: PreviewImage?, next: PreviewImage?) -> [String] {
+        guard let next else { return previous == nil ? [] : ["- \(owner) preview_image"] }
+        guard let previous else { return ["+ \(owner) preview_image \(previewText(next))"] }
+        guard previous != next else { return [] }
+        return ["~ \(owner) preview_image \(previewText(previous)) -> \(previewText(next))"]
+    }
+
+    private static func previewText(_ preview: PreviewImage) -> String {
+        "\(preview.width)x\(preview.height) sha256 \(preview.sha256) \(preview.url.absoluteString)"
+    }
+
     private static func shelfKey(_ entry: LoRAShelfEntry) -> String {
         "\(entry.family)\u{0}\(entry.role)"
     }
@@ -232,8 +248,12 @@ enum CatalogDiff {
             let name = shelfName(entry)
             guard let old = previousEntries[shelfKey(entry)] else {
                 lines.append("+ \(name) \(entry.filename) sha256 \(entry.sha256)")
+                if let preview = entry.previewImage {
+                    lines.append("+ \(name) preview_image \(previewText(preview))")
+                }
                 continue
             }
+            lines += previewLines(owner: name, previous: old.previewImage, next: entry.previewImage)
             if old.sha256 != entry.sha256 {
                 lines.append("~ \(name) sha256 \(old.sha256) -> \(entry.sha256)")
             }
@@ -248,6 +268,9 @@ enum CatalogDiff {
         }
         for entry in previous?.loraShelf ?? [] where !nextKeys.contains(shelfKey(entry)) {
             lines.append("- \(shelfName(entry))")
+            if let preview = entry.previewImage {
+                lines.append("- \(shelfName(entry)) preview_image \(previewText(preview))")
+            }
         }
         return lines
     }

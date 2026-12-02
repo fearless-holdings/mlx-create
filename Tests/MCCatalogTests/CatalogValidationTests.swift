@@ -496,6 +496,7 @@ extension CatalogValidationTests {
             ["url": valid, "sha256": String(repeating: "a", count: 63), "width": 100, "height": 100],
             ["url": valid, "sha256": hex, "width": 0, "height": 100],
             ["url": valid, "sha256": hex, "width": 100, "height": 4097],
+            ["url": "https:///abc.png", "sha256": hex, "width": 100, "height": 100],
         ]
         for preview in cases {
             let bytes = try CatalogFixture.catalogJSON(

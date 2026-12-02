@@ -133,8 +133,8 @@ extension Catalog {
 extension PreviewImage {
     /// D66: https only, a 64-character lowercase hex SHA-256, and a size inside 1…4096.
     public func validate(owner: String) throws {
-        guard url.scheme == "https" else {
-            throw CatalogError.invalid("preview_image for \(owner) needs an https url")
+        guard url.scheme == "https", let host = url.host, !host.isEmpty else {
+            throw CatalogError.invalid("preview_image for \(owner) needs an absolute https url with a host")
         }
         guard CatalogModel.isHex(sha256, length: 64) else {
             throw CatalogError.invalid("preview_image sha256 for \(owner) must be 64 lowercase hex characters")

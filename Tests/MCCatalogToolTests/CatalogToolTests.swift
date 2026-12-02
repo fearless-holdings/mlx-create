@@ -209,6 +209,52 @@ enum BuildFixture {
         #expect(preview?.sha256 == sha)
     }
 
+    @Test func modelPreviewChangesAppearInTheSigningDiff() async throws {
+        let sha = String(repeating: "c", count: 64)
+        let fragment =
+            "\"preview_image\": {\"url\": \"https://previews.example.com/demo.png\", "
+            + "\"sha256\": \"\(sha)\", \"width\": 1024, \"height\": 576},"
+        let withPreview = BuildFixture.sourceJSON.replacingOccurrences(
+            of: "\"id\": \"demo-model\",", with: "\"id\": \"demo-model\",\n" + fragment)
+        let plain = try await CatalogBuilder(hub: BuildFixture.hub()).build(source: BuildFixture.source(), previous: nil)
+        let added = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: try SourceCatalog.load(Data(withPreview.utf8)), previous: plain.catalog)
+        #expect(CatalogDiff.lines(previous: plain.catalog, next: added.catalog).contains { $0.contains("demo-model preview_image") })
+
+        let resized = withPreview.replacingOccurrences(of: "\"width\": 1024", with: "\"width\": 512")
+        let changed = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: try SourceCatalog.load(Data(resized.utf8)), previous: added.catalog)
+        #expect(CatalogDiff.lines(previous: added.catalog, next: changed.catalog).contains { $0.contains("~ demo-model preview_image") })
+
+        let removed = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: BuildFixture.source(), previous: changed.catalog)
+        #expect(CatalogDiff.lines(previous: changed.catalog, next: removed.catalog).contains("- demo-model preview_image"))
+    }
+
+    @Test func shelfPreviewChangesAppearInTheSigningDiff() async throws {
+        let previewJSON =
+            ",\"preview_image\": {\"url\": \"https://previews.example.com/lora.png\", "
+            + "\"sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", "
+            + "\"width\": 512, \"height\": 512}"
+        let entry = BuildFixture.shelfEntryJSON.replacingOccurrences(
+            of: "\"always_on\": false", with: "\"always_on\": false" + previewJSON)
+        let plain = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: try BuildFixture.sourceWithShelf(), previous: nil)
+        let added = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: try BuildFixture.sourceWithShelf(entry: entry), previous: plain.catalog)
+        #expect(
+            CatalogDiff.lines(previous: plain.catalog, next: added.catalog).contains {
+                $0.contains("shelf flux2-klein/anatomy preview_image")
+            })
+
+        let resized = entry.replacingOccurrences(of: "\"width\": 512", with: "\"width\": 256")
+        let changed = try await CatalogBuilder(hub: BuildFixture.hub())
+            .build(source: try BuildFixture.sourceWithShelf(entry: resized), previous: added.catalog)
+        #expect(
+            CatalogDiff.lines(previous: added.catalog, next: changed.catalog)
+                .contains { $0.contains("~ shelf flux2-klein/anatomy preview_image") })
+    }
+
     @Test func identicalInputsProduceByteIdenticalOutput() async throws {
         let first = try await CatalogBuilder(hub: BuildFixture.hub()).build(source: BuildFixture.source(), previous: nil)
         let second = try await CatalogBuilder(hub: BuildFixture.hub()).build(source: BuildFixture.source(), previous: nil)

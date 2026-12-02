@@ -26,7 +26,10 @@ public actor PreviewImageStore {
     public func image(for preview: PreviewImage) async -> URL? {
         let file = directory.appendingPathComponent(preview.sha256)
         if FileManager.default.fileExists(atPath: file.path) {
-            return file
+            if Self.validCachedImage(at: file, sha256: preview.sha256) {
+                return file
+            }
+            try? FileManager.default.removeItem(at: file)
         }
         guard preview.url.scheme == "https", !failed.contains(preview.sha256) else { return nil }
         if let task = inFlight[preview.sha256] {
@@ -47,7 +50,7 @@ public actor PreviewImageStore {
     private func fetch(_ preview: PreviewImage, to file: URL) async -> URL? {
         let body: Data
         do {
-            let response = try await transport.get(preview.url, ifNoneMatch: nil)
+            let response = try await transport.getBounded(preview.url, maxBytes: Self.maxBytes)
             guard response.status == 200 else { return nil }
             body = response.body
         } catch {
@@ -69,6 +72,23 @@ public actor PreviewImageStore {
         } catch {
             return nil
         }
+    }
+
+    /// Reads at most `limit + 1` bytes, so cache validation never slurps an unbounded file.
+    private static func boundedContents(of file: URL, limit: Int) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: limit + 1)
+    }
+
+    /// A cache hit is trusted only after the same bounded size, digest and decode checks a fresh download passes.
+    static func validCachedImage(at file: URL, sha256: String) -> Bool {
+        guard let data = boundedContents(of: file, limit: maxBytes),
+            !data.isEmpty, data.count <= maxBytes,
+            SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == sha256,
+            decodesAsImage(data)
+        else { return false }
+        return true
     }
 
     /// ImageIO is the decoder the app ships; a body it cannot make an image of is not a preview.
