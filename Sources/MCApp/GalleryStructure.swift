@@ -79,6 +79,7 @@ struct GalleryStructure: Equatable, Sendable {
 
             // Pending jobs lead Today in their queue order. A batch-of-one tile flows headerless where it stands;
             // grouping every lone tile at the front would reorder the queue behind batch jobs (D64).
+            var flow: [Item] = []
             if day == today {
                 var loneFlow: [Item] = []
                 for jobID in pendingJobOrder {
@@ -103,11 +104,13 @@ struct GalleryStructure: Equatable, Sendable {
                         }
                     }
                 }
-                flushFlow(&loneFlow, into: &runs)
+                // Lone pending tiles begin the same headerless flow the day's ungrouped images continue. Keeping
+                // them in one run matters as much as the order: the tile's saved image joins that run in place
+                // instead of breaking a row open when it lands.
+                flow = loneFlow
             }
 
             // The regular walk: consecutive same-job images with two or more form a group; singles flow.
-            var flow: [Item] = []
             var index = 0
             let remaining = dayImages.filter { !consumed.contains($0.id) }
             while index < remaining.count {

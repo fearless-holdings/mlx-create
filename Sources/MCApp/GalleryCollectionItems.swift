@@ -66,18 +66,20 @@ final class GalleryCollectionView: NSCollectionView {
     }
 
     override func layout() {
-        if let clip = enclosingScrollView?.contentView, let grid = collectionViewLayout as? JustifiedGalleryLayout {
-            // Fit before the layout pass starts. The flow layout reads its item and inset sizes at the start of a pass, so
-            // a fit made inside `prepare()` can leave the attributes computed from the previous width. When the vertical
-            // scroller then narrows the clip, the next `layout()` fits again to the new width.
-            grid.fit(width: clip.bounds.width)
-            let content = grid.collectionViewContentSize
-            let size = NSSize(width: clip.bounds.width, height: max(content.height, clip.bounds.height))
-            if frame.size != size {
-                setFrameSize(size)
-            }
+        guard let clip = enclosingScrollView?.contentView, let grid = collectionViewLayout as? JustifiedGalleryLayout else {
+            super.layout()
+            return
         }
+        // Fit before the layout pass starts, then read the content height only after `super` has given the layout its
+        // pass: `prepare()` is what recomputes that height for the new width. Resizing the document can itself schedule
+        // one more pass; the next pass then finds the size already correct and stops.
+        grid.fit(width: clip.bounds.width)
         super.layout()
+        let content = grid.collectionViewContentSize
+        let size = NSSize(width: clip.bounds.width, height: max(content.height, clip.bounds.height))
+        if frame.size != size {
+            setFrameSize(size)
+        }
     }
 }
 

@@ -104,6 +104,18 @@ import Testing
         #expect(!run.items[1].isPending)
     }
 
+    @Test func aLonePendingTileSharesTheUngroupedFlow() {
+        let job = UUID()
+        let older = image("older single", jobID: nil, age: 60)
+        let tile = PendingTile(
+            id: PendingTile.id(jobID: job, index: 0), jobID: job, isRunning: true, step: 1, total: 4, width: 1024, height: 576)
+        let structure = derive([older], pending: [tile], jobs: [job: ("alone", 1)])
+
+        #expect(structure.sections[0].runs.count == 1)
+        #expect(structure.sections[0].runs[0].header == nil)
+        #expect(structure.sections[0].runs[0].items.map(\.id) == [tile.id, older.id])
+    }
+
     @Test func aPendingOnlyGroupLeadsTheSection() {
         let job = UUID()
         let lone = image("old single", jobID: nil, age: 60)

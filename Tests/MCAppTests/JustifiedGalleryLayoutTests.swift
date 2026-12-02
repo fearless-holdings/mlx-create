@@ -132,9 +132,9 @@ import Testing
             many.append(JustifiedGalleryLayoutModel.Item(aspect: index.isMultiple(of: 2) ? 1.7 : 0.6))
         }
         let layout = model(width: 1200)
-        let started = ContinuousClock.now
+        let started = SuspendingClock.now
         let output = layout.layout(runs: [.init(items: many, headerHeight: nil)])
-        let elapsed = ContinuousClock.now - started
+        let elapsed = SuspendingClock.now - started
         #expect(!output.rows.isEmpty)
         #expect(elapsed < .milliseconds(250))
     }
