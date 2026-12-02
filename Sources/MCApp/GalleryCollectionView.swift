@@ -200,7 +200,8 @@ struct GalleryCollection: NSViewRepresentable {
                 var snapshot = NSDiffableDataSourceSnapshot<Section, UUID>()
                 snapshot.appendSections([.main])
                 snapshot.appendItems(ids, toSection: .main)
-                applyKeepingScroll(snapshot, dataSource: dataSource) { [weak self] in
+                let scrollsToTop = model.galleryScrollToTopRequest != lastScrollToTopRequest
+                applyKeepingScroll(snapshot, dataSource: dataSource, restoresScroll: !scrollsToTop) { [weak self] in
                     self?.reconfigureVisible(changed, dataSource: dataSource)
                     self?.animateLanded(landed, dataSource: dataSource)
                 }
@@ -353,11 +354,12 @@ struct GalleryCollection: NSViewRepresentable {
         private func applyKeepingScroll(
             _ snapshot: NSDiffableDataSourceSnapshot<Section, UUID>,
             dataSource: NSCollectionViewDiffableDataSource<Section, UUID>,
+            restoresScroll: Bool = true,
             then completion: (() -> Void)? = nil
         ) {
             let anchor = scrollAnchor(dataSource: dataSource)
             let finish: () -> Void = { [weak self] in
-                self?.restoreScroll(to: anchor, dataSource: dataSource)
+                if restoresScroll { self?.restoreScroll(to: anchor, dataSource: dataSource) }
                 completion?()
             }
             guard dataSource.snapshot().numberOfItems > 0 else {
