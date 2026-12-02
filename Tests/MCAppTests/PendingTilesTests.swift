@@ -146,12 +146,13 @@ import Testing
         harness.model.queueJobs = [running]
         let started = Date()
         harness.model.runningStartedAt[running.id] = started
+        harness.model.runningStepObservedAt[running.id] = started.addingTimeInterval(4)
         harness.model.runningEstimatedSeconds[running.id] = 24
 
         let tiles = harness.model.pendingTiles
         let live = tiles.first(where: \.isRunning)
         let waiting = tiles.first(where: { !$0.isRunning })
-        #expect(live?.startedAt == started && live?.estimatedSeconds == 24)
+        #expect(live?.startedAt == started && live?.stepObservedAt == started.addingTimeInterval(4) && live?.estimatedSeconds == 24)
         #expect(waiting?.startedAt == nil && waiting?.estimatedSeconds == nil)
     }
 }

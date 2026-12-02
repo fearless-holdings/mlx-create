@@ -8,7 +8,7 @@ struct MakingPlaceholder: View {
     /// so the view stays pure and re-tickers only re-read it.
     enum State: Equatable, Sendable {
         case waiting
-        case running(step: Int, total: Int, elapsed: Double, estimate: Double?)
+        case running(step: Int, total: Int, elapsed: Double, estimate: Double?, stepElapsed: Double?)
     }
 
     /// The image-to-be's aspect ratio (width / height), for callers that lay the tile out at the job's aspect.
@@ -28,8 +28,8 @@ struct MakingPlaceholder: View {
                 if !reduceMotion {
                     shimmer(in: geo.size)
                 }
-                if case .running(let step, let total, let elapsed, let estimate) = state {
-                    runningOverlay(step: step, total: total, elapsed: elapsed, estimate: estimate, in: geo.size)
+                if case .running(let step, let total, let elapsed, let estimate, let stepElapsed) = state {
+                    runningOverlay(step: step, total: total, elapsed: elapsed, estimate: estimate, stepElapsed: stepElapsed, in: geo.size)
                 }
             }
         }
@@ -64,13 +64,16 @@ struct MakingPlaceholder: View {
 
     // MARK: - Running overlay
 
-    private func runningOverlay(step: Int, total: Int, elapsed: Double, estimate: Double?, in size: CGSize) -> some View {
+    private func runningOverlay(step: Int, total: Int, elapsed: Double, estimate: Double?, stepElapsed: Double?, in size: CGSize)
+        -> some View
+    {
         let diameter = min(max(min(size.width, size.height) * 0.28, 28), 40)
         return VStack(spacing: MCSpacing.compact) {
             ring(step: step, total: total, elapsed: elapsed, estimate: estimate)
                 .frame(width: diameter, height: diameter)
             if size.height >= 90,
-                let caption = Self.caption(for: Self.secondsLeft(step: step, total: total, elapsed: elapsed, estimate: estimate))
+                let caption = Self.caption(
+                    for: Self.secondsLeft(step: step, total: total, elapsed: elapsed, estimate: estimate, stepElapsed: stepElapsed))
             {
                 Text(caption)
                     .font(.mcMetadata)
@@ -127,10 +130,18 @@ struct MakingPlaceholder: View {
     }
 
     /// Seconds left for one image: extrapolated from the live step rate once a step has finished, else counted down
-    /// from the estimate, else unknown. Pure, so the ticker and the tests read the same number (W2).
-    static func secondsLeft(step: Int, total: Int, elapsed: Double, estimate: Double?) -> Double? {
+    /// from the estimate, else unknown. `stepElapsed` is the elapsed time when the latest step sample arrived. The
+    /// finish time that sample predicted is fixed until the next sample: subtracting the ticks since then keeps the
+    /// visible and spoken countdown moving down instead of stretching as elapsed time grows. Pure, so the ticker and
+    /// the tests read the same number (W2).
+    static func secondsLeft(step: Int, total: Int, elapsed: Double, estimate: Double?, stepElapsed: Double? = nil) -> Double? {
         if step >= 1, total > 0 {
-            return max(0, elapsed * Double(total - step) / Double(step))
+            guard let stepElapsed else {
+                return max(0, elapsed * Double(total - step) / Double(step))
+            }
+            let sampleElapsed = min(max(stepElapsed, 0), elapsed)
+            let remainingAtSample = sampleElapsed * Double(total - step) / Double(step)
+            return max(0, remainingAtSample - (elapsed - sampleElapsed))
         }
         if let estimate {
             return max(0, estimate - elapsed)

@@ -90,8 +90,12 @@ public final class AppModel {
     public internal(set) var runningProgress: RunningProgress?
     private var warmingModelID: String?
     var lastProgressJobID: UUID?
-    /// When each running job was first seen running, for the pending tile's time-left count (W2, D62).
+    /// When the current image of each running job started, for the pending tile's time-left count (W2, D62).
+    /// A batch moves the baseline on every save, so the next image never inherits the finished one's elapsed time.
     var runningStartedAt: [UUID: Date] = [:]
+    /// When each running job's latest progress sample arrived, so the countdown can hold the finish time that
+    /// sample predicted instead of stretching it on every tick.
+    var runningStepObservedAt: [UUID: Date] = [:]
     /// The estimate made once per running job, in seconds for one image (W2, D62).
     var runningEstimatedSeconds: [UUID: Double] = [:]
     /// The running jobs whose one estimate attempt already fired (W2): membership, not the nil result, marks the

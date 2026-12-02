@@ -45,10 +45,12 @@ extension AppModel {
     /// and frozen stack count (W2, D62). Nil when no baseline or reference timing exists.
     func runningEstimate(for job: Job) async -> Double? {
         guard let family = registry.families.first(where: { $0.id == job.request.family }) else { return nil }
+        let user = job.request.loras?.count ?? 0
+        let alwaysOn = ((try? await store.alwaysOnLoRAs(family: family.id)) ?? []).count
         let setup = TimingSetup(
             width: job.request.width, height: job.request.height,
             steps: job.request.steps ?? family.steps.defaultSteps,
-            loraCount: job.request.loras?.count ?? 0)
+            loraCount: min(user + alwaysOn, GenerationComposer.engineLoRAMax))
         return await speedEstimate(modelID: job.request.modelID, reference: referenceTiming(for: job.request.modelID), setup: setup)?
             .seconds
     }

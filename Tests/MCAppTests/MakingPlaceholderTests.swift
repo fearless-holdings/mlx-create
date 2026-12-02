@@ -27,6 +27,16 @@ import Testing
         #expect(MakingPlaceholder.secondsLeft(step: 0, total: 0, elapsed: 4, estimate: nil) == nil)
     }
 
+    @Test func aFixedStepCountsDownFromTheFinishItsSamplePredicted() {
+        // Step 2 of 8 arrived 10 s into the image and predicted 30 s left. One second later one second remains
+        // less; the old arithmetic treated the sample as if it had just arrived and climbed to 33 s.
+        #expect(MakingPlaceholder.secondsLeft(step: 2, total: 8, elapsed: 11, estimate: nil, stepElapsed: 10) == 29)
+    }
+
+    @Test func aStepSampleAfterNowIsTreatedAsJustArrived() {
+        #expect(MakingPlaceholder.secondsLeft(step: 2, total: 8, elapsed: 5, estimate: nil, stepElapsed: 10) == 15)
+    }
+
     @Test func theLiveRateWinsOverTheEstimate() {
         // Steps say 15 s left although the estimate would say more.
         #expect(MakingPlaceholder.secondsLeft(step: 2, total: 8, elapsed: 5, estimate: 60) == 15)

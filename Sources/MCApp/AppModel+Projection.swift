@@ -11,12 +11,22 @@ extension AppModel {
             let isFirstProgress = lastProgressJobID != jobID
             lastProgressJobID = jobID
             runningProgress = RunningProgress(jobID: jobID, step: step, total: total)
+            runningStepObservedAt[jobID] = Date()
             updateStep(jobID: jobID, step: step, total: total)
             // A job of another collection never appears in the strip, so only its first step reloads (it may have just started).
             if isFirstProgress, !queueJobs.contains(where: { $0.id == jobID && $0.status == .running }) {
                 await reload()
             }
         case .imageSaved(let jobID, let imageID):
+            // The next image of a batch starts its own clock and step count here. Until its first sample arrives
+            // the tile counts down only the per-image estimate; it never inherits the finished image's progress.
+            runningStartedAt[jobID] = Date()
+            runningStepObservedAt.removeValue(forKey: jobID)
+            if runningProgress?.jobID == jobID { runningProgress = nil }
+            if let index = queueJobs.firstIndex(where: { $0.id == jobID }) {
+                queueJobs[index].step = nil
+                queueJobs[index].total = nil
+            }
             await prependImage(jobID: jobID, id: imageID)
             await reloadQueue()
             await refreshCollections()
@@ -228,6 +238,7 @@ extension AppModel {
             }
         } else {
             runningStartedAt.removeValue(forKey: job.id)
+            runningStepObservedAt.removeValue(forKey: job.id)
             runningEstimatedSeconds.removeValue(forKey: job.id)
             runningEstimateAttempts.remove(job.id)
         }

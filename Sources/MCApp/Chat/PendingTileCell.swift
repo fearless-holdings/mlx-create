@@ -27,13 +27,21 @@ struct PendingTileCell: View {
         guard tile.isRunning else { return nil }
         let elapsed = tile.startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0
         return MakingPlaceholder.secondsLeft(
-            step: tile.step ?? 0, total: tile.total ?? 0, elapsed: elapsed, estimate: tile.estimatedSeconds)
+            step: tile.step ?? 0, total: tile.total ?? 0, elapsed: elapsed, estimate: tile.estimatedSeconds,
+            stepElapsed: stepElapsed(at: date))
     }
 
     private func state(at date: Date) -> MakingPlaceholder.State {
         guard tile.isRunning else { return .waiting }
         let elapsed = tile.startedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0
-        return .running(step: tile.step ?? 0, total: max(tile.total ?? 1, 1), elapsed: elapsed, estimate: tile.estimatedSeconds)
+        return .running(
+            step: tile.step ?? 0, total: max(tile.total ?? 1, 1), elapsed: elapsed, estimate: tile.estimatedSeconds,
+            stepElapsed: stepElapsed(at: date))
+    }
+
+    private func stepElapsed(at date: Date) -> Double? {
+        guard let startedAt = tile.startedAt, let observedAt = tile.stepObservedAt else { return nil }
+        return min(max(0, observedAt.timeIntervalSince(startedAt)), max(0, date.timeIntervalSince(startedAt)))
     }
 
     /// "Image being made, step 3 of 8, about 12 seconds left" while the step is known; plainer when it is not or
