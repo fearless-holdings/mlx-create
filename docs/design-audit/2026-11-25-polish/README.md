@@ -150,7 +150,7 @@ Resolution — one stacked branch off `main` (`gh stack`, bottom to top):
 
 Resolutions:
 
-- **W7 — done (`notch3/styles`).** Every user-facing LoRA string now reads Style/Styles: the sheet title, its menu item ("Styles…"), the composer section, "Add Style…", the stack and import errors, failure-card copy, the Civitai tab's labels, the shelf's empty states, the D61 Chat notice ("adult styles") and the accessibility labels. Migration `v14-style-wording` rewrites the same terminology in stored failure, Chat error and download-card messages, without touching quoted style names. "LoRA" stays in identifiers, logs, on-disk folder names, PNG metadata, the catalog, the agent/enhancer LLM prompts and the HLD/LLDs. Full `swift test` passes.
+- **W7 — done (`notch3/styles`).** Every user-facing LoRA string now reads Style/Styles: the sheet title, its menu item ("Styles…"), the composer section, "Add Style…", the stack and import errors, failure-card copy, the Civitai tab's labels, the shelf's empty states, the D61 Chat notice ("adult styles") and the accessibility labels. "LoRA" stays in identifiers, logs, on-disk folder names, PNG metadata, the catalog, the agent/enhancer LLM prompts and the HLD/LLDs. Full `swift test` passes.
 
 Also seen, not specced: macOS inline predictive text completes words in the Chat field (a stray "The " appeared after sending, `13-chat-batch-rendering_large_light`). Verify, and if confirmed, consider `.textInputSuggestions` / `NSTextView.inlinePredictionType = .no` for the prompt fields.
 
