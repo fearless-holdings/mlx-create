@@ -44,7 +44,10 @@ extension ChatModel {
             await refreshJobCache(jobID: jobID, refreshImages: true)
             await updateFollowing()
         case .jobChanged(let jobID):
-            await refreshJobCache(jobID: jobID, refreshImages: false)
+            // A status event can be the first event the follower sees — the executor can finish before the send's
+            // `.result` append and `beginGenerating` land. Refreshing the one job's images here is still bounded,
+            // and it is the retry that makes its terminal count and auto-open reliable.
+            await refreshJobCache(jobID: jobID, refreshImages: true)
             await updateFollowing()
         case .calibrationChanged:
             // A thinking or still-queued turn waits on the measurement: the status names it while it runs.
