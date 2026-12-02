@@ -60,18 +60,18 @@ struct GalleryCollection: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSCollectionViewDelegate {
         /// The diffable section key: the section's day at start-of-day in the local calendar (W3, D64).
-        private typealias Section = Date
+        typealias Section = Date
 
         /// Loads the next page when an item this close to the end is about to display.
 
-        private let model: AppModel
+        let model: AppModel
         private weak var scrollView: NSScrollView?
-        private weak var collectionView: NSCollectionView?
-        private var dataSource: NSCollectionViewDiffableDataSource<Section, UUID>?
+        weak var collectionView: NSCollectionView?
+        var dataSource: NSCollectionViewDiffableDataSource<Section, UUID>?
         /// Lookup for the item provider, which receives only an id. Rebuilt from the model on every update.
         private var imagesByID: [UUID: LibraryImage] = [:]
         /// The placeholder tiles by their derived id, rebuilt on every update; Chat mode only (KTD10).
-        private var pendingByID: [UUID: PendingTile] = [:]
+        var pendingByID: [UUID: PendingTile] = [:]
         /// The selection the items were last configured with, so changes reconfigure only the affected items.
         private var appliedSelection: Set<UUID> = []
         private var isFullWindow = false
@@ -86,6 +86,9 @@ struct GalleryCollection: NSViewRepresentable {
         /// this key unchanged, so they never re-bucket the loaded gallery on the main thread (W3, D64).
         private var structureKey: StructureKey?
         private var cachedStructure: GalleryStructure?
+        /// The structure's flattened ids by section and in item order, reused verbatim while the key is unchanged.
+        private var cachedIDsBySection: [(day: Date, ids: [UUID])] = []
+        private var cachedIDs: [UUID] = []
         /// Section start offsets and total count behind the paging threshold, maintained with the applied structure.
         private var pagingOffsets: [Int] = []
         private var pagingTotal = 0
@@ -201,12 +204,6 @@ struct GalleryCollection: NSViewRepresentable {
             for tile in pending where newPendingByID[tile.id] == nil {
                 newPendingByID[tile.id] = tile
             }
-            var newByID: [UUID: LibraryImage] = [:]
-            newByID.reserveCapacity(images.count)
-            for image in images where newByID[image.id] == nil {
-                newByID[image.id] = image
-            }
-
             var jobs: [UUID: (prompt: String, batchCount: Int)] = [:]
             for tile in pending where jobs[tile.jobID] == nil {
                 if let job = model.queueJobs.first(where: { $0.id == tile.jobID }) {
@@ -219,59 +216,78 @@ struct GalleryCollection: NSViewRepresentable {
                 jobs: jobs.map { JobStructureKey(id: $0.key, prompt: $0.value.prompt, batchCount: $0.value.batchCount) }
                     .sorted { $0.id.uuidString < $1.id.uuidString },
                 dayEpoch: dayEpoch)
+            var headerContentChanged = false
+            let structureChanged = key != structureKey || cachedStructure == nil
             let structure: GalleryStructure
-            if key == structureKey, let cachedStructure {
-                structure = cachedStructure
-            } else {
+            let idsBySection: [(day: Date, ids: [UUID])]
+            let ids: [UUID]
+            var newByID = imagesByID
+            if structureChanged {
                 structure = GalleryStructure.derive(
                     images: images, pending: pending, jobs: jobs, now: Date(), calendar: .current)
-                structureKey = key
-                self.cachedStructure = structure
-            }
-
-            let previousDayTitles = dayTitles
-            let previousGroupHeaders = groupHeaders
-            var days: [Date] = []
-            var titles: [Date: String] = [:]
-            var groups: [Int: [Int: GalleryStructure.GroupHeader]] = [:]
-            var sectionInputs: [JustifiedGalleryLayout.SectionInput] = []
-            var idsBySection: [(day: Date, ids: [UUID])] = []
-            for (sectionIndex, daySection) in structure.sections.enumerated() {
-                days.append(daySection.day)
-                titles[daySection.day] = daySection.title
-                var runs: [JustifiedGalleryLayout.RunInput] = []
-                var ids: [UUID] = []
-                for (runIndex, run) in daySection.runs.enumerated() {
-                    if let header = run.header {
-                        groups[sectionIndex, default: [:]][runIndex] = header
-                    }
-                    runs.append(
-                        JustifiedGalleryLayout.RunInput(
-                            aspects: run.items.map(\.aspect), groupHeader: run.header != nil))
-                    ids += run.items.map(\.id)
+                newByID = [:]
+                newByID.reserveCapacity(images.count)
+                for image in images where newByID[image.id] == nil {
+                    newByID[image.id] = image
                 }
-                sectionInputs.append(JustifiedGalleryLayout.SectionInput(runs: runs))
-                idsBySection.append((daySection.day, ids))
+
+                var days: [Date] = []
+                var titles: [Date: String] = [:]
+                var groups: [Int: [Int: GalleryStructure.GroupHeader]] = [:]
+                var sectionInputs: [JustifiedGalleryLayout.SectionInput] = []
+                var newIDsBySection: [(day: Date, ids: [UUID])] = []
+                for (sectionIndex, daySection) in structure.sections.enumerated() {
+                    days.append(daySection.day)
+                    titles[daySection.day] = daySection.title
+                    var runs: [JustifiedGalleryLayout.RunInput] = []
+                    var runIDs: [UUID] = []
+                    for (runIndex, run) in daySection.runs.enumerated() {
+                        if let header = run.header {
+                            groups[sectionIndex, default: [:]][runIndex] = header
+                        }
+                        runs.append(
+                            JustifiedGalleryLayout.RunInput(
+                                aspects: run.items.map(\.aspect), groupHeader: run.header != nil))
+                        runIDs += run.items.map(\.id)
+                    }
+                    sectionInputs.append(JustifiedGalleryLayout.SectionInput(runs: runs))
+                    newIDsBySection.append((daySection.day, runIDs))
+                }
+                headerContentChanged = dayTitles != titles || groupHeaders != groups
+                sectionDays = days
+                dayTitles = titles
+                groupHeaders = groups
+                idsBySection = newIDsBySection
+                ids = newIDsBySection.flatMap(\.ids)
+                cachedIDsBySection = newIDsBySection
+                cachedIDs = ids
+                var offsets: [Int] = []
+                var total = 0
+                for section in newIDsBySection {
+                    offsets.append(total)
+                    total += section.ids.count
+                }
+                pagingOffsets = offsets
+                pagingTotal = total
+                if let layout = collectionView?.collectionViewLayout as? JustifiedGalleryLayout {
+                    layout.setInput(sectionInputs)
+                }
+                structureKey = key
+                cachedStructure = structure
+            } else {
+                structure = cachedStructure!
+                idsBySection = cachedIDsBySection
+                ids = cachedIDs
             }
-            sectionDays = days
-            dayTitles = titles
-            groupHeaders = groups
-            let ids = idsBySection.flatMap(\.ids)
-            var offsets: [Int] = []
-            var total = 0
-            for section in idsBySection {
-                offsets.append(total)
-                total += section.ids.count
-            }
-            pagingOffsets = offsets
-            pagingTotal = total
             if let layout = collectionView?.collectionViewLayout as? JustifiedGalleryLayout {
                 layout.targetHeight = fullWindow ? JustifiedGalleryLayout.fullWindowTargetHeight : JustifiedGalleryLayout.panelTargetHeight
-                layout.setInput(sectionInputs)
             }
 
+            // While the key is unchanged its images are the same records in the same order, so comparing those
+            // lookup tables again is structural work in disguise. Live pending progress and selection still compare.
             let changed = Self.changedItemIDs(
-                images: newByID, was: imagesByID, pending: newPendingByID, was: pendingByID,
+                images: structureChanged ? newByID : [:], was: structureChanged ? imagesByID : [:],
+                pending: newPendingByID, was: pendingByID,
                 selection: selection, appliedSelection: appliedSelection)
 
             let shownSnapshot = dataSource.snapshot()
@@ -300,7 +316,7 @@ struct GalleryCollection: NSViewRepresentable {
                 }
             }
 
-            let headersChanged = previousDayTitles != dayTitles || previousGroupHeaders != groupHeaders
+            let headersChanged = structureChanged && headerContentChanged
             let revealToTop = model.galleryScrollToTopRequest != lastScrollToTopRequest
             if revealToTop { lastScrollToTopRequest = model.galleryScrollToTopRequest }
 
@@ -451,64 +467,6 @@ struct GalleryCollection: NSViewRepresentable {
                 guard let indexPath = dataSource.indexPath(for: id), let item = collectionView.item(at: indexPath)
                 else { continue }
                 configure(item, id: id)
-            }
-        }
-
-        /// A click on a tile: ⌘ toggles, ⇧ selects the range, and a plain click selects only that tile (R1). The grid then
-        /// takes keyboard focus.
-        private func select(_ id: UUID) {
-            let flags = NSApp.currentEvent?.modifierFlags ?? []
-            let click: GalleryClick = flags.contains(.command) ? .toggle : flags.contains(.shift) ? .range : .plain
-            if click == .range {
-                let ordered = dataSource?.snapshot().itemIdentifiers.filter { pendingByID[$0] == nil } ?? []
-                model.selectGalleryImage(id, click: click, orderedIDs: ordered)
-            } else {
-                model.selectGalleryImage(id, click: click)
-            }
-            // A plain click in Chat mode opens the tile large (R4); ⌘ and ⇧ keep their selection behaviour.
-            if click == .plain, model.windowMode == .chat {
-                model.chat.largeImageID = id
-            }
-            collectionView?.window?.makeFirstResponder(collectionView)
-        }
-
-        /// An arrow key (W3, D64): left and right step the newest-first order across sections; up and down move to
-        /// the nearest image by horizontal centre in the row across, which the layout resolves. Pending tiles answer
-        /// no selection, so a vertical move skips past them. The ends clamp; nothing wraps.
-        private func moveSelection(_ direction: GalleryMoveDirection) {
-            guard let dataSource, let layout = collectionView?.collectionViewLayout as? JustifiedGalleryLayout else { return }
-            let ids = dataSource.snapshot().itemIdentifiers.filter { pendingByID[$0] == nil }
-            var target: UUID?
-            switch direction {
-            case .previous:
-                target = GalleryNavigation.move(from: model.galleryArrowOrigin, in: ids, by: -1)
-            case .next:
-                target = GalleryNavigation.move(from: model.galleryArrowOrigin, in: ids, by: 1)
-            case .up, .down:
-                guard let origin = model.galleryArrowOrigin ?? ids.first else { return }
-                guard let path = dataSource.indexPath(for: origin) else {
-                    // A new generation can leave `selection` pointing at a job or another non-image value. An absent
-                    // origin means no origin, so ↑↓ still select the first image instead of going dead.
-                    target = ids.first
-                    break
-                }
-                if model.galleryArrowOrigin == nil {
-                    target = origin
-                    break
-                }
-                if let candidate = layout.verticalTarget(
-                    from: path, below: direction == .down,
-                    isSelectable: {
-                        dataSource.itemIdentifier(for: $0).map { pendingByID[$0] == nil } ?? false
-                    })
-                {
-                    target = dataSource.itemIdentifier(for: candidate)
-                }
-            }
-            guard let target else { return }
-            model.selectGalleryImage(target, click: .plain)
-            if let indexPath = dataSource.indexPath(for: target) {
-                collectionView?.scrollToItems(at: [indexPath], scrollPosition: .nearestVerticalEdge)
             }
         }
 
