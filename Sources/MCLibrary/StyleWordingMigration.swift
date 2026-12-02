@@ -2,45 +2,79 @@ import Foundation
 import GRDB
 
 /// Rewrites the app-generated LoRA wording a v14 library may still hold in user-facing stored messages (D65).
-/// Quoted spans are left alone: they can be part of a style's own name, which is data rather than terminology.
+/// Only fixed message templates are rewritten; interpolated style names and agent prose are data and pass through verbatim.
 enum StyleWordingMigration {
-    static func rewrite(_ text: String) -> String {
-        var rewritten = ""
-        var segment = ""
-        var quoted = false
+    private static let exactReplacements: [String: String] = [
+        "The image engine could not use a LoRA with this model. Remove or replace it and try again.":
+            "The image engine could not use a style with this model. Remove or replace it and try again.",
+        "That LoRA is no longer offered.": "That style is no longer offered.",
+        "This LoRA is no longer available.": "This style is no longer available.",
+        "This LoRA needs a Civitai key. Add your key and try again.":
+            "This style needs a Civitai key. Add your key and try again.",
+        "Civitai no longer lists this LoRA.": "Civitai no longer lists this style.",
+        "This file doesn't match any model family that accepts LoRAs.":
+            "This file doesn't match any model family that accepts styles.",
+    ]
 
-        func flushSegment() {
-            guard !segment.isEmpty else { return }
-            rewritten +=
-                quoted
-                ? segment
-                : segment.replacingOccurrences(of: #"\bLoRAs\b"#, with: "styles", options: .regularExpression)
-                    .replacingOccurrences(of: #"\bLoRA\b"#, with: "style", options: .regularExpression)
-            segment = ""
+    static func rewrite(_ text: String) -> String {
+        if let rewritten = rewriteFailureTemplate(text) { return rewritten }
+        if let rewritten = exactReplacements[text] { return rewritten }
+        return rewriteFixedPrefixes(text)
+    }
+
+    /// The legacy failure templates, with their interpolated name or name list copied byte-for-byte.
+    private static func rewriteFailureTemplate(_ text: String) -> String? {
+        let missingPrefix = "LoRA \""
+        let missingSuffix = "\" is no longer in your LoRA library. Import it again, then press Try Again."
+        if text.hasPrefix(missingPrefix), text.hasSuffix(missingSuffix) {
+            let name = String(text.dropFirst(missingPrefix.count).dropLast(missingSuffix.count))
+            return "The style \"\(name)\" is no longer in your library. Import it again, then press Try Again."
         }
 
-        for character in text {
-            if character == "\"" {
-                flushSegment()
-                quoted.toggle()
-                rewritten.append(character)
-            } else {
-                segment.append(character)
+        let changedPrefix = "LoRA \""
+        let changedSuffix = "\" changed after it was imported. Remove it from the stack or import it again, then generate again."
+        if text.hasPrefix(changedPrefix), text.hasSuffix(changedSuffix) {
+            let name = String(text.dropFirst(changedPrefix.count).dropLast(changedSuffix.count))
+            return "The style \"\(name)\" changed after it was imported. Remove it from the stack or import it again, then generate again."
+        }
+
+        let rejectedPrefix = "This model can't use "
+        let rejectedSuffix = ". Remove it from the LoRA stack, then generate again."
+        if text.hasPrefix(rejectedPrefix), text.hasSuffix(rejectedSuffix) {
+            var named = String(text.dropFirst(rejectedPrefix.count).dropLast(rejectedSuffix.count))
+            if named == "a LoRA" { named = "a style" }
+            return "This model can't use \(named). Remove it from the style stack, then generate again."
+        }
+
+        let countPrefix = "This job carries "
+        let countSeparator = " LoRAs and a job can use at most "
+        let countSuffix = ". Remove some from the stack, then generate again."
+        if text.hasPrefix(countPrefix), text.hasSuffix(countSuffix) {
+            let body = String(text.dropFirst(countPrefix.count).dropLast(countSuffix.count))
+            let parts = body.components(separatedBy: countSeparator)
+            if parts.count == 2, parts[0].allSatisfy(\.isNumber), parts[1].allSatisfy(\.isNumber) {
+                return
+                    "This job carries \(parts[0]) styles and a job can use at most \(parts[1]). Remove some from the stack, then generate again."
             }
         }
-        flushSegment()
-        guard rewritten != text else { return text }
 
-        if rewritten.hasPrefix("Style \"") || rewritten.hasPrefix("style \"") {
-            rewritten = "The style \"" + rewritten.dropFirst("style \"".count)
+        let capacityPrefix = "A job can use up to "
+        let capacitySuffix = " LoRAs. Remove one to add another."
+        if text.hasPrefix(capacityPrefix), text.hasSuffix(capacitySuffix) {
+            let capacity = String(text.dropFirst(capacityPrefix.count).dropLast(capacitySuffix.count))
+            if !capacity.isEmpty, capacity.allSatisfy(\.isNumber) {
+                return "A job can use up to \(capacity) styles. Remove one to add another."
+            }
         }
-        if let first = rewritten.first, first.isLowercase {
-            rewritten.replaceSubrange(rewritten.startIndex...rewritten.startIndex, with: String(first).uppercased())
+        return nil
+    }
+
+    /// Fixed prefixes whose remainder is a size or count, never a style name.
+    private static func rewriteFixedPrefixes(_ text: String) -> String {
+        if text.hasPrefix("This LoRA is ") {
+            return "This style is " + text.dropFirst("This LoRA is ".count)
         }
-        return
-            rewritten
-            .replacingOccurrences(of: "your style library", with: "your library")
-            .replacingOccurrences(of: "the style library folder", with: "the styles library folder")
+        return text
     }
 
     /// The v14 data migration: stored user-facing failure, error and download-card messages join the D65 rename.
@@ -70,7 +104,6 @@ enum StyleWordingMigration {
                 failure.text = rewrite(failure.text)
                 rewritten = .error(failure)
             case .download(var card):
-                card.text = rewrite(card.text)
                 if case .failed(let message) = card.state {
                     card.state = .failed(message: rewrite(message))
                 }
