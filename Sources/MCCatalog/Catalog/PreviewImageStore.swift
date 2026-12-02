@@ -21,6 +21,18 @@ public actor PreviewImageStore {
         self.transport = transport
     }
 
+    /// The local file only when a valid copy is already cached. Never starts a network fetch; Chat's mosaic reads
+    /// through this because it is a cache-only surface (D66).
+    public nonisolated func cachedImage(for preview: PreviewImage) -> URL? {
+        let file = directory.appendingPathComponent(preview.sha256)
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        if Self.validCachedImage(at: file, sha256: preview.sha256) {
+            return file
+        }
+        try? FileManager.default.removeItem(at: file)
+        return nil
+    }
+
     /// The local file for the preview, fetching it when missing. Nil when the preview cannot be had; the absence
     /// is silent by design.
     public func image(for preview: PreviewImage) async -> URL? {
