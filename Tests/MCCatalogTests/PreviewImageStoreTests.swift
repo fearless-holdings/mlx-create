@@ -95,6 +95,21 @@ import Testing
         #expect(transport.calls.count == 1)
     }
 
+    @Test func cacheOnlyLookupNeverFetchesAndFindsAValidHit() async throws {
+        let body = try Self.pngBytes()
+        let transport = CountingTransport(body: body)
+        let (store, directory) = try store(transport)
+        let preview = preview(body: body)
+        #expect(store.cachedImage(for: preview) == nil)
+        #expect(transport.calls.isEmpty)
+
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent(Self.sha256Hex(body))
+        try body.write(to: file)
+        #expect(store.cachedImage(for: preview) == file)
+        #expect(transport.calls.isEmpty)
+    }
+
     @Test func shaMismatchIsRejectedAndNotCached() async throws {
         let body = try Self.pngBytes()
         let transport = CountingTransport(body: body)
