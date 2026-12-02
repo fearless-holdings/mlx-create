@@ -16,6 +16,23 @@ import Testing
                 == "This job carries 3 styles and a job can use at most 2. Remove some from the stack, then generate again.")
     }
 
+    @Test func interpolatedNamesSurviveQuotesAndFixedWording() {
+        #expect(
+            StyleWordingMigration.rewrite(
+                #"LoRA "Retro "LoRA" Grain" is no longer in your LoRA library. Import it again, then press Try Again."#
+            ) == #"The style "Retro "LoRA" Grain" is no longer in your library. Import it again, then press Try Again."#)
+        #expect(
+            StyleWordingMigration.rewrite(
+                #"LoRA "From your style library" changed after it was imported. Remove it from the stack or import it again, then generate again."#
+            )
+                == #"The style "From your style library" changed after it was imported. Remove it from the stack or import it again, then generate again."#
+        )
+        #expect(
+            StyleWordingMigration.rewrite(
+                #"This model can't use "Retro "LoRA" Grain". Remove it from the LoRA stack, then generate again."#
+            ) == #"This model can't use "Retro "LoRA" Grain". Remove it from the style stack, then generate again."#)
+    }
+
     @Test func v14RewritesStoredFailureErrorAndDownloadWording() async throws {
         let root = try LibraryStoreTests.tempRoot()
         let models = root.appending(path: "Models")
@@ -71,7 +88,7 @@ import Testing
             Issue.record("the migrated chat bodies changed kind or order")
             return
         }
-        #expect(card.text == "I can fetch a style for this.")
+        #expect(card.text == "I can fetch a LoRA for this.")
         #expect(card.state == .failed(message: "That style is no longer offered."))
         #expect(error.text == "The image engine could not use a style with this model. Remove or replace it and try again.")
     }
