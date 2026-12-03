@@ -1,13 +1,20 @@
 import AppKit
 import Foundation
+import MCEngine
 import MCEnhancer
 import MCFamilies
 import MCGeneration
 import MCLibrary
 
-/// The LoRA stack, library and import/delete actions (U6). Stored state lives on `AppModel`; these are the rules and actions.
+/// The LoRA stack, the library and the LoRAs-folder scan (U6, D69). Stored state lives on `AppModel`; these are the rules
+/// and actions.
 extension AppModel {
     // MARK: Derived state
+
+    /// The words every LoRA message and label uses: the edition's (D69). The core says "LoRA".
+    public var loraTerms: LoRATerms {
+        extensions.vocabulary.lora
+    }
 
     /// The selected model's family, when the selected model can drive generations.
     var loraFamily: ModelFamily? {
@@ -66,7 +73,8 @@ extension AppModel {
                 sizeBytes: record.sizeBytes, triggerWords: record.triggerWords, notes: record.notes,
                 fileMissing: loraMissingFileIDs.contains(record.id),
                 fitsSelectedModel: fit == .fits,
-                inStack: stacked.contains(record.id))
+                inStack: stacked.contains(record.id), relativePath: record.relativePath,
+                isScanned: record.origin == LoRARecord.scanOrigin)
         }
     }
 
@@ -99,32 +107,19 @@ extension AppModel {
             family.acceptsLoRAs
         else { return nil }
         return CivitaiSelection(
-            family: family, variant: CivitaiBrowseRules.variant(forArchitecture: model.architecture))
-    }
-
-    /// The Civitai source of each library LoRA, by LoRA id. A local import has none and has no entry.
-    func loadLoRASources() async -> [String: LoRASource] {
-        var sources: [String: LoRASource] = [:]
-        for record in loraRecords {
-            do {
-                sources[record.id] = try await store.loraSource(loraID: record.id)
-            } catch {
-                // Kept visible: a LoRA whose source cannot be read must not look like a local import.
-                lastError = "The Civitai source of \(record.name) could not be read: \(message(for: error))"
-            }
-        }
-        return sources
-    }
-
-    /// Where a stored preview file lives on disk, from its path relative to the library root.
-    func loraPreviewURL(relativePath: String) async -> URL {
-        await store.paths.url(relativePath: relativePath)
+            family: family, variant: ModelFamily.sizeVariant(forArchitecture: model.architecture))
     }
 
     // MARK: Library
 
-    /// Reads the LoRA library from the store, notes which files are missing, and prunes stack rows whose LoRA is gone.
+    /// Scans the LoRAs folder (D69), reads the LoRA library from the store, notes which files are missing, and prunes
+    /// stack rows whose LoRA is gone. A scan that fails leaves the last list of unlisted files and still reads the library.
     public func refreshLoRALibrary() async {
+        do {
+            loraUnlistedFiles = try await store.scanLoRAFolder(registry: registry).unlisted
+        } catch {
+            lastError = message(for: error)
+        }
         do {
             let records = try await store.loras()
             loraRecords = records
@@ -136,102 +131,17 @@ extension AppModel {
         }
     }
 
-    /// Imports the files one by one with the bundled registry (R1-R4). Each file is checked on its own, so a refused
-    /// file never stops the rest. Cancelling stops before the next file; files already copied stay in the library.
-    public func importLoRAs(urls: [URL]) async -> LoRAImportSummary {
-        guard loraImportProgress == nil else {
-            loraNotice = "Another style import is still running. Wait for it to finish, then try again."
-            return LoRAImportSummary()
-        }
-        loraImportCancelRequested = false
-        var summary = LoRAImportSummary()
-        loraImportProgress = LoRAImportProgress(currentFile: "", index: 0, total: urls.count, fraction: 0)
-        for (offset, url) in urls.enumerated() {
-            if loraImportCancelRequested || Task.isCancelled { break }
-            let file = url.lastPathComponent
-            let index = offset + 1
-            loraImportProgress = LoRAImportProgress(currentFile: file, index: index, total: urls.count, fraction: 0)
-            do {
-                let outcome = try await store.importLoRA(from: url, registry: registry) { [weak self] fraction in
-                    Task { @MainActor in self?.setLoRAImportFraction(index: index, fraction: fraction) }
-                }
-                switch outcome {
-                case .added(let record), .restored(let record): summary.added.append(record.name)
-                case .duplicate(let existing): summary.duplicates.append(existing.name)
-                }
-            } catch let error as LoRAImportError {
-                summary.refused.append(LoRARefusal(file: file, reason: error.errorDescription ?? error.localizedDescription))
-            } catch {
-                summary.refused.append(LoRARefusal(file: file, reason: error.localizedDescription))
-            }
-        }
-        loraImportProgress = nil
-        loraImportSummary = summary
-        await refreshLoRALibrary()
-        return summary
-    }
-
-    /// Asks a running import to stop before its next file.
-    public func cancelLoRAImport() {
-        loraImportCancelRequested = true
-    }
-
-    public func dismissLoRAImportSummary() {
-        loraImportSummary = nil
-    }
-
-    private func setLoRAImportFraction(index: Int, fraction: Double) {
-        guard loraImportProgress?.index == index else { return }
-        loraImportProgress?.fraction = fraction
-    }
-
-    public func renameLoRA(id: String, to name: String) async {
-        do {
-            try await store.renameLoRA(id: id, name: name)
-        } catch {
-            lastError = message(for: error)
-        }
-        await refreshLoRALibrary()
-    }
-
-    /// Replaces trigger words and notes. Blank trigger words are dropped and blank notes clear the notes.
-    public func updateLoRA(id: String, triggerWords: [String], notes: String?) async {
-        let words =
-            triggerWords
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        let trimmedNotes = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
-        do {
-            try await store.updateLoRA(id: id, triggerWords: words, notes: trimmedNotes?.isEmpty == false ? trimmedNotes : nil)
-        } catch {
-            lastError = message(for: error)
-        }
-        await refreshLoRALibrary()
+    /// Opens `Models/LoRAs` in Finder, creating it first, so the user can add or remove LoRA files (D69).
+    public func showLoRAsFolder() {
+        let url = libraryPaths.loraRoot
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(url)
     }
 
     /// Shows the LoRA's file in Finder.
     public func revealLoRA(id: String) {
         guard let record = loraRecords.first(where: { $0.id == id }) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([store.loraAbsoluteURL(of: record)])
-    }
-
-    /// The number of saved images that name the LoRA, for the delete confirmation.
-    public func loraDeleteImpact(id: String) async -> Int {
-        (try? await store.loraUsageCount(id: id)) ?? 0
-    }
-
-    /// Deletes the LoRA and its stack row. Refused while a queued, running, paused or retryable job uses it (R7, R8).
-    public func deleteLoRA(id: String) async -> LoRADeleteResult {
-        do {
-            let images = try await store.deleteLoRA(id: id)
-            loraSlots.removeAll { $0.id == id }
-            await refreshLoRALibrary()
-            return .deleted(imagesUsingIt: images)
-        } catch let error as LoRADeleteError {
-            return .refused(message: error.errorDescription ?? error.localizedDescription)
-        } catch {
-            return .failed(message: message(for: error))
-        }
     }
 
     // MARK: Stack
@@ -259,7 +169,7 @@ extension AppModel {
         if loraSlots.contains(where: { $0.id == id }) { return true }
         let capacity = loraCapacity
         guard loraSlots.count < capacity else {
-            loraNotice = "A job can use up to \(capacity) styles. Remove one to add another."
+            loraNotice = "A job can use up to \(capacity) \(loraTerms.many). Remove one to add another."
             return false
         }
         loraSlots.append(LoRAStackSlot(id: id, requestedWeight: weight))
@@ -378,7 +288,7 @@ extension AppModel {
         let capacity = loraCapacity
         if slots.count > capacity {
             slots.removeLast(slots.count - capacity)
-            notes.append("Only \(capacity) styles fit this model, so the rest were left out.")
+            notes.append("Only \(capacity) \(loraTerms.many) fit this model, so the rest were left out.")
         }
         if !missing.isEmpty {
             notes.append("Not installed: \(missing.joined(separator: ", ")) — left out.")

@@ -52,9 +52,7 @@ struct GenerationPanel: View {
                     .allowsHitTesting(false)
             }
         }
-        .onDrop(of: [.fileURL], isTargeted: $isLoRADropTargeted) { providers in
-            LoRADrop.handle(providers, model: model)
-        }
+        .modifier(LoRAFileDrop(handler: model.extensions.loras.fileDrop, isTargeted: $isLoRADropTargeted))
     }
 
     private var layout: some View {
@@ -135,7 +133,8 @@ struct GenerationPanel: View {
                 }
                 .disabled(!model.canEnhance)
                 .accessibilityHint(
-                    model.enhanceBlockReason ?? "Rewrites the prompt for the selected model and styles. Accept keeps the result.")
+                    model.enhanceBlockReason
+                        ?? "Rewrites the prompt for the selected model and \(model.loraTerms.many). Accept keeps the result.")
             }
             if let note = model.enhanceReloadNote {
                 Text(note)
