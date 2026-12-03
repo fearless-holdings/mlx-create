@@ -188,17 +188,12 @@ private func loadedIDs(in engine: ContractEngine) async throws -> Set<String> {
     return Set(entries.filter(\.loaded).map(\.id))
 }
 
-/// The installed image model with the smallest catalog RAM need, so a load probe spends the least memory. Falls back to
-/// the first installed model when the catalog names none of them.
+/// The first installed image model. Community carries no catalog, so the contract probe cannot rank catalog RAM needs.
 private func smallestImageModel(using engine: ContractEngine) async throws -> InstalledModelRecord {
     let installed = try await engine.installedImageModels()
-    let catalog = try Catalog.decodeValidated(BundledCatalog.fromBundle().bytes)
-    var ramGB: [String: Double] = [:]
-    for model in catalog.models where model.kind == .image { ramGB[model.repo] = model.ramGB }
-    let best = installed.min { left, right in
-        (ramGB[left.id] ?? .greatestFiniteMagnitude) < (ramGB[right.id] ?? .greatestFiniteMagnitude)
+    guard let best = installed.sorted(by: { $0.id < $1.id }).first else {
+        throw ContractHarnessError.missing("an installed image model")
     }
-    guard let best else { throw ContractHarnessError.missing("an installed image model") }
     return best
 }
 

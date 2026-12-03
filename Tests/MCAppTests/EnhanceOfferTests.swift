@@ -112,7 +112,8 @@ private func familyWithoutPack(_ family: ModelFamily) throws -> ModelFamily {
     // MARK: Caption and availability
 
     @Test func anEmptyPromptDisablesEnhanceWithoutACaption() async throws {
-        let harness = try await AppHarness.make()
+        let harness = try await AppHarness.make(
+            models: [(kreaModel, "krea2_turbo"), (BrowserFixture.agent.repo, "gemma4")])
         // refreshModels waits on the engine gate, which only opens once the app has started.
         await harness.model.start()
         harness.model.selectedModelID = kreaModel

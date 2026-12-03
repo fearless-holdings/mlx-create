@@ -249,26 +249,6 @@ enum BuildFixture {
         #expect(lines == ["~ shelf flux2-klein/anatomy tested_scale 0.85 -> 0.7"])
     }
 
-    /// Two always-on entries share a family and role. Changing one reads as its own removal and addition, and dropping one
-    /// is never hidden behind its sibling (the diff is the only gate before signing).
-    @Test func alwaysOnEntriesOfOneRoleAreDiffedByHash() async throws {
-        func entry(_ hash: Character) -> String {
-            BuildFixture.shelfEntryJSON
-                .replacingOccurrences(of: "\"always_on\": false", with: "\"always_on\": true")
-                .replacingOccurrences(
-                    of: String(repeating: "a", count: 64), with: String(repeating: hash, count: 64))
-        }
-        let before = try await CatalogBuilder(hub: BuildFixture.hub())
-            .build(source: try BuildFixture.sourceWithShelf(entry: "\(entry("a")), \(entry("b"))"), previous: nil)
-        let after = try await CatalogBuilder(hub: BuildFixture.hub())
-            .build(source: try BuildFixture.sourceWithShelf(entry: "\(entry("a")), \(entry("c"))"), previous: before.catalog)
-        let lines = CatalogDiff.lines(previous: before.catalog, next: after.catalog)
-        #expect(
-            lines.contains { $0.hasPrefix("+ shelf flux2-klein/anatomy (always-on)") && $0.hasSuffix(String(repeating: "c", count: 64)) })
-        #expect(lines.contains("- shelf flux2-klein/anatomy (always-on)"))
-        #expect(lines.contains { $0.hasPrefix("~") && $0.contains("shelf") } == false)
-    }
-
     @Test func downloadedSizeMismatchFails() async throws {
         let builder = CatalogBuilder(hub: try BuildFixture.hub(config: Data("{}}".utf8)))
         do {
@@ -380,10 +360,10 @@ enum BuildFixture {
     @Test func verifyRefusesAShelfEntryForAnUnknownFamily() async throws {
         let build = try await CatalogBuilder(hub: BuildFixture.hub()).build(source: BuildFixture.source(), previous: nil)
         let entry = LoRAShelfEntry(
-            family: "no-such-family", role: "anatomy", nsfw: false,
+            family: "no-such-family", role: "anatomy",
             source: LoRAShelfSource(kind: .civitai, modelID: 1, versionID: 2), filename: "lora.safetensors",
             sha256: String(repeating: "a", count: 64), sizeBytes: 1024, license: "License text",
-            triggerWords: [], testedScale: 1, testedEngine: "26.10.3-pre-release.1", alwaysOn: false)
+            triggerWords: [], testedScale: 1, testedEngine: "26.10.3-pre-release.1")
         let catalog = Catalog(
             schemaVersion: Catalog.supportedSchemaVersion, sequence: build.catalog.sequence,
             issuedAt: build.catalog.issuedAt, models: build.catalog.models, loraShelf: [entry])
@@ -456,44 +436,5 @@ enum BuildFixture {
                 return
             }
         }
-    }
-}
-
-@Suite struct BundledCatalogTests {
-    @Test func bundledCatalogVerifiesAgainstPinnedKeys() throws {
-        let bundled = try BundledCatalog.fromBundle()
-        _ = try CatalogSignature.verify(
-            catalogBytes: bundled.bytes, signatureBytes: bundled.signature, keys: PinnedKeys.keys)
-        let catalog = try Catalog.decodeValidated(bundled.bytes)
-        #expect(
-            catalog.models.map(\.id) == [
-                "flux2-klein-4b-mflux-4bit", "krea-2-turbo-mixed-4-8", "qwen-image-2.1-turbo-4bit",
-                "gemma-4-e4b-heretic-4bit", "gemma-4-e4b-heretic-vision-5bit",
-            ])
-        let ranks = Dictionary(uniqueKeysWithValues: catalog.models.map { ($0.id, $0.recommendRank) })
-        #expect(ranks["qwen-image-2.1-turbo-4bit"] == 1)
-        #expect(ranks["krea-2-turbo-mixed-4-8"] == 2)
-        #expect(ranks["flux2-klein-4b-mflux-4bit"] == 3)
-        #expect(ranks["gemma-4-e4b-heretic-4bit"] == .some(nil))
-        #expect(ranks["gemma-4-e4b-heretic-vision-5bit"] == .some(nil))
-    }
-
-    /// `lora_shelf` is omitted when empty, so re-encoding the bundled catalog produces the exact bytes it was signed
-    /// with, shelf or no shelf.
-    @Test func bundledCatalogReencodesToTheSameBytes() throws {
-        let bundled = try BundledCatalog.fromBundle()
-        let catalog = try Catalog.decodeValidated(bundled.bytes)
-        #expect(try CatalogEncoder.encode(catalog) == bundled.bytes)
-    }
-
-    @Test func bundledCatalogPassesTheReleaseGateWithNoCatalogURL() throws {
-        let bundled = try BundledCatalog.fromBundle()
-        let dir = FileManager.default.temporaryDirectory.appending(path: "bundled-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try bundled.bytes.write(to: dir.appending(path: "catalog.json"))
-        try bundled.signature.write(to: dir.appending(path: "catalog.json.sig"))
-        let result = try CatalogVerifier.verify(
-            catalogAt: dir.appending(path: "catalog.json"), pinned: PinnedKeys.keys, release: true, catalogURL: "")
-        #expect(result.sequence >= 1)
     }
 }

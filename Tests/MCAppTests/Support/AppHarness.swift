@@ -90,7 +90,14 @@ final class FakeEngine: @unchecked Sendable {
     private func modelsJSON() -> String {
         let entries = lock.withLock {
             models.map { model in
-                #"{"id":"\#(model.id)","loaded":\#(loaded.contains(model.id)),"state":"ready","capabilities":["image"],"meta":{"architecture":"\#(model.architecture)"}}"#
+                let capabilities =
+                    switch model.architecture {
+                    case "gemma4": #""chat","tool_use","streaming","json_schema","vision""#
+                    case "text-llm": #""chat","tool_use","streaming","json_schema""#
+                    default: #""image""#
+                    }
+                return
+                    #"{"id":"\#(model.id)","loaded":\#(loaded.contains(model.id)),"state":"ready","capabilities":[\#(capabilities)],"meta":{"architecture":"\#(model.architecture)"}}"#
             }
         }
         return #"{"object":"list","data":[\#(entries.joined(separator: ","))]}"#
@@ -183,6 +190,7 @@ struct AppHarness {
         root: URL? = nil,
         chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         memoryTier: MemoryTier = .current,
+        edition: Edition = Edition(catalog: nil, maxBatchCount: 4),
         holdLoads: Set<String> = [],
         holdUnloads: Set<String> = [],
         engineVersion: String? = nil
@@ -195,7 +203,7 @@ struct AppHarness {
             supervisor: supervisor, script: script, catalog: catalog, transport: transport, catalogStore: catalogStore,
             civitaiTransport: civitaiTransport, civitaiFileTransport: civitaiFileTransport,
             civitaiKeychain: civitaiKeychain, civitaiPreviewFetch: civitaiPreviewFetch, chat: chat,
-            memoryTier: memoryTier, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion)
+            memoryTier: memoryTier, edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion)
     }
 
     /// Builds a new `AppModel` over this harness's library and defaults with a fresh engine, as a relaunch would.
@@ -233,6 +241,7 @@ struct AppHarness {
         civitaiPreviewFetch: (@Sendable (URL) async -> Data?)?,
         chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         memoryTier: MemoryTier = .current,
+        edition: Edition = Edition(catalog: nil, maxBatchCount: 4),
         holdLoads: Set<String> = [],
         holdUnloads: Set<String> = [],
         engineVersion: String? = nil
@@ -256,7 +265,7 @@ struct AppHarness {
             weightsPath: Self.weightsRoot(in: root).path,
             libraryPaths: LibraryPaths(root: root, modelsRoot: root.appending(path: "Models")),
             supervisor: supervisor, engineVersion: engineVersion,
-            defaults: defaults, catalog: catalog, transport: transport, catalogStore: catalogStore,
+            edition: edition, defaults: defaults, catalog: catalog, transport: transport, catalogStore: catalogStore,
             civitaiTransport: civitaiTransport, civitaiFileTransport: civitaiFileTransport,
             civitaiKeychain: civitaiKeychain ?? CivitaiKeychain(service: "test-civitai-\(UUID().uuidString)"),
             civitaiPreviewFetch: civitaiPreviewFetch, memoryTier: memoryTier)

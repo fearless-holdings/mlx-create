@@ -625,4 +625,23 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
         #expect(model.canvasImage == nil)
         #expect(!model.isStartingJob)
     }
+    /// D68: the community edition composes one image per request even when the control value still names four.
+    @Test func theCommunityEditionClampsARequestedBatchToOneImage() async throws {
+        let harness = try await AppHarness.make(
+            script: { _, _ in .init(status: 200, body: PNGFixture.sseReply(width: 512, height: 512), tail: nil) },
+            edition: .community)
+        let model = harness.model
+        await model.start()
+        await model.refreshModels()
+        model.prompt = "a lighthouse at dusk"
+        model.batchCount = 4
+
+        await model.generate()
+
+        #expect(model.selection != nil)
+        try await eventually { try await harness.store.jobs(status: .done).count == 1 }
+        let generations = EngineStubProtocol.requests(harness.endpoint).filter { $0.path == "v1/images/generations" }
+        #expect(generations.count == 1)
+    }
+
 }

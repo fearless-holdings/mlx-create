@@ -127,18 +127,21 @@ import Testing
         defer { try? keychain.delete() }
         let harness = try await browseHarness(api: api, files: files, keychain: keychain)
         let model = harness.model
-        model.alwaysOnLoRACount = { _ in 7 }
-        let first = try await importLoRA(harness, .flux, name: "Already Stacked")
-        model.addToLoRAStack(id: first.id)
+        var stacked: [LoRARecord] = []
+        for number in 1...8 {
+            let record = try await importLoRA(harness, .flux, name: "Already Stacked \(number)")
+            model.addToLoRAStack(id: record.id)
+            stacked.append(record)
+        }
         await model.civitai.search()
 
         model.civitai.requestDownload(modelID: 42)
         model.civitai.acceptPendingLicense()
         await model.civitai.waitForDownloads()
 
-        #expect(try await harness.store.loras().count == 2)
-        #expect(model.loraSlots.map(\.id) == [first.id])
-        #expect(model.loraNotice?.contains("1") == true)
+        #expect(try await harness.store.loras().count == 9)
+        #expect(model.loraSlots.map(\.id) == stacked.map(\.id))
+        #expect(model.loraNotice?.contains("8") == true)
         #expect(model.civitai.rows.first?.status == .added)
     }
 
@@ -302,18 +305,6 @@ import Testing
         #expect(harness.model.civitai.rows.first?.status == .needsKey)
         #expect(harness.model.civitai.rows.first?.canDownload == true)
         #expect(try await harness.store.loras().isEmpty)
-    }
-
-    @Test func nsfwPreferencePersistsAcrossARelaunch() async throws {
-        let api = ScriptedCivitaiAPI(reply: searchReply([]))
-        let keychain = testKeychain()
-        defer { try? keychain.delete() }
-        let harness = try await browseHarness(api: api, keychain: keychain)
-
-        await harness.model.civitai.setIncludeNSFW(true)
-
-        let relaunched = try await harness.relaunch()
-        #expect(relaunched.model.civitai.includeNSFW)
     }
 
     @Test func cancelAfterStagingStoresNothingAndRemovesTheStagedFile() async throws {

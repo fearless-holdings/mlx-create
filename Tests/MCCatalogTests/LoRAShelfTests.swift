@@ -10,7 +10,6 @@ import Testing
         {
           "family": "flux2-klein",
           "role": "anatomy",
-          "nsfw": true,
           "source": { "kind": "civitai", "model_id": 2775340, "version_id": 3359022 },
           "filename": "klein-anatomy.safetensors",
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -19,8 +18,7 @@ import Testing
           "trigger_words": ["anatomy", "clean anatomy"],
           "tested_scale": 0.85,
           "community_rating": 4.6,
-          "tested_engine": "26.10.3-pre-release.1",
-          "always_on": true
+          "tested_engine": "26.10.3-pre-release.1"
         }
         """
 
@@ -53,7 +51,6 @@ import Testing
         #expect(entry.triggerWords == ["anatomy", "clean anatomy"])
         #expect(entry.communityRating == 4.6)
         #expect(entry.testedEngine == "26.10.3-pre-release.1")
-        #expect(entry.alwaysOn)
         let decoded = try JSONDecoder().decode(LoRAShelfEntry.self, from: JSONEncoder().encode(entry))
         #expect(decoded == entry)
     }
@@ -64,10 +61,10 @@ import Testing
             kind: .huggingface, repo: "org/klein-loras", revision: String(repeating: "b", count: 40),
             file: "anatomy/weights.safetensors")
         let entry = LoRAShelfEntry(
-            family: "flux2-klein", role: "anatomy", nsfw: false, source: source,
+            family: "flux2-klein", role: "anatomy", source: source,
             filename: "weights.safetensors", sha256: String(repeating: "a", count: 64), sizeBytes: 1024,
             license: "Apache License 2.0", triggerWords: [], testedScale: 1,
-            testedEngine: "26.10.3-pre-release.1", alwaysOn: false)
+            testedEngine: "26.10.3-pre-release.1")
         let encoded = try JSONEncoder().encode(entry)
         let decoded = try JSONDecoder().decode(LoRAShelfEntry.self, from: encoded)
         #expect(decoded == entry)
@@ -115,16 +112,6 @@ import Testing
             CatalogFixture.shelfEntry(sha256: String(repeating: "b", count: 64)),
         ]
         expectInvalid(try CatalogFixture.catalogJSON(shelf: shelf))
-    }
-
-    /// Several always-on entries of one family are allowed past the one-per-role rule.
-    @Test func alwaysOnEntriesAreExemptFromTheRoleRule() throws {
-        let shelf = [
-            CatalogFixture.shelfEntry(role: "refusal", sha256: String(repeating: "a", count: 64), alwaysOn: true),
-            CatalogFixture.shelfEntry(role: "refusal", sha256: String(repeating: "b", count: 64), alwaysOn: true),
-        ]
-        let catalog = try Catalog.decodeValidated(CatalogFixture.catalogJSON(shelf: shelf))
-        #expect(catalog.loraShelf.allSatisfy { $0.alwaysOn })
     }
 
     @Test func emptySHA256IsRejected() throws {

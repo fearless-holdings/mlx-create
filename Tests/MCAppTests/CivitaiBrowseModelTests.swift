@@ -264,70 +264,49 @@ import Testing
         #expect(try await harness.store.loras().isEmpty)
     }
 
-    @Test func nsfwPreviewsStayBlurredUntilRevealedAndNSFWResultsNeedTheOptIn() async throws {
-        let api = ScriptedCivitaiAPI(reply: searchReply([kleinListing(id: 7, nsfw: true)]))
+    @Test func flaggedOrMissingFlagListingsAreDroppedAndAnEmptiedPagePullsTheNext() async throws {
+        var missingFlag = kleinListing(id: 2)
+        missingFlag.removeValue(forKey: "nsfw")
+        let api = ScriptedCivitaiAPI(
+            reply: twoPages([kleinListing(id: 1, nsfw: true), missingFlag], [kleinListing(id: 4)]))
         let keychain = testKeychain()
         defer { try? keychain.delete() }
         let harness = try await browseHarness(api: api, keychain: keychain)
 
         await harness.model.civitai.search()
-        let optedOut = try #require(await api.requests.last)
-        #expect(queryValue(optedOut, "nsfw") == "false")
-        // Even if Civitai returns an NSFW-flagged model, it does not appear without the opt-in.
-        #expect(harness.model.civitai.rows.isEmpty)
-        await harness.model.civitai.setIncludeNSFW(true)
-        let optedIn = try #require(await api.requests.last)
-        #expect(queryValue(optedIn, "nsfw") == "true")
-        let row = try #require(harness.model.civitai.rows.first)
-        #expect(row.isNSFW)
-        #expect(harness.model.civitai.isBlurred(row))
 
-        harness.model.civitai.reveal(row.id)
-        #expect(!harness.model.civitai.isBlurred(row))
+        #expect(harness.model.civitai.rows.map(\.id) == [4])
     }
 
-    @Test func withNSFWOffAResultWithoutImagesIsLeftOutAndAnEmptiedPagePullsTheNext() async throws {
-        func imageless(_ id: Int) -> [String: Any] {
-            var model = kleinListing(id: id)
-            model["modelVersions"] = (model["modelVersions"] as? [[String: Any]] ?? []).map { version in
-                var copy = version
-                copy["images"] = [[String: Any]]()
-                return copy
+    @Test func previewsAboveTheSafestLevelOrWithoutALevelAreNotUsed() async throws {
+        func listing(id: Int, level: Int?) -> [String: Any] {
+            var model = listingWithHash(id: id, sha256: String(repeating: "a", count: 64), size: 1)
+            var versions = model["modelVersions"] as? [[String: Any]] ?? []
+            var images = versions.first?["images"] as? [[String: Any]] ?? []
+            if level == nil {
+                images = images.map { image in
+                    var copy = image
+                    copy.removeValue(forKey: "nsfwLevel")
+                    return copy
+                }
+            } else {
+                images[0]["nsfwLevel"] = level!
             }
+            versions[0]["images"] = images
+            model["modelVersions"] = versions
             return model
         }
-        let api = ScriptedCivitaiAPI(reply: twoPages([imageless(1), imageless(2)], [imageless(3), kleinListing(id: 4)]))
+        let api = ScriptedCivitaiAPI(reply: searchReply([listing(id: 1, level: 2), listing(id: 2, level: nil), listing(id: 3, level: 1)]))
         let keychain = testKeychain()
         defer { try? keychain.delete() }
         let harness = try await browseHarness(api: api, keychain: keychain)
 
         await harness.model.civitai.search()
-        #expect(harness.model.civitai.rows.map(\.id) == [4])
-
-        // With the opt-in, Civitai's NSFW-only LoRAs are listed.
-        await harness.model.civitai.setIncludeNSFW(true)
-        #expect(harness.model.civitai.rows.map(\.id) == [1, 2])
-    }
-
-    @Test func aPreviewThatIsNSFWIsBlurredAndBadgedEvenWhenCivitaiFlagsTheModelSafe() async throws {
-        var model = kleinListing(id: 9, nsfw: false)
-        model["modelVersions"] = (model["modelVersions"] as? [[String: Any]] ?? []).map { version in
-            var copy = version
-            copy["images"] = [["url": "https://image.civitai.com/x/p.jpeg", "nsfwLevel": 8]]
-            return copy
-        }
-        let safe = kleinListing(id: 10, nsfw: false)
-        let api = ScriptedCivitaiAPI(reply: searchReply([model, safe]))
-        let keychain = testKeychain()
-        defer { try? keychain.delete() }
-        let harness = try await browseHarness(api: api, keychain: keychain)
-        await harness.model.civitai.setIncludeNSFW(true)
 
         let rows = harness.model.civitai.rows
-        let explicit = try #require(rows.first { $0.id == 9 })
-        let plain = try #require(rows.first { $0.id == 10 })
-        #expect(explicit.isNSFW && harness.model.civitai.isBlurred(explicit))
-        #expect(!plain.isNSFW && !harness.model.civitai.isBlurred(plain))
+        #expect(rows.first { $0.id == 1 }?.previewURL == nil)
+        #expect(rows.first { $0.id == 2 }?.previewURL == nil)
+        #expect(rows.first { $0.id == 3 }?.previewURL != nil)
     }
 
     @Test func leavingTheTabBeforeTheFirstPageLandsLetsTheNextVisitSearchAgain() async throws {
@@ -348,11 +327,11 @@ import Testing
         await second.value
     }
 
-    @Test func theNSFWOffFilterStopsAfterFivePagesThatItEmptied() async throws {
+    @Test func theSFWFilterStopsAfterFivePagesThatItEmptied() async throws {
         let counter = LockedCounter()
         let api = ScriptedCivitaiAPI(reply: { request in
             let n = counter.next()
-            var model = kleinListing(id: n)
+            var model = kleinListing(id: n, nsfw: true)
             model["modelVersions"] = (model["modelVersions"] as? [[String: Any]] ?? []).map { version in
                 var copy = version
                 copy["images"] = [[String: Any]]()
