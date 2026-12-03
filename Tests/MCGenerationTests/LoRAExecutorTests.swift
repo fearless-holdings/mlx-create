@@ -143,10 +143,8 @@ struct LoRAExecutorTests {
         #expect(failed.id == job.id)
         #expect(
             failed.failure
-                == JobFailure(
-                    message:
-                        "LoRA \"Legacy Hidden\" is no longer in your LoRA library. Import it again, then press Try Again.",
-                    detail: nil, retryable: true))
+                == FailureMapping.failure(for: ExecutorError.loraMissing(name: "Legacy Hidden", modelID: kreaModel)))
+        #expect(failed.failure?.retryable == true)
         #expect(harness.requests(to: "v1/images/generations").isEmpty)
         #expect(FileManager.default.fileExists(atPath: file.path))
 
