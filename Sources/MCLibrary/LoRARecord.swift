@@ -19,9 +19,16 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
     public var triggerWords: [String]
     public var notes: String?
     public var createdAt: Date
+    /// Who created the row (D69, migration v15): nil for an import and for rows older than v15, or ``scanOrigin`` for a
+    /// row the LoRAs-folder scan created. The scan removes its own rows once their file is gone.
+    public var origin: String?
+
+    /// The `origin` of a row the LoRAs-folder scan created.
+    public static let scanOrigin = "scan"
+
     public init(
         id: String, name: String, family: String, sha256: String, relativePath: String, sizeBytes: Int64,
-        triggerWords: [String], notes: String?, createdAt: Date, variant: String? = nil
+        triggerWords: [String], notes: String?, createdAt: Date, variant: String? = nil, origin: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -33,6 +40,7 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
         self.triggerWords = triggerWords
         self.notes = notes
         self.createdAt = createdAt
+        self.origin = origin
     }
 
     public init(from decoder: Decoder) throws {
@@ -52,6 +60,7 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
         triggerWords = parsed
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
+        origin = try c.decodeIfPresent(String.self, forKey: .origin)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -66,10 +75,11 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
         try c.encode(try JSONCoding.encode(triggerWords), forKey: .triggerWords)
         try c.encode(notes, forKey: .notes)
         try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(origin, forKey: .origin)
     }
 
     public enum CodingKeys: String, CodingKey {
-        case id, name, family, variant, sha256, notes
+        case id, name, family, variant, sha256, notes, origin
         case relativePath = "relative_path"
         case sizeBytes = "size_bytes"
         case triggerWords = "trigger_words"

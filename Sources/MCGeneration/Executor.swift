@@ -22,6 +22,8 @@ public actor JobExecutor {
     private let crashKind: @Sendable () async -> EngineCrash?
     let engineVersion: String?
     private var rng = SystemRandomNumberGenerator()
+    /// The words a stored failure names LoRAs with (D69). The app sets the edition's words before the queue drains.
+    private var loraTerms = LoRATerms.standard
     var currentJobID: UUID?
     /// Held by an Enhance lease (KTD5). While it is set, `drain` claims no job and model switches wait for its release.
     var enhancerLeaseHeld = false
@@ -122,7 +124,8 @@ public actor JobExecutor {
             } catch {
                 // A store failure mid-run would leave the job `running` until relaunch, so record it as failed first.
                 if !(error is CancellationError) {
-                    _ = try? await transition(job.id, from: [.running], to: .failed, failure: FailureMapping.failure(for: error))
+                    _ = try? await transition(
+                        job.id, from: [.running], to: .failed, failure: FailureMapping.failure(for: error, terms: loraTerms))
                 }
                 throw error
             }
@@ -379,6 +382,11 @@ public actor JobExecutor {
         hub.send(.jobChanged(jobID: jobID))
     }
 
+    /// Sets the words stored failures name LoRAs with (D69).
+    public func setLoRATerms(_ terms: LoRATerms) {
+        loraTerms = terms
+    }
+
     /// Writes a job's status only while it is still one of `allowed`, and announces the change when it happens.
     /// Returns false, changing nothing, when the job has moved on.
     @discardableResult
@@ -397,9 +405,9 @@ public actor JobExecutor {
     /// keeps its own mapping.
     private func jobFailure(for error: Error, request: JobRequest) async -> JobFailure {
         if Self.isConnectionLoss(error), let crash = await awaitCrash() {
-            return FailureMapping.failure(for: crash)
+            return FailureMapping.failure(for: crash, terms: loraTerms)
         }
-        return FailureMapping.failure(for: error, request: request)
+        return FailureMapping.failure(for: error, request: request, terms: loraTerms)
     }
 
     /// The supervisor publishes its crash shortly after the connection drops, so this polls briefly for it.

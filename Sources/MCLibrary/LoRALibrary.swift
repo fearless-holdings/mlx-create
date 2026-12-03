@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import GRDB
+import MCEngine
 import MCFamilies
 import Synchronization
 
@@ -24,18 +25,21 @@ public enum LoRAImportError: Error, LocalizedError, Sendable, Equatable {
     /// Copying into the library failed. Nothing was left behind.
     case copyFailed(reason: String)
 
-    public var errorDescription: String? {
+    public var errorDescription: String? { message(.standard) }
+
+    /// The plain reason, naming LoRAs with `terms` (D69).
+    public func message(_ terms: LoRATerms) -> String {
         switch self {
         case .safetensors(let error):
-            error.errorDescription
+            error.errorDescription ?? error.localizedDescription
         case .unmatched(let names):
             names.isEmpty
-                ? "This file doesn't match any installed model family, and no family accepts styles yet."
-                : "This file doesn't match a supported model. Styles work with: \(names.joined(separator: ", "))."
+                ? "This file doesn't match any installed model family, and no family accepts \(terms.many) yet."
+                : "This file doesn't match a supported model. \(terms.titleMany) work with: \(names.joined(separator: ", "))."
         case .ambiguous(let ids):
-            "This file matches more than one supported model (\(ids.joined(separator: ", "))), so it can't be imported safely."
+            "This file matches more than one supported model (\(ids.joined(separator: ", "))), so it can't be used safely."
         case .copyFailed(let reason):
-            "The style could not be copied into the library: \(reason)"
+            "The \(terms.one) could not be copied into the library: \(reason)"
         }
     }
 }
@@ -45,12 +49,15 @@ public enum LoRADeleteError: Error, LocalizedError, Sendable, Equatable {
     /// Unfinished jobs use the LoRA: queued, running, paused, or failed with a retryable error.
     case inUseByJob(count: Int)
 
-    public var errorDescription: String? {
+    public var errorDescription: String? { message(.standard) }
+
+    /// The plain reason, naming LoRAs with `terms` (D69).
+    public func message(_ terms: LoRATerms) -> String {
         switch self {
         case .inUseByJob(let count):
             count == 1
-                ? "A queued, running, paused or retryable job uses this style. Cancel or finish the job first."
-                : "\(count) queued, running, paused or retryable jobs use this style. Cancel or finish them first."
+                ? "A queued, running, paused or retryable job uses this \(terms.one). Cancel or finish the job first."
+                : "\(count) queued, running, paused or retryable jobs use this \(terms.one). Cancel or finish them first."
         }
     }
 }
@@ -182,16 +189,24 @@ extension LibraryStore {
         defer { try? FileManager.default.removeItem(at: commit.staged) }
         // Set once the file is moved into place, so a commit that fails afterwards can take it back out (below).
         let placed = LoRAPlacementSlot()
+        let visible = userLoRAFilter
+        let claimsScannedRow = !loraFolderOptions.listsScannedLoRAs
         do {
             return try await dbQueue.write { (db: Database) throws -> LoRAImportOutcome in
                 let fm = FileManager.default
-                if let existing = try LoRARecord.filter(Column("sha256") == commit.sha256).fetchOne(db) {
+                if var existing = try LoRARecord.filter(Column("sha256") == commit.sha256).fetchOne(db) {
                     // D67 compatibility: an explicit import of content a legacy hidden row names makes
                     // that row an ordinary user row before the normal duplicate/restored outcome continues.
                     if try Bool.fetchOne(
                         db, sql: "SELECT always_on_scale IS NOT NULL FROM lora WHERE id = ?", arguments: [existing.id]) == true
                     {
                         try db.execute(sql: "UPDATE lora SET always_on_scale = NULL WHERE id = ?", arguments: [existing.id])
+                    }
+                    // D69: where the folder scan's rows are not user-facing, an explicit import of content a scan row
+                    // names makes that row an imported one, so the import never ends in a row the user cannot see.
+                    if claimsScannedRow, existing.origin == LoRARecord.scanOrigin {
+                        try db.execute(sql: "UPDATE lora SET origin = NULL WHERE id = ?", arguments: [existing.id])
+                        existing.origin = nil
                     }
                     guard let existingFile = paths.loraURL(relativePath: existing.relativePath) else {
                         throw LoRAImportError.copyFailed(reason: "the record for \(existing.name) has an invalid path")
@@ -214,16 +229,16 @@ extension LibraryStore {
                 guard Self.isSafeFolderName(commit.family) else {
                     throw LoRAImportError.copyFailed(reason: "\"\(commit.family)\" is not a family folder")
                 }
-                let taken = try Set(String.fetchAll(db, sql: "SELECT name FROM lora WHERE \(Self.userLoRAFilter)"))
+                let taken = try Set(String.fetchAll(db, sql: "SELECT name FROM lora WHERE \(visible)"))
                 let finalName = Self.uniqueName(base: commit.baseName, taken: taken)
                 let fileName = "\(commit.sha256.prefix(10))-\(Self.fileSlug(finalName)).safetensors"
                 let relativePath = paths.loraRelativePath(family: commit.family, fileName: fileName)
                 guard LibraryPaths.isValidLoRARelativePath(relativePath) else {
-                    throw LoRAImportError.copyFailed(reason: "\(fileName) is not a style file")
+                    throw LoRAImportError.copyFailed(reason: "\(fileName) is not a usable file name")
                 }
                 // A row that already owns this path has another hash with the same prefix. Never overwrite its file.
                 guard try LoRARecord.filter(Column("relative_path") == relativePath).fetchCount(db) == 0 else {
-                    throw LoRAImportError.copyFailed(reason: "\(fileName) already belongs to another style")
+                    throw LoRAImportError.copyFailed(reason: "\(fileName) already belongs to another entry")
                 }
                 let directory = paths.loraDirectory(family: commit.family)
                 let finalURL = directory.appending(path: fileName)
@@ -264,7 +279,8 @@ extension LibraryStore {
             }
         } catch {
             // The move may have happened with no committed row: the write threw after it, or the commit itself failed.
-            // Remove the file unless a row names its path. If that cannot be read, keep the file; the open-time sweep collects it.
+            // Remove the file unless a row names its path. If that cannot be read, keep the file: no sweep deletes a
+            // `.safetensors` file (D69), and a later import of the same content replaces it.
             if let placement = placed.value {
                 let owned = try? await dbQueue.read { (db: Database) throws -> Bool in
                     try LoRARecord.filter(Column("relative_path") == placement.relativePath).fetchCount(db) > 0
@@ -353,12 +369,21 @@ extension LibraryStore {
 
     /// The one D67 filter for rows written by current builds. Rows written by older builds with
     /// `always_on_scale` set stay in the database and on disk, but are never user-facing.
-    static let userLoRAFilter = "always_on_scale IS NULL"
+    static let legacyHiddenLoRAFilter = "always_on_scale IS NULL"
+
+    /// The SQL condition every user-facing LoRA query applies: the D67 filter, plus the folder scan's rows when the
+    /// edition does not list them (D69, ``LoRAFolderOptions/listsScannedLoRAs``).
+    var userLoRAFilter: String {
+        loraFolderOptions.listsScannedLoRAs
+            ? Self.legacyHiddenLoRAFilter
+            : "\(Self.legacyHiddenLoRAFilter) AND origin IS NOT '\(LoRARecord.scanOrigin)'"
+    }
 
     /// Every user-visible LoRA row, by name. A row whose file is missing is still listed; check ``loraFileExists(_:)``.
     public func loras() throws -> [LoRARecord] {
-        try dbQueue.read { (db: Database) throws -> [LoRARecord] in
-            try LoRARecord.filter(sql: Self.userLoRAFilter).order(Column("name"), Column("id")).fetchAll(db)
+        let visible = userLoRAFilter
+        return try dbQueue.read { (db: Database) throws -> [LoRARecord] in
+            try LoRARecord.filter(sql: visible).order(Column("name"), Column("id")).fetchAll(db)
         }
     }
 
@@ -376,22 +401,25 @@ extension LibraryStore {
 
     /// The user-visible `lora` row with this id, or nil when it was deleted or is a legacy hidden row (D67).
     public func loraRecord(id: String) throws -> LoRARecord? {
-        try dbQueue.read { (db: Database) throws -> LoRARecord? in
-            try LoRARecord.filter(key: id).filter(sql: Self.userLoRAFilter).fetchOne(db)
+        let visible = userLoRAFilter
+        return try dbQueue.read { (db: Database) throws -> LoRARecord? in
+            try LoRARecord.filter(key: id).filter(sql: visible).fetchOne(db)
         }
     }
 
     /// The user-visible `lora` row with this SHA-256, or nil. Legacy hidden rows never match.
     public func loraRecord(sha256: String) throws -> LoRARecord? {
-        try dbQueue.read { (db: Database) throws -> LoRARecord? in
-            try LoRARecord.filter(Column("sha256") == sha256).filter(sql: Self.userLoRAFilter).fetchOne(db)
+        let visible = userLoRAFilter
+        return try dbQueue.read { (db: Database) throws -> LoRARecord? in
+            try LoRARecord.filter(Column("sha256") == sha256).filter(sql: visible).fetchOne(db)
         }
     }
 
     /// Total bytes of every user-visible LoRA row.
     public func loraTotalBytes() throws -> Int64 {
-        try dbQueue.read { (db: Database) throws -> Int64 in
-            try Int64.fetchOne(db, sql: "SELECT COALESCE(SUM(size_bytes), 0) FROM lora WHERE \(Self.userLoRAFilter)") ?? 0
+        let visible = userLoRAFilter
+        return try dbQueue.read { (db: Database) throws -> Int64 in
+            try Int64.fetchOne(db, sql: "SELECT COALESCE(SUM(size_bytes), 0) FROM lora WHERE \(visible)") ?? 0
         }
     }
 
@@ -444,8 +472,9 @@ extension LibraryStore {
     /// ``LoRADeleteError/inUseByJob(count:)`` otherwise. Returns the number of saved images whose settings
     /// still name the LoRA; those images keep their settings, and reuse drops the LoRA with a notice.
     public func deleteLoRA(id: String) throws -> Int {
-        try dbQueue.write { (db: Database) throws -> Int in
-            guard let row = try LoRARecord.filter(key: id).filter(sql: Self.userLoRAFilter).fetchOne(db) else {
+        let visible = userLoRAFilter
+        return try dbQueue.write { (db: Database) throws -> Int in
+            guard let row = try LoRARecord.filter(key: id).filter(sql: visible).fetchOne(db) else {
                 throw LibraryError.notFound
             }
             let blocking = try Self.blockingJobCount(id: id, db: db)

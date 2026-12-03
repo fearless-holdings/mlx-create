@@ -11,9 +11,17 @@ public actor LibraryStore {
     private var beforePartialWriteHook: (@Sendable (URL) throws -> Void)?
     private var beforeJobInsertHook: (@Sendable () throws -> Void)?
     private var statusHook: (@Sendable (JobStatus) throws -> Void)?
+    /// How the LoRAs folder is treated (D69). The edition sets it before the first scan; the core default scans the folder
+    /// and lists what it finds.
+    public internal(set) var loraFolderOptions = LoRAFolderOptions.standard
+    /// The folder scan in flight, so overlapping refreshes share one pass over the folder.
+    var loraScanTask: Task<LoRAScanResult, Error>?
+    /// SHA-256 of files the scan already hashed, by Models-root relative path, valid while size and modification date
+    /// hold. A copy that duplicates a listed LoRA is then hashed once, not on every scan.
+    var loraScanHashes: [String: LoRAScanHash] = [:]
 
-    /// Opens (creating if needed) the library at `libraryRoot`, runs migrations, sweeps `*.partial` files and
-    /// unreferenced LoRA files, and ensures the default collection exists.
+    /// Opens (creating if needed) the library at `libraryRoot`, runs migrations, sweeps `*.partial` files (including
+    /// those under `Models/LoRAs`; no `.safetensors` file is ever swept, D69), and ensures the default collection exists.
     public init(libraryRoot: URL, modelsRoot: URL) throws {
         paths = LibraryPaths(root: libraryRoot, modelsRoot: modelsRoot)
         try FileManager.default.createDirectory(at: libraryRoot, withIntermediateDirectories: true)
@@ -23,7 +31,6 @@ public actor LibraryStore {
         try Self.sweepPartials(under: libraryRoot)
         try Self.sweepPartials(under: paths.loraRoot)
         try Self.sweepPartials(under: paths.civitaiStagingDirectory)
-        Self.sweepUnreferencedLoRAs(paths: paths, dbQueue: dbQueue)
         try dbQueue.write { db in
             if try CollectionRow.filter(Column("is_default") == true).fetchCount(db) == 0 {
                 try CollectionRow(ImageCollection(name: "Default", isDefault: true)).insert(db)
@@ -211,6 +218,12 @@ public actor LibraryStore {
             }
         }
         migrator.registerMigration("v14-style-wording", migrate: StyleWordingMigration.migrate)
+        migrator.registerMigration("v15-lora-origin") { db in
+            // NULL: imported, or written before v15. 'scan': created by the LoRAs-folder scan (D69).
+            try db.alter(table: "lora") { t in
+                t.add(column: "origin", .text)
+            }
+        }
         return migrator
     }
 
@@ -250,37 +263,12 @@ public actor LibraryStore {
         try? fm.removeItem(at: legacy)
     }
 
-    /// Removes leftover `*.partial` files from interrupted saves (KTD7).
+    /// Removes leftover `*.partial` files from interrupted saves and imports (KTD7). This is the only sweep of the LoRAs
+    /// folder: a `.safetensors` file there is the user's, listed or not, and is never deleted by opening the library (D69).
     static func sweepPartials(under root: URL) throws {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
         for case let url as URL in enumerator where url.pathExtension == "partial" {
-            try? fm.removeItem(at: url)
-        }
-    }
-
-    /// Deletes files under `Models/LoRAs` that no `lora` row names: a copy whose import did not commit, or one left by a
-    /// crash. Only regular files inside the LoRA folder are touched, and `.partial` files are left to ``sweepPartials(under:)``.
-    /// Runs once at open. Errors are ignored: a stray file costs disk space, never correctness.
-    static func sweepUnreferencedLoRAs(paths: LibraryPaths, dbQueue: DatabaseQueue) {
-        let root = paths.loraRoot
-        let fm = FileManager.default
-        // `enumerator(atPath:)` yields paths relative to the root, so the result does not depend on how /var and /private/var resolve.
-        guard
-            let referenced = try? dbQueue.read({ (db: Database) throws -> Set<String> in
-                try Set(String.fetchAll(db, sql: "SELECT relative_path FROM lora"))
-            }),
-            let enumerator = fm.enumerator(atPath: root.path)
-        else { return }
-        var orphans: [URL] = []
-        for case let name as String in enumerator where !name.hasSuffix(".partial") {
-            let url = root.appending(path: name)
-            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
-            let relativePath = "LoRAs/" + name
-            guard LibraryPaths.isValidLoRARelativePath(relativePath), !referenced.contains(relativePath) else { continue }
-            orphans.append(url)
-        }
-        for url in orphans {
             try? fm.removeItem(at: url)
         }
     }

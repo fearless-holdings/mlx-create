@@ -267,11 +267,18 @@ import Testing
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: family.path)) ?? []).isEmpty)
     }
 
-    @Test func openingTheLibrarySweepsAnUnreferencedLoRAFileAndKeepsAReferencedOne() async throws {
+    /// D69: a `.safetensors` file in the LoRAs folder is the user's, listed or not, so opening the library never deletes
+    /// one. Only `.partial` leftovers go.
+    @Test func openingTheLibraryKeepsEveryLoRAFileAndSweepsOnlyPartials() async throws {
         let fixture = try Self.makeFixture()
         let record = try await Self.importedAlpha(fixture, fill: 16)
-        let orphan = fixture.models.appending(path: "LoRAs/alpha/orphan.safetensors")
-        try Data("orphan".utf8).write(to: orphan)
+        let unreferenced = fixture.models.appending(path: "LoRAs/alpha/unreferenced.safetensors")
+        try Data("unreferenced".utf8).write(to: unreferenced)
+        let nested = fixture.models.appending(path: "LoRAs/mine/deep/Nested.SAFETENSORS")
+        try FileManager.default.createDirectory(at: nested.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("nested".utf8).write(to: nested)
+        let partial = fixture.models.appending(path: "LoRAs/alpha/\(UUID().uuidString).partial")
+        try Data("partial".utf8).write(to: partial)
         let weights = fixture.models.appending(path: "Weights/keep.txt")
         try FileManager.default.createDirectory(at: weights.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("weights".utf8).write(to: weights)
@@ -279,7 +286,9 @@ import Testing
 
         let reopened = try LibraryStore(libraryRoot: libraryRoot, modelsRoot: fixture.models)
 
-        #expect(!FileManager.default.fileExists(atPath: orphan.path))
+        #expect(FileManager.default.fileExists(atPath: unreferenced.path))
+        #expect(FileManager.default.fileExists(atPath: nested.path))
+        #expect(!FileManager.default.fileExists(atPath: partial.path))
         #expect(reopened.loraFileExists(record))
         #expect(FileManager.default.fileExists(atPath: weights.path))
     }
