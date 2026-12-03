@@ -186,6 +186,13 @@ extension LibraryStore {
             return try await dbQueue.write { (db: Database) throws -> LoRAImportOutcome in
                 let fm = FileManager.default
                 if let existing = try LoRARecord.filter(Column("sha256") == commit.sha256).fetchOne(db) {
+                    // D67 compatibility: an explicit import of content a legacy hidden always-on row names makes
+                    // that row an ordinary user row before the normal duplicate/restored outcome continues.
+                    if try Bool.fetchOne(
+                        db, sql: "SELECT always_on_scale IS NOT NULL FROM lora WHERE id = ?", arguments: [existing.id]) == true
+                    {
+                        try db.execute(sql: "UPDATE lora SET always_on_scale = NULL WHERE id = ?", arguments: [existing.id])
+                    }
                     guard let existingFile = paths.loraURL(relativePath: existing.relativePath) else {
                         throw LoRAImportError.copyFailed(reason: "the record for \(existing.name) has an invalid path")
                     }
