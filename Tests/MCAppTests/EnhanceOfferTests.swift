@@ -160,4 +160,30 @@ private func familyWithoutPack(_ family: ModelFamily) throws -> ModelFamily {
         EnhanceReloadNote.markShown(in: defaults)
         #expect(!EnhanceReloadNote.isDue(willReloadImageModel: true, defaults: defaults))
     }
+    @Test func anUninstalledCatalogAgentKeepsEnhanceEnabledAndItsPressPresentsTheInstallSheet() async throws {
+        let harness = try await AppHarness.make(
+            models: [(kreaModel, "krea2_turbo")], catalog: BrowserFixture.catalogWithAgent)
+        await harness.model.start()
+        harness.model.selectedModelID = kreaModel
+        await harness.model.refreshModels()
+        harness.model.prompt = "a lighthouse"
+
+        #expect(harness.model.enhancer?.isInstalled == false)
+        #expect(harness.model.canEnhance)
+        await harness.model.pressEnhance()
+
+        #expect(harness.model.isEnhancerInstallPresented)
+    }
+
+    @Test func communityWithoutALocalLanguageModelDisablesEnhance() async throws {
+        let harness = try await AppHarness.make(models: [(kreaModel, "krea2_turbo")])
+        await harness.model.start()
+        harness.model.selectedModelID = kreaModel
+        await harness.model.refreshModels()
+        harness.model.prompt = "a lighthouse"
+
+        #expect(harness.model.enhancer == nil)
+        #expect(!harness.model.canEnhance)
+    }
+
 }
