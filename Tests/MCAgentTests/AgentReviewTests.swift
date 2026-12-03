@@ -24,15 +24,6 @@ struct AgentReviewTests {
         #expect(object["required"] as? [String] == ["match", "issue"])
     }
 
-    @Test func onePictureNoteAppearsOnlyWhenRequested() {
-        let jpeg = Data([0xFF, 0xD8])
-        let plain = AgentReview.request(userRequest: "three foxes", jpeg: jpeg, agentModelID: "agent-id")
-        let onePicture = AgentReview.request(
-            userRequest: "three foxes", jpeg: jpeg, agentModelID: "agent-id", onePicturePerRequest: true)
-        #expect(!plain.messages[1].content.contains("one picture per request"))
-        #expect(onePicture.messages[1].content.contains("one picture per request"))
-    }
-
     @Test func parseReadsMatchAndIssue() {
         #expect(
             AgentReview.parse(#"{"match":true,"issue":""}"#) == ReviewVerdict(match: true, issue: ""))

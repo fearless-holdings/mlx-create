@@ -31,6 +31,7 @@ func chatHarness(
     civitaiFileTransport: (any CivitaiFileTransport)? = nil,
     civitaiKeychain: (any CivitaiKeyStore)? = nil,
     memoryTier: MemoryTier = .current,
+    edition: Edition = Edition(catalog: nil, maxBatchCount: 4),
     holdLoads: Set<String> = [],
     holdUnloads: Set<String> = [],
     engineVersion: String? = nil
@@ -49,7 +50,7 @@ func chatHarness(
         transport: installTransport,
         civitaiTransport: civitaiTransport, civitaiFileTransport: civitaiFileTransport,
         civitaiKeychain: civitaiKeychain, root: root, chat: chat, memoryTier: memoryTier,
-        holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion)
+        edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion)
     // The agent is already installed — the state a real install leaves — so `start()` does not open the
     // first-launch setup screen over the tests' conversations (D60); the screen itself is covered by
     // ChatOnboardingTests.

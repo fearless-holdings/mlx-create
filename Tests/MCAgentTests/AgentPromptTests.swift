@@ -74,11 +74,6 @@ struct AgentPromptTests {
         #expect(!system.content.contains("{FIDELITY_RULE}"))
     }
 
-    @Test func countLineDescribesTheEditionBatchCeiling() {
-        #expect(AgentPrompt.countLine(maxCount: 1).contains("always 1"))
-        #expect(AgentPrompt.countLine(maxCount: 4).contains("1 to 4"))
-    }
-
     @Test func messagesAlternateAndEndWithUser() {
         let context = AgentFixture.context(
             turns: [

@@ -231,11 +231,17 @@ struct PlanResolverTests {
             #expect(resolved.draft.batchCount == expected)
         }
         let community = try #require(
-            generation(PlanResolver.resolve(plan(count: 4), context: context(maxCount: 1))))
+            generation(PlanResolver.resolve(plan(count: 3), context: context(maxCount: 1))))
         #expect(community.draft.batchCount == 1)
+        #expect(community.requestedCount == 3)
+        let cappedAtFour = try #require(
+            generation(PlanResolver.resolve(plan(count: 9), context: context(maxCount: 1))))
+        #expect(cappedAtFour.draft.batchCount == 1)
+        #expect(cappedAtFour.requestedCount == 4)
         let pro = try #require(
             generation(PlanResolver.resolve(plan(count: 3), context: context(maxCount: 4))))
         #expect(pro.draft.batchCount == 3)
+        #expect(pro.requestedCount == 3)
     }
 
     /// Unwraps `.generate` or fails the test.

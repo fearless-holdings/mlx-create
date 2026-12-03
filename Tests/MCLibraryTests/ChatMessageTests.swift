@@ -51,6 +51,17 @@ import Testing
         #expect(messages.first { $0.id == 4 }?.jobID == job.id)
     }
 
+    @Test func aResultBodyWrittenBeforeTheNoteReadsWithoutOne() throws {
+        let jobID = UUID()
+        let body = #"{"text":"On it.","jobID":"\#(jobID.uuidString)"}"#
+        guard case .result(let decoded) = ChatMessageBody.decode(kind: "result", bodyJSON: body) else {
+            Issue.record("a pre-note result body did not decode")
+            return
+        }
+        #expect(decoded == ChatResult(text: "On it.", jobID: jobID))
+        #expect(decoded.note == nil)
+    }
+
     @Test func aDownloadBodyWrittenBeforeTheSetupFlagReadsAsAnOffer() throws {
         // Rows persisted before `isSetup` existed carry no key for it; they decode as offers, the safer read.
         let card = ChatDownload(

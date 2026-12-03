@@ -19,14 +19,31 @@ public struct ChatQuestion: Codable, Equatable, Sendable {
     }
 }
 
-/// A result: the agent's sentence and the job it queued. Progress and outcome are read from the job, never stored here.
+/// A result: the agent's sentence, an optional app-authored note and the job it queued. Progress and outcome are read
+/// from the job, never stored here.
 public struct ChatResult: Codable, Equatable, Sendable {
     public var text: String
     public var jobID: UUID
+    public var note: String?
 
-    public init(text: String, jobID: UUID) {
+    public init(text: String, jobID: UUID, note: String? = nil) {
         self.text = text
         self.jobID = jobID
+        self.note = note
+    }
+
+    /// Rows written before `note` existed decode with no note.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        jobID = try container.decode(UUID.self, forKey: .jobID)
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case jobID
+        case note
     }
 }
 

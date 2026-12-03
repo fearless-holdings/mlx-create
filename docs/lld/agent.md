@@ -151,13 +151,13 @@ The pinned engine enforces `properties` + `required` + `additionalProperties: fa
 | a curated image model that is not installed | in a catalog edition, the plan becomes a download proposal carrying the model and kept shelf LoRAs |
 | `ask` when `mayAsk` is false | invalid |
 
-`AgentContext.maxCount` is `min(4, edition.maxBatchCount)`. The prompt tells the model the edition-specific rule (`always 1` in community), and the resolver clamps even if the model ignores it. The manual composer applies the same `edition.maxBatchCount` cap, so community queues one image per request end to end (D68).
+`AgentContext.maxCount` is `min(4, edition.maxBatchCount)`. The prompt is identical in every edition and offers a count from 1 to 4; the resolver clamps even when the edition cap is lower. The manual composer applies the same `edition.maxBatchCount` cap, so community queues one image per request end to end (D68). Capped plans skip the check and show the note `This edition makes one picture per request.`
 
 ## 7. The check
 
 After a single-image result is saved, `AgentReview` leases the LLM once more and sends it the image and the request. The reply is a JSON object `{match, issue}`, ordered so `issue` streams only once `match` has read `false`. The instruction asks for clear misses only: a missing subject, a wrong count, a wrong setting, unreadable text that was asked for. On a miss the agent says what is off in one sentence and offers one button, Fix it, which starts an ordinary turn. On a match nothing is added.
 
-The check is skipped when the result held more than one image, when the user has already sent another message, or when the job failed or was stopped. The agent never retries silently and never holds an image back. A quiet miss is the accepted failure direction.
+The check is skipped when the result held more than one image, when its several-picture plan was capped by the edition, when the user has already sent another message, or when the job failed or was stopped. The agent never retries silently and never holds an image back. A quiet miss is the accepted failure direction.
 
 ## 8. Residency and memory
 
@@ -177,7 +177,7 @@ Current kinds:
 | `userText` | the user's text |
 | `agentText` | the agent's sentence |
 | `question` | text, suggestions, chosen |
-| `result` | sentence, job id |
+| `result` | sentence, job id, optional note |
 | `download` | text, items, state, pending request (catalog editions) |
 | `error` | text, retry |
 

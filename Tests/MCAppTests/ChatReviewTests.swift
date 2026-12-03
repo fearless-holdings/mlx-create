@@ -54,6 +54,11 @@ private let afterSayPlan = #"{"intent":"","text":"Of course.","action":"say"}"#
         try await harness.engineHasReceived(agentChatPath, count: 2)
         try await eventually { chat.phase == .idle }
 
+        let result = chat.messages.compactMap { message -> ChatResult? in
+            if case .result(let result) = message.body { return result }
+            return nil
+        }.last
+        #expect(result?.note == nil)
         let miss = try #require(missBodies(chat).last)
         #expect(miss.text == "There is no fox in the picture.")
         #expect(miss.fixRequest == "Fix this: There is no fox in the picture.")
@@ -70,6 +75,31 @@ private let afterSayPlan = #"{"intent":"","text":"Of course.","action":"say"}"#
             Issue.record("messages: \(chat.messages.map { "\($0.body)" })")
             return
         }
+    }
+
+    @Test func anEditionCappedResultIsNotCheckedAndCarriesTheNote() async throws {
+        let harness = try await chatHarness(
+            script: chatImageNow,
+            chat: { _, _ in planReply(reviewPlanThree) },
+            edition: .community)
+        let chat = harness.model.chat!
+
+        await chat.send(text: "three foxes in snow")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+        try await eventually { try await harness.store.jobs(status: .done).count == 1 }
+
+        let result = try #require(
+            chat.messages.compactMap { message -> ChatResult? in
+                if case .result(let result) = message.body { return result }
+                return nil
+            }.last)
+        #expect(result.note == ChatCopy.onePicturePerRequest)
+        let job = try #require(try await harness.store.job(id: result.jobID))
+        #expect(job.batchCount == 1)
+        // The plan's chat call is the only one: the edition cap suppresses the after-image check.
+        #expect(agentChatRequests(harness).count == 1)
+        #expect(missBodies(chat).isEmpty)
     }
 
     @Test func aMultiImageResultIsNotChecked() async throws {
