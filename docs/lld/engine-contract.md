@@ -12,7 +12,7 @@ It is not part of the default `swift test` and not part of CI: it needs real mod
 
 1. **The suite goes through the app's own code.** It launches the engine with `EngineSupervisor` (so argv, environment, `HOME`, models symlink and readiness are the app's), talks to it through `EngineClient`, and resolves families through `InstalledModels` and `FamilyRegistry`. Raw HTTP is used only where the client cannot express the case: a request without the key or with a wrong key, a response header, a request body the client never builds.
 2. **Models are real folders.** `MLXC_CONTRACT_MODEL_DIR` is a directory of model folders (the engine's `--model-dir` layout). The throwaway `Models/Weights` is a symlink to it, as `ReferenceTimingMeasurementTests` does, so nothing in that directory is moved or written.
-3. **Coverage comes from `families.json`.** Every family in the bundled registry and the enhancer must be present, and every probe declared for a family runs once per family. A missing model makes the run incomplete, not green.
+3. **Coverage comes from `families.json`.** Every family in the bundled registry must be present, and every probe declared for a family runs once per family. The chat probes need a local language model; the present community implementation does not yet expose one to the suite, which is recorded as a gap below. A missing model makes the run incomplete, not green.
 4. **A result exists only for a complete run.** Every probe id is declared in one enum (`ContractProbe`). Each probe records its id in one actor-owned ledger as it finishes. The ledger writes the result file exactly once, after every declared id has been recorded and none failed. A skipped, partial or inconclusive run writes nothing. A meta-test fails when a probe records an id outside the enum or a declared id has no probe.
 5. **Assertions are structural, plus invariants inside one engine run.** Field presence, status codes, event order, PNG validity and dimensions, and byte equality between two requests on the same engine (same seed; LoRA scale 0 against no LoRA). Never a golden image from another engine version: `v26.10.3` changes stacked-LoRA rounding on Qwen-Image, so such a golden would fail on a correct change.
 6. **Residency is asserted by invariant.** Upstream's eviction planner credits a victim's prefix cache (`v26.10.3`), so which model is evicted is not the app's business. The app needs: loaded count at most the limit, and the requested model loaded after a successful load.
@@ -25,7 +25,7 @@ It is not part of the default `swift test` and not part of CI: it needs real mod
 |---|---|---|
 | Engine | `MLXC_ENGINE_BIN` | The extracted `mlx-serve` of the version under test. The runner extracts it with `scripts/embed-engine.sh --extract` |
 | Models | `MLXC_CONTRACT_MODEL_DIR` | One folder per family in `families.json` plus the enhancer |
-| LoRAs | `MLXC_CONTRACT_LORA_DIR` | `<family id>/*.safetensors`, a layout the app already writes (`Models/LoRAs`). The suite checks each file's family with `FamilyRegistry.classifyLoRA` and never trusts a file name. Nine files for one family are needed for the cap probe, and the Krea always-on file for the always-on probe |
+| LoRAs | `MLXC_CONTRACT_LORA_DIR` | `<family id>/*.safetensors`, a layout the app already writes (`Models/LoRAs`). The suite checks each file's family with `FamilyRegistry.classifyLoRA` and never trusts a file name. One file is needed per LoRA-capable family, files of two different families for the wrong-family probe, and nine files for one family for the cap probe |
 | Result | `MLXC_CONTRACT_RESULT` | A path the suite writes once. Set by the runner to a new file in a fresh scratch directory |
 
 Memory: run with the app closed and other heavy apps quit. The Qwen-Image Turbo 8-bit preflight needs about 26 GB free (`docs/lld/engine.md` §5.10).
@@ -65,7 +65,6 @@ Memory: run with the app closed and other heavy apps quit. The Qwen-Image Turbo 
 | `lora.rejects-wrong-family.<f>` | R3 | Another family's LoRA returns 400 whose body contains `no modules matching`, mapped to `loraRejected` | The app's compatibility check treats the engine as final authority |
 | `lora.cap-eight-nine` | R3 | Eight LoRAs succeed and nine return a 400 naming the cap (`max 8`), mapped to `badRequest` | `GenerationComposer.engineLoRAMax`, which the composer and executor enforce before the engine does |
 | `lora.relative-path-rejected` | R3 | A relative path is rejected, an absolute path outside the model directory loads | The app always passes absolute library paths |
-| `lora.always-on-plus-user` | R3 | The Krea always-on file together with a user LoRA returns a PNG | The executor's always-on append (D44) |
 | `lora.no-rescan-needed` | R3 | A LoRA file placed after launch applies without a rescan | AGENTS.md: "LoRAs need no rescan" |
 | `chat.stream-shape` | R4 | A real enhancer stream decodes through `ChatStreamParser`: content deltas, a `stop` finish, `[DONE]` | The enhancer |
 | `chat.no-thinking-text` | R4 | With `enable_thinking: false` no reasoning text reaches the content | The enhancer shows the content |
@@ -96,7 +95,7 @@ Findings from baseline and bump runs, and every contract amendment with its reas
 
 ### 2026-10-29: baseline on 26.10.3-pre-release.1 (61 probes, pass)
 
-Run on a 48 GiB Mac with klein 4B, Krea 2 Turbo and Qwen-Image 2.1 Turbo installed. First attempts hit memory refusals (another local job held RAM): those ended inconclusive and wrote nothing, as designed. Findings, each resolved on its own:
+Run on a 48 GiB Mac with klein 4B, Krea 2 Turbo and Qwen-Image 2.1 Turbo installed. First attempts hit memory-load rejections (another local job held RAM): those ended inconclusive and wrote nothing, as designed. Findings, each resolved on its own:
 
 | Probe | What the first run showed | Resolution |
 |---|---|---|
@@ -105,7 +104,11 @@ Run on a 48 GiB Mac with klein 4B, Krea 2 Turbo and Qwen-Image 2.1 Turbo install
 | `log.missing-weight-classifies` | A folder with a single weight file left out is an empty model: the engine logs `NoWeightFiles` ("incomplete download") and `CrashClassifier` returns `unknown`. A multi-shard model missing one shard logs `[flux] MISSING WEIGHT: …` and classifies `missingWeights` | Probe fixed to leave out one shard of a multi-shard model. **Known gap, not fixed:** the all-weights-missing case (`NoWeightFiles`) is a 500 `model_load_failed` on a live engine, not a crash, and the installer hash-verifies every file, so it needs a hand-damaged folder |
 | `log.request-echo-ignored` | Image routes log only a character count (`[image] generating …: 72 chars`), never the prompt. Only chat logs the `> "…"` echo | Probe fixed to drive the enhancer chat route |
 | `models.rescan-sees-new-folder` | Probe required the added alias to be an image model, but the first folder mirrored is the enhancer | Probe fixed: any listed id counts |
-| `lora.*` per family | At the single-slot tier a LoRA probe's load of the next family was refused ("no loaded model can be evicted") because the previous family stayed resident | Probe fixed to unload every other resident model first, as `Executor.switchModel` does. Engine behaviour recorded: at one slot it does not evict an idle model itself |
-| `log.refused-load-classifies` | No safe refusal flag exists at this pin | Synthetic fallback kept: it reads the recorded refusal tail (`oom-preflight.log`) |
+| `lora.*` per family | At the single-slot tier a LoRA probe's load of the next family was rejected ("no loaded model can be evicted") because the previous family stayed resident | Probe fixed to unload every other resident model first, as `Executor.switchModel` does. Engine behaviour recorded: at one slot it does not evict an idle model itself |
+| `log.refused-load-classifies` | No safe memory-rejection flag exists at this pin | Synthetic fallback kept: it reads the recorded memory-rejection tail (`oom-preflight.log`) |
 
 Observed once, not a probe: with about 170–445 MB free, a chat request's prompt admission failed as a 400 (`Prompt (523 tokens) requires ~993MB GPU memory but only …`), which the app maps to `badRequest` (not retryable) instead of `enhancerOutOfMemory`. It could not be forced on a healthy engine, so no probe pins it; if it shows up in the field, map that 400 to `enhancerOutOfMemory` in `EngineError`.
+
+### 2026-12-02: community split amendment (D67/D68)
+
+The user-LoRA probes remain: apply, scale zero, scale range, wrong-family rejection, cap 8, relative-path rejection and no-rescan. They read classified local files from `MLXC_CONTRACT_LORA_DIR`. The retired hidden-LoRA probe was removed with the feature. **Open gap:** the chat probes still ask `ContractModels.enhancerID()`, which reports a missing curated enhancer in community instead of using a local language model, so the suite cannot currently complete in the community edition without a code fix.

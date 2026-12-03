@@ -1,6 +1,6 @@
 # LoRA gate
 
-Pre-screen for the curated LoRA shelf and always-on LoRAs (plan `docs/plans/2026-10-22-1149-feat-curated-lora-supply-plan.md` U2; HLD D43–D47; KTD8). It answers one question per candidate: does this file fit a family, load in the pinned engine, reproduce, and stay inert at strength 0? It never judges quality, role effect or refusal behaviour — that is the author's call at the U3 decision points (R16).
+Pre-screen for the curated SFW LoRA shelf (HLD D43, amended by D67). It answers one question per candidate: does this file fit a family, load in the pinned engine, reproduce, and stay inert at strength 0? It never judges quality or role effect — that is the author's call. Candidates are curated for safe-for-work use in every edition (D67).
 
 ## Running it
 
@@ -96,15 +96,14 @@ Every string is passed through `scrub`, which turns any absolute path into its l
 
 - Human judging and shelf entries. The author records the decision. `contact_sheet.py` prepares the evidence (below).
 - Downloads. Candidates are files obtained beforehand; the app's own download path is a separate unit (U5).
-- The R12 scoring. `prompts/refusal-prone.json` holds the draft prompt set; the author rates the blind pairs.
 
 ## Contact sheets
 
-`contact_sheet.py --plan PLAN.json ...` renders the evidence for decision points 2 to 4: prompts down, variants across, as images plus an `index.html` in the scratch directory. A sheet with two variants and `"blind": true` hides the labels behind A and B, shuffles the order per prompt, and writes the answer to `key.json` beside it, for the refusal-drop and no-regression checks (R12). The plan names local paths, so keep it outside the repo. Images already rendered are kept, so an interrupted run resumes. Scratch output is the author's to look at and never goes in the repo (R23).
+`contact_sheet.py --plan PLAN.json ...` renders the evidence for decision points 2 to 4: prompts down, variants across, as images plus an `index.html` in the scratch directory. A sheet with two variants and `"blind": true` hides the labels behind A and B, shuffles the order per prompt, and writes the answer to `key.json` beside it, for the effect and no-regression checks. The plan names local paths, so keep it outside the repo. Images already rendered are kept, so an interrupted run resumes. Scratch output is the author's to look at and never goes in the repo (R23).
 
 What makes a sheet worth judging (learned from the first round, where generic prompts and low scales showed nothing):
 
-- **Prompts the LoRA was made for.** A sheet may carry its own `"prompts": [{"id", "text", "seed"}]` instead of `prompt_set`. Take them from the LoRA's most-reacted gallery images (`images?modelVersionId=ID&sort=Most Reactions&withMeta=true`; without `withMeta` the API returns no prompts), strip `<lora:...>` tags, and drop anything that is not unambiguously adult. They are scratch data: never commit them.
+- **Prompts the LoRA was made for.** A sheet may carry its own `"prompts": [{"id", "text", "seed"}]` instead of `prompt_set`. Take them from the LoRA's most-reacted gallery images (`images?modelVersionId=ID&sort=Most Reactions&withMeta=true`; without `withMeta` the API returns no prompts), strip `<lora:...>` tags, and keep only unambiguously safe-for-work prompts. They are scratch data: never commit them.
 - **Trigger words.** A variant's `"prefix"` is prepended to the prompt for that variant only, the way the app sends a LoRA's trigger words. Read `trainedWords` from the version record and the description for the rest. Baseline gets no prefix.
 - **The author's own scale range.** Read the description for recommended weights before choosing a sweep. They vary from 0.3 to 20 (sliders), and a sweep at 0.5 to 1.0 shows nothing for most of them. Use four scales spanning the stated range, plus a negative one for sliders.
 

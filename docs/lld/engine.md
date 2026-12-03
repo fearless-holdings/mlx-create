@@ -342,7 +342,7 @@ The first bump gated by the contract suite (HLD D49, `docs/lld/engine-contract.m
 - **Contract suite on `v26.10.3`:** 61 probes, no failures, recorded in `engine.lock` (`result: pass`, `version: 26.10.3`).
 - **`swift test` with `MLXC_ENGINE_BIN` set:** passes, including the real-engine `EngineSupervisorTests` (start and `kill -9` giving `.restarting` then `.ready` on a new port and key). The 401 and argv checks live in the contract suite's launch probes.
 - **Reference timings** (`ReferenceTimingMeasurementTests`, 1024×1024, one Mac, nothing else loaded): Krea 2 Turbo 20.16 s (was 20.59 s), Qwen-Image 2.1 Turbo 26.19 s (was 25.65 s). Both moved by about 2%, under the 10% threshold, so the catalog timings are unchanged.
-- **LoRA re-gate** (`scripts/lora-gate`, 512×512, the catalog's six shelf files plus the Krea always-on file): all seven `pass` on `v26.10.3` (header fit, load, same-seed reproducibility, strength 0). Every `tested_engine` is now `v26.10.3` and the catalog is re-signed at sequence 9; the diff was exactly those seven stamps.
+- **LoRA re-gate:** the shelf LoRA set then in the catalog passed on `v26.10.3` (header fit, load, same-seed reproducibility, strength 0). Pre-split catalog details are in the private archive; current shelf content belongs to the pro repository (D68).
 - **Not done:** the GUI was not exercised, and FLUX.2 klein has no reference timing (unchanged from before).
 
 ## 6. Tests
@@ -367,7 +367,7 @@ Smoke test, against the real engine (`AGENTS.md`):
 3. Generate one image with FLUX.2-klein 4B.
 4. `kill -9` the engine and watch the restart.
 5. `kill -9` the app, relaunch, and confirm the orphan is reaped through the PID file.
-6. Enhance one prompt with `gemma-4-e4b-heretic-4bit` installed. While the call runs, `GET /v1/models` must show the enhancer loaded. Below 24 GiB the image model must be unloaded during the call; after release the enhancer must be unloaded and the image model reloaded only when the queue is empty. At 24 GiB and above the enhancer stays loaded after release and the image model is untouched (`EnhancerLease.swift`). Then `pgrep mlx-serve` must show no leftover process.
+6. Enhance one prompt with a local chat-capable language model such as `mlx-community/gemma-4-e4b-it-4bit` installed. While the call runs, `GET /v1/models` must show the enhancer loaded. Below 24 GiB the image model must be unloaded during the call; after release the enhancer must be unloaded and the image model reloaded only when the queue is empty. At 24 GiB and above the enhancer stays loaded after release and the image model is untouched (`EnhancerLease.swift`). Then `pgrep mlx-serve` must show no leftover process.
 
 Engine bumps additionally run the contract suite (HLD §7.3, D49, `docs/lld/engine-contract.md`). The real-engine tests are `EngineSupervisorTests` (process lifecycle), `ReferenceTimingMeasurementTests` (timing) and the `MCEngineContractTests` target (everything the app depends on from the engine).
 
