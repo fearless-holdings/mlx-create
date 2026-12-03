@@ -14,10 +14,12 @@ extension AppModel {
         return EnhanceAvailability.blockReason(family: enhanceFamily)
     }
 
-    /// Whether the Enhance button and ⌘E are enabled: a prompt, no run in progress, and a family with a prompt pack.
+    /// Whether the Enhance button and ⌘E are enabled: a prompt, no run in progress, a family with a prompt pack, and
+    /// an enhancer the edition can offer or use. A catalog enhancer that still needs installing stays enabled so its
+    /// press can present the install sheet (D68).
     var canEnhance: Bool {
         !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !enhanceIsRunning && enhanceBlockReason == nil && enhancer?.engineModelID != nil
+            && !enhanceIsRunning && enhanceBlockReason == nil && enhancer != nil
     }
 
     /// Presses Enhance (U8). A started run shows the card; with no enhancer installed the press opens the install sheet
