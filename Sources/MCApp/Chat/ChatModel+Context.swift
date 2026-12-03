@@ -1,6 +1,5 @@
 import Foundation
 import MCAgent
-import MCCatalog
 import MCFamilies
 import MCLibrary
 
@@ -26,113 +25,56 @@ extension ChatModel {
             mayAsk: mayAsk(history: history), maxCount: min(4, app.edition.maxBatchCount))
     }
 
-    /// The image models the agent may choose, keyed `m1`, `m2`, …: installed models in picker order, then
-    /// signed-catalog models that fit this Mac but are not installed — naming one in a plan proposes its
-    /// download (D60). A model the user dismissed on a card is not offered again in this conversation.
+    /// The image models the agent may choose, keyed `m1`, `m2`, …: installed models in picker order, then the options
+    /// the edition adds, for example models it offers to download (D60, D69).
     private func modelOptions(guides: AgentGuides) -> [AgentModelOption] {
-        var keys = 0
         var options = app.models.compactMap { model -> AgentModelOption? in
             guard ModelSelection.isSelectable(model), let family = model.family else { return nil }
-            keys += 1
             return AgentModelOption(
-                key: "m\(keys)", source: .installed(model), family: family,
+                key: "", source: .installed(model), family: family,
                 guide: guides.familyGuide(family.id) ?? family.displayName)
         }
-        let dismissedIDs = Set(
-            messages.flatMap { record -> [String] in
-                guard case .download(let card) = record.body, card.state == .dismissed else { return [] }
-                return card.items.filter { $0.kind == .model }.map(\.id)
-            })
-        for row in app.browser.rows(of: .image) {
-            // Offerable means a card's Accept can start it: installs are on, the model is not installed,
-            // not installing, and not a stray folder the installer cannot touch. Failed, interrupted and
-            // missing-file installs can resume. With installs off an offer could never run, so none is made.
-            let offerable =
-                switch row.state {
-                case .available, .interrupted, .failed, .missingFiles: true
-                case .installed, .installing, .unverified: false
-                }
-            guard app.installs != nil, offerable, let catalog = row.model, row.fit != .exceeds,
-                !dismissedIDs.contains(catalog.id),
-                let family = app.registry.families.first(where: { $0.id == catalog.family })
-            else { continue }
-            keys += 1
-            options.append(
-                AgentModelOption(
-                    key: "m\(keys)",
-                    source: .offered(id: catalog.id, name: catalog.name, sizeBytes: catalog.downloadBytes),
-                    family: family, guide: guides.familyGuide(family.id) ?? family.displayName))
+        options = options.enumerated().map { Self.rekeyed($0.element, key: "m\($0.offset + 1)") }
+        if let extra = app.extensions.models.agentModelOptions {
+            let added = extra(optionsContext(models: options, guides: guides))
+            let first = options.count + 1
+            options += added.enumerated().map { Self.rekeyed($0.element, key: "m\(first + $0.offset)") }
         }
         return options
     }
 
-    /// The LoRAs the agent may name, keyed `l1`, `l2`, …, at most 12: installed curated entries first, then curated
-    /// shelf entries that are not installed, then the user's own LoRAs newest first. An entry that fits no model
-    /// option is left out; legacy hidden rows never appear (`loraRecords` already excludes them). A record
-    /// whose file is missing is not installed for this purpose: it is never offered as installed, and a curated one
-    /// reappears as a shelf entry, so the agent can propose its download again instead of planning with a dead path.
-    /// The file is checked at turn time, since it can be gone or restored since the last library refresh.
+    private static func rekeyed(_ option: AgentModelOption, key: String) -> AgentModelOption {
+        AgentModelOption(key: key, source: option.source, family: option.family, guide: option.guide)
+    }
+
+    /// What the edition's option hooks see of this turn.
+    private func optionsContext(models: [AgentModelOption], guides: AgentGuides) -> AgentOptionsContext {
+        AgentOptionsContext(
+            messages: messages, models: models, loraRecords: app.loraRecords.filter { app.store.loraFileExists($0) },
+            guides: guides)
+    }
+
+    /// The LoRAs the agent may name, keyed `l1`, `l2`, …, at most 12. The core offers the user's own LoRAs newest
+    /// first; an edition may replace the list, for example to put curated entries first (D69). An entry that fits no
+    /// model option is left out; legacy hidden rows never appear (`loraRecords` already excludes them). A record
+    /// whose file is missing is not offered: the file is checked at turn time, since it can be gone or restored since
+    /// the last library refresh.
     private func loraOptions(models: [AgentModelOption], guides: AgentGuides) -> [AgentLoRAOption] {
-        let shelfEntries = app.shelf.entries
-        let records = app.loraRecords.filter { app.store.loraFileExists($0) }
-        let installedSHA = Set(records.map(\.sha256))
-        let curatedSHA = Set(shelfEntries.map(\.sha256))
-        // A LoRA the user dismissed on a card is never offered again in this conversation (D60, R28).
-        let dismissedSHA = Set(
-            messages.flatMap { record -> [String] in
-                guard case .download(let card) = record.body, card.state == .dismissed else { return [] }
-                return card.items.filter { $0.kind == .lora }.map(\.id)
-            })
-        var options: [AgentLoRAOption] = []
-
-        /// The keys of the model options a LoRA of `family` and `variant` fits: the family's models whose size variant
-        /// matches (KTD6). A missing variant on either side never gates.
-        func modelKeys(family: String, variant: String?) -> [String] {
-            models.compactMap { option in
-                guard option.family.id == family else { return nil }
-                let modelVariant = option.installedModel.flatMap {
-                    ModelFamily.sizeVariant(forArchitecture: $0.architecture)
-                }
-                return LoRAStackRules.variantFits(loraVariant: variant, modelVariant: modelVariant)
-                    ? option.key : nil
+        let context = optionsContext(models: models, guides: guides)
+        let options: [AgentLoRAOption]
+        if let replace = app.extensions.models.agentLoRAOptions {
+            options = replace(context)
+        } else {
+            options = context.loraRecords.sorted(by: { $0.createdAt > $1.createdAt }).compactMap { record in
+                let keys = context.modelKeys(family: record.family, variant: record.variant)
+                guard !keys.isEmpty else { return nil }
+                return AgentLoRAOption(
+                    key: "", modelKeys: keys, about: record.name, triggerWords: record.triggerWords, usualScale: 1.0,
+                    source: .installed(
+                        LoRAStackEntry(
+                            id: record.id, name: record.name, sha256: record.sha256, weight: 1,
+                            relativePath: record.relativePath)))
             }
-        }
-
-        /// The option a `.installed` source carries; the resolver sets the weight.
-        func installedSource(_ record: LoRARecord) -> AgentLoRAOption.Source {
-            .installed(
-                LoRAStackEntry(
-                    id: record.id, name: record.name, sha256: record.sha256, weight: 1,
-                    relativePath: record.relativePath))
-        }
-
-        for record in records where curatedSHA.contains(record.sha256) {
-            guard let entry = shelfEntries.first(where: { $0.sha256 == record.sha256 }) else { continue }
-            let keys = modelKeys(family: record.family, variant: record.variant)
-            guard !keys.isEmpty else { continue }
-            options.append(
-                AgentLoRAOption(
-                    key: "", modelKeys: keys, about: guides.loraRole(entry.role) ?? entry.role,
-                    triggerWords: record.triggerWords, usualScale: entry.testedScale,
-                    source: installedSource(record)))
-        }
-        for entry in shelfEntries where !installedSHA.contains(entry.sha256) && !dismissedSHA.contains(entry.sha256) {
-            let keys = modelKeys(family: entry.family, variant: nil)
-            guard !keys.isEmpty else { continue }
-            options.append(
-                AgentLoRAOption(
-                    key: "", modelKeys: keys, about: guides.loraRole(entry.role) ?? entry.role,
-                    triggerWords: entry.triggerWords, usualScale: entry.testedScale,
-                    source: .shelf(sha256: entry.sha256, name: entry.displayName, sizeBytes: entry.sizeBytes)))
-        }
-        for record in records.sorted(by: { $0.createdAt > $1.createdAt }) where !curatedSHA.contains(record.sha256) {
-            let keys = modelKeys(family: record.family, variant: record.variant)
-            guard !keys.isEmpty else { continue }
-            options.append(
-                AgentLoRAOption(
-                    key: "", modelKeys: keys, about: record.name,
-                    triggerWords: record.triggerWords, usualScale: 1.0,
-                    source: installedSource(record)))
         }
         return options.prefix(12).enumerated().map { index, option in
             AgentLoRAOption(

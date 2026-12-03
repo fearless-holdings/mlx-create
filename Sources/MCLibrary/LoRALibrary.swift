@@ -15,7 +15,7 @@ public enum LoRAImportOutcome: Sendable, Equatable {
 }
 
 /// Why a LoRA file was refused or could not be imported (R3, KTD5).
-public enum LoRAImportError: Error, LocalizedError, Sendable, Equatable {
+public enum LoRAImportError: LoRAWordedError, LocalizedError, Sendable, Equatable {
     /// The header is unreadable, not safetensors, or truncated. The inner error says which.
     case safetensors(SafetensorsError)
     /// No family with a fingerprint matches. Lists the families that accept LoRAs, by display name.

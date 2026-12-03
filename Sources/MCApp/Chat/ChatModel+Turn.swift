@@ -11,9 +11,9 @@ extension ChatModel {
     /// misfiles a message; the shown `messages` change only while that collection is current. A turn replaying a
     /// card's held request skips the user-text record — it was written when the request parked — and keeps the
     /// recorded copy out of the context's history, so the agent sees it once. The held copy is the request's own
-    /// record: an offered card's turn wrote it right before the card, so the replay removes the matching text
-    /// below `replayingBelowMessageID` rather than a later send's identical prompt; a setup card's parked sends
-    /// all land above it, where the latest match is the held one.
+    /// record: an edition's offer card is written right after it, so the replay removes the matching text
+    /// below `replayingBelowMessageID` rather than a later send's identical prompt; without that id the latest match
+    /// is the held one.
     func runTurn(
         text: String, collectionID: UUID, replayingUserText: Bool = false, replayingBelowMessageID: Int64? = nil,
         viewSnapshot: SendViewSnapshot? = nil
@@ -46,15 +46,15 @@ extension ChatModel {
             return
         }
         guard let agentModelID = app.agent?.engineModelID else {
-            await append(.error(notReadyMessage(for: text)), collectionID: collectionID)
+            await append(.error(notReadyMessage(for: text, reason: .noAgentModel)), collectionID: collectionID)
             return
         }
         beginThinking()
         let context = await buildContext(history: Array(history.suffix(12)), newUserText: text)
         guard !context.models.isEmpty else {
-            // No installed image model and nothing the catalog offers that installs can fetch: the agent
-            // has nothing to plan with, so the request fails the same way a missing agent does (D60).
-            await append(.error(notReadyMessage(for: text, context: context)), collectionID: collectionID)
+            // No installed image model and nothing the edition offers: the agent has nothing to plan with, so the
+            // request fails the same way a missing agent does (D60).
+            await append(.error(notReadyMessage(for: text, reason: .noImageModel)), collectionID: collectionID)
             return
         }
         var working = context
@@ -97,18 +97,18 @@ extension ChatModel {
                 await queue(generation, collectionID: collectionID, viewSnapshot: viewSnapshot)
                 return
             case .proposeDownload(let proposal, let loras, let models, let without):
-                // The offer becomes a card (D60); the turn's request waits as its pending request (R28),
-                // with the pinned referent and agent-only note a pinned send carried.
-                let card = Self.downloadRecord(
-                    proposal: proposal, loras: loras, models: models, request: text,
+                // Only an edition's offered options resolve here (D60, D69). Its message (an offer card) may hold the
+                // request to run later, with the send-time view state kept beside it; with no message the plan runs
+                // without the offered options when it can.
+                let offer = AgentProposal(
+                    text: proposal, loras: loras, models: models, without: without, request: text,
                     referentImageID: turnReferentImageID, agentNote: turnAgentNote)
-                if card.items.isEmpty {
-                    // Defensive: an option that was not a shelf entry carries no card, so the request still runs.
-                    if let without { await queue(without, collectionID: collectionID, viewSnapshot: viewSnapshot) }
-                } else {
-                    if let record = await append(.download(card), collectionID: collectionID), let viewSnapshot {
+                if let body = await app.extensions.models.agentProposal?(offer) {
+                    if let record = await append(body, collectionID: collectionID), let viewSnapshot {
                         heldViewSnapshots[record.id] = viewSnapshot
                     }
+                } else if let without {
+                    await queue(without, collectionID: collectionID, viewSnapshot: viewSnapshot)
                 }
                 return
             case .invalid(let reason):
@@ -121,27 +121,6 @@ extension ChatModel {
                 working = retrying(context, reason: reason)
             }
         }
-    }
-
-    /// The `.download` record a `proposeDownload` resolution writes (D56): the offered models and shelf LoRAs it
-    /// names, still awaiting the user's answer, with their request kept to run when the downloads end (R28).
-    /// The referent and agent note of a pinned send wait beside it, so the resumed turn is the one the card
-    /// interrupted and not a bare resend (D59, D61).
-    static func downloadRecord(
-        proposal: String, loras: [AgentLoRAOption], models: [AgentModelOption], request: String,
-        referentImageID: UUID? = nil, agentNote: String? = nil
-    ) -> ChatDownload {
-        let modelItems = models.compactMap { option -> ChatDownloadItem? in
-            guard case .offered(let id, let name, let sizeBytes) = option.source else { return nil }
-            return ChatDownloadItem(kind: .model, id: id, name: name, sizeBytes: sizeBytes)
-        }
-        let loraItems = loras.compactMap { option -> ChatDownloadItem? in
-            guard case .shelf(let sha256, let name, let sizeBytes) = option.source else { return nil }
-            return ChatDownloadItem(kind: .lora, id: sha256, name: name, sizeBytes: sizeBytes)
-        }
-        return ChatDownload(
-            text: proposal, items: modelItems + loraItems, state: .offered, pendingRequest: request,
-            pendingReferentImageID: referentImageID, pendingAgentNote: agentNote)
     }
 
     /// Writes a message to the turn's collection and shows it while that collection is still current. The record is
@@ -241,24 +220,12 @@ extension ChatModel {
         return
     }
 
-    /// Chat needs the agent model and at least one image model it can use — installed, or offered for
-    /// download. When no model option exists, say whether the user should wait for a running download or
-    /// whether installs are off; pointing them at Image ▸ Models… in either case would mislead.
-    private func notReadyMessage(for text: String, context: AgentContext? = nil) -> ChatFailure {
-        let message: String
-        if context != nil {
-            if let active = app.browser.active,
-                app.browser.catalogModel(id: active.modelID)?.kind == .image
-            {
-                message = ChatCopy.imageModelDownloading
-            } else if app.installs == nil {
-                message = ChatCopy.imageInstallsUnavailable
-            } else {
-                message = ChatCopy.notReady
-            }
-        } else {
-            message = ChatCopy.notReady
-        }
+    /// Chat needs the agent model and at least one image model option. The edition may say more, for example that a
+    /// download is still running (D69); the core points at the Models folder.
+    private func notReadyMessage(for text: String, reason: ChatNotReadyReason) -> ChatFailure {
+        let message =
+            app.extensions.models.chatNotReadyText?(reason)
+            ?? (reason == .noAgentModel ? ChatCopy.notReady : ChatCopy.noImageModel)
         return ChatFailure(text: message, retryRequest: text)
     }
 

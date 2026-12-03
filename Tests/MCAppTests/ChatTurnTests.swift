@@ -1,6 +1,5 @@
 import Foundation
 import MCAgent
-import MCCatalog
 import MCEngine
 import MCFamilies
 import MCGeneration
@@ -87,7 +86,7 @@ private final class WriteGate: @unchecked Sendable {
             (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])?["model"] as? String
         }
         let loadIndex = try #require(
-            recorded.firstIndex { $0.path == "v1/load-model" && modelField($0.body) == BrowserFixture.agent.repo })
+            recorded.firstIndex { $0.path == "v1/load-model" && modelField($0.body) == agentModel })
         let chatIndex = try #require(recorded.firstIndex { $0.path == agentChatPath })
         #expect(loadIndex < chatIndex)
     }
@@ -207,7 +206,7 @@ private final class WriteGate: @unchecked Sendable {
         let harness = try await chatHarness(
             chat: { _, _ in planReply(generatePlan) },
             memoryTier: MemoryTier(physicalMemoryBytes: 16 << 30),
-            holdUnloads: [BrowserFixture.agent.repo])
+            holdUnloads: [agentModel])
         let chat = harness.model.chat!
 
         await chat.send(text: "a lighthouse")
@@ -282,68 +281,75 @@ private final class WriteGate: @unchecked Sendable {
         try await eventually { chat.phase == .idle }
     }
 
-    @Test func aShelfLoRAPlanOffersItsCard() async throws {
-        let catalog = Catalog(
-            schemaVersion: 1, sequence: 5, issuedAt: BrowserFixture.acceptedAt,
-            models: [BrowserFixture.alpha, BrowserFixture.enhancer, BrowserFixture.agent],
-            loraShelf: [shelfEntry(sha256: String(repeating: "b", count: 64), role: "realism", scale: 0.8)])
+    @Test func anEditionsOfferedLoRAPlanRecordsItsMessageAndTheHeldRequestReplays() async throws {
+        let offeredSHA = String(repeating: "b", count: 64)
         let harness = try await chatHarness(
-            script: chatImageNow, chat: { _, _ in planReply(shelfPlan) }, catalog: catalog)
+            script: chatImageNow,
+            chat: { number, _ in number == 1 ? planReply(shelfPlan) : planReply(generatePlan) })
         let chat = harness.model.chat!
+        // An edition offers one LoRA it can download (D60, D69) and turns a plan that names it into an offer card.
+        harness.model.extensions.models.agentLoRAOptions = { context in
+            [
+                AgentLoRAOption(
+                    key: "", modelKeys: context.modelKeys(family: "krea-2-turbo", variant: nil), about: "realism",
+                    triggerWords: ["realismlook"], usualScale: 0.8,
+                    source: .shelf(sha256: offeredSHA, name: "Realism", sizeBytes: 1_000))
+            ]
+        }
+        harness.model.extensions.models.agentProposal = { proposal in
+            .download(
+                ChatDownload(
+                    text: proposal.text,
+                    items: [ChatDownloadItem(kind: .lora, id: offeredSHA, name: "Realism", sizeBytes: 1_000)],
+                    state: .offered, pendingRequest: proposal.request))
+        }
 
         await chat.send(text: "a realistic fox")
         await chat.turnTask?.value
         try await eventually { chat.phase == .idle }
 
-        // The shelf LoRA resolves to a download offer (D60): the card offers it and the request waits on it, so
-        // nothing is generated yet.
+        // The request waits on the offer, so nothing is generated yet.
         #expect(try await jobCount(harness) == 0)
         guard chat.messages.count == 2, case .download(let card) = chat.messages[1].body else {
-            Issue.record("the turn did not record a download card")
+            Issue.record("the turn did not record the edition's message")
             return
         }
-        #expect(card.state == .offered)
-        #expect(
-            card.items == [
-                ChatDownloadItem(
-                    kind: .lora, id: String(repeating: "b", count: 64), name: "realism", sizeBytes: 1_000)
-            ])
         #expect(card.pendingRequest == "a realistic fox")
+
+        // The edition ends the offer and replays the held request as the turn it interrupted.
+        let started = await chat.replayHeldRequest(
+            HeldChatRequest(text: "a realistic fox", collectionID: harness.collectionID, messageID: chat.messages[1].id))
+        #expect(started)
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+
+        #expect(try await jobCount(harness) == 1)
+        // The held user text is not recorded twice.
+        let userTexts = chat.messages.filter { if case .userText = $0.body { true } else { false } }
+        #expect(userTexts.count == 1)
     }
 
-    @Test func aDownloadProposalRecordsItsOfferedItemsAndThePendingRequest() {
-        // An offered model leaves the proposal no fallback generation, so the offer itself is the turn's record
-        // (D56); the `.download` row keeps every item for the card layer to render and the request to run after.
-        let family = ModelFamily(
-            id: "fam", displayName: "Fam", architectures: ["fam_arch"],
-            sizeGrid: SizeGrid(multiple: 16, min: 256, max: 2048),
-            sizePresets: [ImageSize(width: 1024, height: 1024)], defaultSize: ImageSize(width: 1024, height: 1024),
-            steps: StepsCapability(defaultSteps: 8, min: 1, max: 40),
-            guidance: nil, supportsNegativePrompt: false)
-        let record = ChatModel.downloadRecord(
-            proposal: "Krea can paint that. Download it?",
-            loras: [
+    @Test func anOfferedLoRAPlanWithoutAProposalHookRunsWithoutTheOfferedLoRA() async throws {
+        let harness = try await chatHarness(script: chatImageNow, chat: { _, _ in planReply(shelfPlan) })
+        let chat = harness.model.chat!
+        harness.model.extensions.models.agentLoRAOptions = { context in
+            [
                 AgentLoRAOption(
-                    key: "l1", modelKeys: ["m2"], about: "realism", triggerWords: [], usualScale: 0.8,
-                    source: .shelf(sha256: String(repeating: "b", count: 64), name: "Realism", sizeBytes: 99))
-            ],
-            models: [
-                AgentModelOption(
-                    key: "m2", source: .offered(id: "krea-4bit", name: "Krea", sizeBytes: 8_000),
-                    family: family, guide: "Fast.")
-            ],
-            request: "a realistic fox")
+                    key: "", modelKeys: context.modelKeys(family: "krea-2-turbo", variant: nil), about: "realism",
+                    triggerWords: [], usualScale: 0.8,
+                    source: .shelf(sha256: String(repeating: "b", count: 64), name: "Realism", sizeBytes: 1_000))
+            ]
+        }
 
-        #expect(
-            record
-                == ChatDownload(
-                    text: "Krea can paint that. Download it?",
-                    items: [
-                        ChatDownloadItem(kind: .model, id: "krea-4bit", name: "Krea", sizeBytes: 8_000),
-                        ChatDownloadItem(
-                            kind: .lora, id: String(repeating: "b", count: 64), name: "Realism", sizeBytes: 99),
-                    ],
-                    state: .offered, pendingRequest: "a realistic fox"))
+        await chat.send(text: "a realistic fox")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+
+        let jobs =
+            try await harness.store.jobs(status: .done) + harness.store.jobs(status: .queued)
+            + harness.store.jobs(status: .running)
+        #expect(jobs.count == 1)
+        #expect(jobs.first?.request.loras?.isEmpty ?? true)
     }
 
     @Test func stopWhileGeneratingCancelsTheJob() async throws {
@@ -460,10 +466,8 @@ private final class WriteGate: @unchecked Sendable {
     }
 
     @Test func withoutTheAgentInstalledChatAnswersNotReady() async throws {
-        // Neither the catalog nor the engine has a language model, so the not-ready error still answers.
-        let harness = try await AppHarness.make(
-            models: [(kreaModel, "krea2_turbo")],
-            catalog: BrowserFixture.catalog)
+        // The engine lists no language model, so the not-ready error answers.
+        let harness = try await AppHarness.make(models: [(kreaModel, "krea2_turbo")])
         await harness.model.start()
         await harness.model.refreshModels()
         let chat = harness.model.chat!

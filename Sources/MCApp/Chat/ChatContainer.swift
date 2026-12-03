@@ -22,11 +22,11 @@ struct ChatContainer: View {
 
     private var chat: ChatModel { model.chat }
     private var heightCap: CGFloat { windowHeight * MCSize.chatUnfurledFraction }
-    /// The messages the panel renders. First-launch setup cards a pre-amendment build wrote stay in the
-    /// store but are never shown (D60, amended 2026-11-24); they still reconcile and resume held requests.
+    /// The messages the panel renders. A `.download` message shows only when the edition renders it (D69); without
+    /// a renderer the core shows none, so a library an edition wrote stays readable.
     private var visibleMessages: [ChatMessageRecord] {
         chat.messages.filter {
-            if case .download(let card) = $0.body { return !card.isSetup }
+            if case .download(let card) = $0.body { return model.extensions.models.chatOfferMessage?($0, card) != nil }
             return true
         }
     }

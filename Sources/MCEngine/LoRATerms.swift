@@ -31,3 +31,10 @@ public struct LoRATerms: Sendable, Equatable {
         one: "LoRA", many: "LoRAs", titleOne: "LoRA", titleMany: "LoRAs", place: "the LoRAs folder",
         restoreAdvice: "Put its file back")
 }
+
+/// An error whose user-facing text names LoRAs (D69). `AppModel.message(for:)` words any such error with the edition's
+/// terms, so an edition's own errors read the same way as the core's.
+public protocol LoRAWordedError: Error {
+    /// The plain reason, naming LoRAs with `terms`.
+    func message(_ terms: LoRATerms) -> String
+}

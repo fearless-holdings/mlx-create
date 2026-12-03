@@ -2,18 +2,16 @@ import Foundation
 import MCLibrary
 
 /// Chat readiness and the greeting (D60, amended 2026-11-24): Chat plans once the engine lists the agent
-/// model — image models are no longer required, since the agent sees the catalog's fitting models as
-/// download offers and proposes one when a request needs it. A conversation still empty when Chat first
-/// becomes ready gets the greeting, once. First-launch setup cards the old build posted stay in the store
-/// and keep reconciling, but nothing new is offered here.
+/// model. Image models are not required here: an edition may offer models the agent can propose to download (D69);
+/// without one a turn with no image model records the not-ready error. A conversation still empty when Chat first
+/// becomes ready gets the greeting, once.
 extension ChatModel {
     /// The defaults key recording that the greeting was posted: it is a first-launch touch, shown once.
     static let greetingDefaultsKey = "chatGreetingShown"
 
-    /// Chat can plan: the engine lists the agent model. An image model is not required — with none
-    /// installed the agent's options are the catalog's download offers, and a plan that names one becomes
-    /// a `.download` card whose Accept installs it.
-    var chatReady: Bool {
+    /// Chat can plan: the engine lists the agent model. An image model is not required here; a turn without one says
+    /// what is missing.
+    public var chatReady: Bool {
         app.agent?.engineModelID != nil
     }
 
@@ -49,22 +47,23 @@ extension ChatModel {
         }
     }
 
-    /// Runs after every successful `refreshModels()` (AE7): each card is reconciled against what the engine now
-    /// lists, the greeting is posted if Chat just became ready on an empty conversation, and a request a
-    /// finished card was holding runs as a new turn.
+    /// Runs after every successful `refreshModels()` (AE7): the edition brings its messages up to date, the greeting is
+    /// posted if Chat just became ready on an empty conversation, and a request the edition held runs as a new turn.
     func readinessDidChange() async {
-        await reconcileCards()
+        await reconcileMessages()
         await offerGreetingIfNeeded()
         await resumeHeldRequests()
     }
 
-    /// Reconciles each shown `.download` card against the current truth (R28, AE7). Runs on a refresh and on every
-    /// conversation load, so a card a relaunch left `.accepted` turns retryable instead of stuck. Cards a
-    /// pre-amendment build marked `isSetup` reconcile the same way; the view filters them out.
-    func reconcileCards() async {
-        for record in messages {
-            guard case .download(let card) = record.body else { continue }
-            await reconcile(record, card: card)
-        }
+    /// Lets the edition bring its recorded messages (offer cards) up to date (D69). Runs on a refresh and on every
+    /// conversation load. Nothing in the core.
+    func reconcileMessages() async {
+        await app.extensions.models.reconcileChatMessages?()
+    }
+
+    /// Lets the edition start a request it held back (D69). Runs whenever a turn, a job or a refresh ends. Nothing in
+    /// the core.
+    func resumeHeldRequests() async {
+        await app.extensions.models.resumeHeldChatRequests?()
     }
 }

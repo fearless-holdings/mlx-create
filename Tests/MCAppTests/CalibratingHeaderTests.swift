@@ -9,8 +9,8 @@ final class CalibratingHeaderTests {
     @Test func headerIsCalibratingWhileRenderingAndReturnsToItsPriorStateAfter() async throws {
         let harness = try await AppHarness.make(
             models: CalibrationTriggerTests.timedModels, script: CalibrationTriggerTests.succeeds,
-            catalog: CalibrationTriggerTests.timedCatalog, holdLoads: [CalibrationTriggerTests.timed.repo],
-            engineVersion: "1.0")
+            holdLoads: [CalibrationTriggerTests.timed],
+            engineVersion: "1.0", referenceTimings: CalibrationTriggerTests.timedReferences)
         await harness.model.start()
         await harness.model.refreshModels()
 

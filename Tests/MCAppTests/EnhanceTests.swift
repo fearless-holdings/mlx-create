@@ -1,5 +1,4 @@
 import Foundation
-import MCCatalog
 import MCEngine
 import MCEnhancer
 import MCLibrary
@@ -7,7 +6,8 @@ import Testing
 
 @testable import MCApp
 
-private let enhancerRepo = BrowserFixture.enhancer.repo
+/// A local language model without vision (D68): the enhancer, never the Chat agent.
+private let enhancerRepo = "org/enhancer"
 private let chatPath = "v1/chat/completions"
 private let gib: UInt64 = 1 << 30
 
@@ -45,7 +45,7 @@ private let heldImage: FakeEngine.Script = { _, _ in
     .init(status: 200, body: PNGFixture.sseHead(steps: 2), tail: PNGFixture.sseTail(width: 512, height: 512))
 }
 
-/// An app whose engine lists the bundled enhancer, with the enhancer installed through the browser's real install flow.
+/// An app whose engine lists Krea and a local language model, which Enhance runs on (D68).
 @MainActor
 private func enhancerHarness(
     script: @escaping FakeEngine.Script = AppHarness.idleEngine,
@@ -53,19 +53,10 @@ private func enhancerHarness(
     loaded: Set<String> = [],
     memoryTier: MemoryTier = .current
 ) async throws -> AppHarness {
-    let root = FileManager.default.temporaryDirectory.appending(path: "enhance-\(UUID().uuidString)")
-    let transport = ScriptedTransport(
-        modelsRoot: root.appending(path: "Models", directoryHint: .isDirectory), outcomes: [.completes])
     let harness = try await AppHarness.make(
-        models: [(id: kreaModel, architecture: "krea2_turbo"), (id: enhancerRepo, architecture: "gemma4")],
-        loaded: loaded, script: script, catalog: BrowserFixture.catalogWithEnhancer, transport: transport,
-        root: root, chat: chat, memoryTier: memoryTier)
-    // The install's rescan waits on the engine gate, which only opens once the app has started.
+        models: [(id: kreaModel, architecture: "krea2_turbo"), (id: enhancerRepo, architecture: "text-llm")],
+        loaded: loaded, script: script, chat: chat, memoryTier: memoryTier)
     await harness.model.start()
-    harness.model.browser.beginInstall(BrowserFixture.enhancer.id)
-    harness.model.license.accepted = true
-    harness.model.browser.confirmLicense()
-    await harness.model.browser.installTask?.value
     await harness.model.refreshModels()
     return harness
 }
@@ -474,9 +465,7 @@ private func generateOne(_ harness: AppHarness) async throws -> ImageSettings {
     @Test func aDisabledLoRAContributesNoTriggerWordsAndAnEnabledOneDoes() async throws {
         let harness = try await enhancerHarness(chat: { _, _ in chatReply("a misty lighthouse") })
         let model = await readyKrea(harness, prompt: "a lighthouse")
-        let lora = try await importLoRA(harness, .krea, name: "Chrome Skin")
-        try await harness.store.updateLoRA(id: lora.id, triggerWords: ["chromeskin"], notes: nil)
-        await model.refreshLoRALibrary()
+        let lora = try await importLoRA(harness, .krea, name: "Chrome Skin", triggerWords: ["chromeskin"])
         model.addToLoRAStack(id: lora.id)
         model.setLoRAWeight(id: lora.id, 0.8)
         model.setLoRAEnabled(id: lora.id, false)

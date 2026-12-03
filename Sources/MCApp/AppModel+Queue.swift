@@ -3,7 +3,7 @@ import MCEngine
 import MCGeneration
 import MCLibrary
 
-// Queue actions: cancel, retry, reorder, pause and the model browser entry.
+// Queue actions: cancel, retry, reorder, pause and the models window entry.
 extension AppModel {
     /// ⌘.: stops the work the visible mode owns — the chat turn in Chat, the running or selected job in Canvas and
     /// Gallery — so one mode's cancel never drops work the other is still doing (D54).
@@ -101,9 +101,10 @@ extension AppModel {
         queueJobs.filter(\.isDismissible).map(\.id)
     }
 
-    /// Opens the model browser sheet and refreshes its rows from the installer and the folders.
-    func openBrowser() {
-        isBrowserPresented = true
-        Task { await browser.refresh() }
+    /// Opens the edition's models window (D69). Does nothing in the core, which has none.
+    public func openModelsWindow() {
+        guard let window = extensions.models.modelsWindow else { return }
+        isModelsWindowPresented = true
+        if let opened = window.opened { Task { await opened() } }
     }
 }

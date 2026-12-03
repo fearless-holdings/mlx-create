@@ -1,5 +1,4 @@
 import Foundation
-import MCCatalog
 import MCEngine
 import MCEnhancer
 import MCGeneration
@@ -9,7 +8,7 @@ import MCLibrary
 public enum EnhanceStart: Equatable, Sendable {
     /// The run has begun. It waits for the image in progress, if any, then streams ahead of queued jobs (KTD5).
     case started
-    /// No enhancer is installed. U8 opens the install sheet. Nothing is sent to the engine.
+    /// No enhancer is installed. U8 hands the press to the edition, which may offer an install. Nothing is sent to the engine.
     case notInstalled
     /// The press cannot start now. `reason` is plain language for the card.
     case unavailable(reason: String)
@@ -118,13 +117,8 @@ extension AppModel {
         guard let model = selectedModel, ModelSelection.isSelectable(model), let family = model.family else {
             return .unavailable(reason: Self.noModelReason)
         }
-        let loras: [EnhancementLoRA]
-        do {
-            loras = try await enhancementLoRAs()
-        } catch {
-            return .unavailable(reason: message(for: error))
-        }
-        // The LoRA lookup awaited the store, so another press may have started a run meanwhile.
+        let loras = await enhancementLoRAs()
+        // The LoRA lookup may await the edition, so another press may have started a run meanwhile.
         guard !enhanceIsRunning else { return .unavailable(reason: Self.alreadyRunningReason) }
         switch PromptEnhancer.request(
             prompt: builtOn, family: family, negativePrompt: negativePrompt,
@@ -213,11 +207,11 @@ extension AppModel {
     }
 
     /// The LoRAs the next image would use (enabled, fitting, non-zero weight: the rows a job freezes), each with its
-    /// trigger words and creator example prompts (R8, R9). A local import has no source and contributes trigger words only.
-    private func enhancementLoRAs() async throws -> [EnhancementLoRA] {
+    /// trigger words and the creator's example prompts an edition supplies (R8, R9, D69).
+    private func enhancementLoRAs() async -> [EnhancementLoRA] {
         var contexts: [EnhancementLoRA] = []
         for row in loraStack where row.isUsed {
-            let examples = try await store.loraSource(loraID: row.id)?.examplePrompts ?? []
+            let examples = await extensions.loras.examplePrompts?(row.id) ?? []
             contexts.append(EnhancementLoRA(name: row.name, triggerWords: row.triggerWords, examplePrompts: examples))
         }
         return contexts

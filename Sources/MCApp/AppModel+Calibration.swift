@@ -1,5 +1,4 @@
 import Foundation
-import MCCatalog
 import MCGeneration
 
 /// The calibration targets the drain reads (KTD9). The executor is built before `AppModel` finishes its init, so it

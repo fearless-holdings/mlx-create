@@ -1,64 +1,41 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCGeneration
 import MCLibrary
-import MCModels
 import Testing
 
 @testable import MCApp
 
-/// Chat-mode test helpers (AE2–AE6): the agent installed through the browser's real install flow, chat replies framed
-/// as the engine's OpenAI-style SSE, and small readers over the recorded requests.
+/// Chat-mode test helpers (AE2–AE6): an engine that lists the local agent model, chat replies framed as the engine's
+/// OpenAI-style SSE, and small readers over the recorded requests.
 let agentChatPath = "v1/chat/completions"
 
-/// An app whose engine lists Krea and the chat agent, with the agent installed through the browser's real install
-/// flow (as `enhancerHarness` does for the enhancer). `script` answers image generations, `chat` answers chat calls.
+/// An app whose engine lists Krea and the local vision language model Chat uses as its agent (D68). `script` answers
+/// image generations, `chat` answers chat calls.
 @MainActor
 func chatHarness(
     script: @escaping FakeEngine.Script = AppHarness.idleEngine,
     chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
     loaded: Set<String> = [],
-    models: [(id: String, architecture: String)] = [
-        (kreaModel, "krea2_turbo"), (BrowserFixture.agent.repo, "gemma4"),
-    ],
-    catalog: Catalog = BrowserFixture.catalogWithAgent,
-    installAgent: Bool = true,
+    models: [(id: String, architecture: String)] = [(kreaModel, "krea2_turbo"), (agentModel, "gemma4")],
     /// Whether the first-launch greeting was already posted (D60). Harness conversations simulate an install
     /// the user has been using, so it defaults to shown; first-launch tests pass false.
     hasSeenGreeting: Bool = true,
-    transport: ScriptedTransport? = nil,
-    civitaiTransport: (any CivitaiTransport)? = nil,
-    civitaiFileTransport: (any CivitaiFileTransport)? = nil,
-    civitaiKeychain: (any CivitaiKeyStore)? = nil,
     memoryTier: MemoryTier = .current,
-    edition: Edition = Edition(catalog: nil, maxBatchCount: 4),
+    edition: Edition = Edition(maxBatchCount: 4),
     holdLoads: Set<String> = [],
     holdUnloads: Set<String> = [],
-    engineVersion: String? = nil
+    engineVersion: String? = nil,
+    referenceTimings: [String: ReferenceTiming] = [:]
 ) async throws -> AppHarness {
-    let root = FileManager.default.temporaryDirectory.appending(path: "chat-\(UUID().uuidString)")
-    let installTransport =
-        transport
-        ?? ScriptedTransport(
-            modelsRoot: root.appending(path: "Models", directoryHint: .isDirectory), outcomes: [.completes])
     let defaults = UserDefaults(suiteName: UUID().uuidString)!
     if hasSeenGreeting {
         defaults.set(true, forKey: ChatModel.greetingDefaultsKey)
     }
     let harness = try await AppHarness.make(
-        models: models, loaded: loaded, defaults: defaults, script: script, catalog: catalog,
-        transport: installTransport,
-        civitaiTransport: civitaiTransport, civitaiFileTransport: civitaiFileTransport,
-        civitaiKeychain: civitaiKeychain, root: root, chat: chat, memoryTier: memoryTier,
-        edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion)
-    // The agent is already installed — the state a real install leaves — so `start()` does not open the
-    // first-launch setup screen over the tests' conversations (D60); the screen itself is covered by
-    // ChatOnboardingTests.
-    if installAgent {
-        installTransport.publishFolder(InstallCoordinator.plan(for: BrowserFixture.agent))
-        try await harness.store.recordInstalledModel(BrowserFixture.agentRecord())
-        await harness.model.browser.refresh()
-    }
+        models: models, loaded: loaded, defaults: defaults, script: script, chat: chat, memoryTier: memoryTier,
+        edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion,
+        referenceTimings: referenceTimings)
     await harness.model.start()
     // Fills `engineModelIDs` and `models` so Chat reads as ready before the first turn.
     await harness.model.refreshModels()
@@ -127,18 +104,6 @@ func lastUserText(_ body: String) -> String? {
         .filter { $0["type"] as? String == "text" }
         .compactMap { $0["text"] as? String }
         .joined(separator: "\n")
-}
-
-/// One curated shelf entry on the `krea-2-turbo` family, for catalog fixtures that offer a downloadable LoRA.
-func shelfEntry(sha256: String, role: String, scale: Double) -> LoRAShelfEntry {
-    LoRAShelfEntry(
-        family: "krea-2-turbo", role: role,
-        source: LoRAShelfSource(
-            kind: .huggingface, repo: "org/\(role)", revision: String(repeating: "c", count: 40),
-            file: "\(role).safetensors"),
-        filename: "\(role).safetensors", sha256: sha256, sizeBytes: 1_000,
-        license: "Test license.", triggerWords: ["\(role)look"], testedScale: scale,
-        testedEngine: "v26.10.3")
 }
 
 /// The jobs of every status in the library, for "nothing was queued" checks.
