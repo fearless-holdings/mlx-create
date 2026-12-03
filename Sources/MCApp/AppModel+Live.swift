@@ -69,6 +69,7 @@ extension AppModel {
             engineVersion: bundledEngineVersion(), edition: edition, catalog: catalog, transport: downloader,
             catalogStore: catalogStore, previewStore: previewStore,
             civitaiTransport: URLSessionCivitaiTransport(userAgent: userAgent), civitaiKeychain: keychain)
+        model.extensions = edition.makeExtensions(model)
         Task { await model.start() }
         return model
     }
