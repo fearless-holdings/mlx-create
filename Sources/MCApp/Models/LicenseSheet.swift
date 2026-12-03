@@ -17,17 +17,11 @@ struct LicenseSheet: View {
                 commercialUse: pending.content.commercialUse,
                 summary: pending.content.summary,
                 url: pending.content.url,
-                modelName: pending.model.name,
-                notices: pending.notices,
                 // no token: the sheet's license-text cap, kept at the height it always was.
                 summaryMaxHeight: 180)
-            Text(
-                pending.notices.isEmpty
-                    ? "By choosing Accept and Download you accept the \(pending.content.licenseName)."
-                    : "By choosing Accept and Download you accept the \(pending.content.licenseName) and the notices above."
-            )
-            .font(.mcSupporting)
-            .fixedSize(horizontal: false, vertical: true)
+            Text("By choosing Accept and Download you accept the \(pending.content.licenseName).")
+                .font(.mcSupporting)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel") {

@@ -74,16 +74,8 @@ struct PendingLicense: Equatable {
         }
     }
 
-    /// An always-on LoRA the app applies to this model's family, with the license its author published (D45). Shown on
-    /// this screen only (D46).
-    struct Notice: Equatable {
-        let name: String
-        let license: String
-    }
-
     let model: CatalogModel
     let content: Content
-    let notices: [Notice]
 }
 
 /// The license prompt the model browser and the generation panel share (U8). `AppModel` owns the one instance, so an
@@ -379,11 +371,9 @@ final class ModelBrowserModel {
         catalog?.models.first { $0.kind == kind }
     }
 
-    /// The license screen for `model`, with the always-on LoRAs the app applies to its family (D45). The Chat card's
-    /// detail view reads the same data (D60), which is why this is internal.
+    /// The license screen for `model`. The Chat card's detail view reads the same data (D60), which is why this is internal.
     func pendingLicense(for model: CatalogModel) -> PendingLicense {
-        let notices: [PendingLicense.Notice] = []
-        return PendingLicense(model: model, content: .init(model.license), notices: notices)
+        PendingLicense(model: model, content: .init(model.license))
     }
 
     /// Starts `modelID`'s install as a license Confirm would, without presenting the sheet (KTD15): the Chat download

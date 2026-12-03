@@ -496,7 +496,7 @@ private func cardBody(_ chat: ChatModel, id: Int64? = nil) -> ChatDownload? {
         let loraDetail = try #require(chat.downloadDetail(for: loraItem))
         #expect(loraDetail.licenseText == "The entry's license.")
         #expect(loraDetail.licenseName == nil && loraDetail.licenseVersion == nil)
-        #expect(loraDetail.commercialUse == nil && loraDetail.notices.isEmpty)
+        #expect(loraDetail.commercialUse == nil)
 
         #expect(chat.downloadDetail(for: ChatDownloadItem(kind: .model, id: "gone", name: "Gone", sizeBytes: 1)) == nil)
     }
