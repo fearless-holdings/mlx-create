@@ -22,6 +22,8 @@ enum ChatCopy {
     static let agentNotLoaded = "The chat model couldn't be loaded. Try again."
     /// The first line of a fresh install's conversation (D60).
     static let greeting = "Hi. Tell me what picture you want and I'll make it."
+    /// The app-authored note under a result whose several-picture plan the edition capped (D68).
+    static let onePicturePerRequest = "This edition makes one picture per request."
 
     /// A card's install did not finish — the user cancelled it or the app quit mid-download. Accept retries it.
     static let downloadInterrupted = "The download was interrupted."

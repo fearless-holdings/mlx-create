@@ -34,6 +34,11 @@ struct ChatMessageRow: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if let note = result.note {
+                    Text(note)
+                        .font(.mcSupporting)
+                        .foregroundStyle(.secondary)
+                }
                 // The completion line is derived from the job's state, never stored, so it survives a relaunch (P06).
                 if case .done(let count) = chat.resultState(for: message) {
                     MCStatusText(.success, count <= 1 ? "Done" : "\(count) images ready")

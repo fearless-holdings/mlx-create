@@ -68,6 +68,7 @@ struct SessionStepRecord: Codable {
     struct SessionMessage: Codable {
         var kind: String
         var text: String
+        var note: String?
     }
 
     struct SessionJob: Codable {
@@ -237,7 +238,9 @@ final class ChatSession {
     /// The messages appended since `before` was taken, as `[kind, short text]` pairs for the record.
     func newMessages(since before: Set<Int64>) -> [SessionStepRecord.SessionMessage] {
         chat.messages.filter { !before.contains($0.id) }.sorted { $0.id < $1.id }.map {
-            SessionStepRecord.SessionMessage(kind: $0.body.kind, text: Self.shortText(of: $0.body))
+            var note: String?
+            if case .result(let result) = $0.body { note = result.note }
+            return SessionStepRecord.SessionMessage(kind: $0.body.kind, text: Self.shortText(of: $0.body), note: note)
         }
     }
 

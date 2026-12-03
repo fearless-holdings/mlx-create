@@ -150,6 +150,14 @@ struct ChatRealEngineSessionTests {
             let job = try #require(turn.job, "step 3 queued no job")
             #expect(job.status == .done)
             #expect(job.batchCount == 1, "community edition must clamp a multi-image request to one image")
+            #expect(turn.record.missText == nil, "an edition-capped plan must not produce a count miss")
+            let resultBody = try #require(turn.result?.body)
+            if case .result(let stepResult) = resultBody {
+                #expect(stepResult.note == ChatCopy.onePicturePerRequest)
+            } else {
+                Issue.record("step 3 did not leave a result message")
+            }
+            #expect(!turn.record.phasesSeen.contains("checking"), "an edition-capped plan must skip the picture check")
             record.steps[record.steps.count - 1].notes.append(
                 "reviewRan=\(turn.record.phasesSeen.contains("checking"))")
         }

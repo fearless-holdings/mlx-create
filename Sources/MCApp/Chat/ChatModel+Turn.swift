@@ -200,7 +200,10 @@ extension ChatModel {
                 // already running can claim it meanwhile, so this does not wait for `startDraining`. A `.result`
                 // already written when Stop lands shows the job as stopped.
                 try Task.checkCancellation()
-                await append(.result(ChatResult(text: generation.text, jobID: job.id)), collectionID: collectionID)
+                let note =
+                    generation.requestedCount > generation.draft.batchCount ? ChatCopy.onePicturePerRequest : nil
+                await append(
+                    .result(ChatResult(text: generation.text, jobID: job.id, note: note)), collectionID: collectionID)
                 try Task.checkCancellation()
             } catch is CancellationError {
                 try? await app.executor.cancel(job.id)

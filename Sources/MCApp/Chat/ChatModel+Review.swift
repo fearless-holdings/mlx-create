@@ -14,7 +14,8 @@ extension ChatModel {
         defer { followedFromCurrentTurn = false }
         guard followedFromCurrentTurn, let job = resultJobs[jobID],
             job.batchCount == 1, (resultCounts[jobID] ?? 0) == 1,
-            let agentModelID = app.agent?.engineModelID, !app.engineFailed, isNewestResult(jobID)
+            let agentModelID = app.agent?.engineModelID, !app.engineFailed,
+            let result = newestResult(jobID: jobID), result.note == nil
         else { return }
         beginChecking(jobID)
         let request = turnUserText ?? ""
@@ -49,10 +50,10 @@ extension ChatModel {
         await send(text: miss.fixRequest, referentImageID: referentID)
     }
 
-    /// Whether `jobID`'s `.result` is the conversation's newest message.
-    private func isNewestResult(_ jobID: UUID) -> Bool {
-        guard let record = messages.last, case .result(let result) = record.body else { return false }
-        return result.jobID == jobID
+    /// `jobID`'s `.result` when it is the conversation's newest message.
+    private func newestResult(jobID: UUID) -> ChatResult? {
+        guard let record = messages.last, case .result(let result) = record.body else { return nil }
+        return result.jobID == jobID ? result : nil
     }
 
     /// The check itself: the image's JPEG and the user's request, answered as `{match, issue}` inside the same lease
@@ -68,9 +69,7 @@ extension ChatModel {
         guard let image = (try? await app.store.images(jobID: jobID))?.last,
             let jpeg = await ChatJPEG.make(fileURL: app.fileURL(for: image))
         else { return }
-        let request = AgentReview.request(
-            userRequest: userRequest, jpeg: jpeg, agentModelID: agentModelID,
-            onePicturePerRequest: app.edition.maxBatchCount == 1)
+        let request = AgentReview.request(userRequest: userRequest, jpeg: jpeg, agentModelID: agentModelID)
         let client = app.client
         let reply: String
         do {
