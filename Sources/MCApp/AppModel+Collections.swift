@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 import MCLibrary
 
 /// Collections (D35): which one the app shows, switching to it, creating, renaming, deleting and moving images between

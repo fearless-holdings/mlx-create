@@ -1,6 +1,6 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCFamilies
 import MCLibrary
 
 /// One LoRA file under `MLXC_CONTRACT_LORA_DIR`, with the family its safetensors header says it fits. The header

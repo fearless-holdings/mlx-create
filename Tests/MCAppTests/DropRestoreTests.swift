@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 import MCGeneration
 import MCLibrary
 import Testing

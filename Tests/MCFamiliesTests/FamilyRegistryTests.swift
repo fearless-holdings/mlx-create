@@ -1,6 +1,6 @@
 import Testing
 
-@testable import MCCatalog
+@testable import MCFamilies
 
 @Suite struct FamilyRegistryTests {
     @Test func kreaPresetsLieOnItsGridAndNormalizeRoundsUp() throws {

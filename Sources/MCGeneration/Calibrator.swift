@@ -1,6 +1,7 @@
 import Foundation
 import MCCatalog
 import MCEngine
+import MCFamilies
 
 /// The model one calibration run times, with the reference timing the catalog pins for it (KTD8).
 public struct CalibrationTarget: Sendable, Equatable {

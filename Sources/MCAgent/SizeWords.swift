@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 
 /// The size words the chat agent's schema offers, mapped onto a family's `sizePresets` (plan KTD3). The LLM picks a word
 /// and the resolver turns it into a preset — the words stay stable even as families change their grids.

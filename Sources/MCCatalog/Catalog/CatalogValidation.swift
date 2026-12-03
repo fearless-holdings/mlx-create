@@ -1,4 +1,5 @@
 import Foundation
+import MCFamilies
 
 /// Why a catalog or its signature was rejected. Loader code treats every case as "candidate ignored".
 public enum CatalogError: Error, Equatable, Sendable {

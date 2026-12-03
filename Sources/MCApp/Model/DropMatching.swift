@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 import MCGeneration
 
 /// Pure rules for fitting a dropped image's size and model to the composer (drop-to-restore, D38).

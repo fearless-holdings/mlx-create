@@ -1,6 +1,6 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCFamilies
 import MCLibrary
 
 /// Putting a stored image's settings back into the composer (D37).

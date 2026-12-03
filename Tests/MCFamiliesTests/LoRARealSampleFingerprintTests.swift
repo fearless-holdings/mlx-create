@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import MCCatalog
+@testable import MCFamilies
 
 /// Tensor names and shapes read from the headers of public sample LoRAs over HTTP range requests (header
 /// only; each fixture's `source` names the file). Fixtures keep every module name once, plus the first

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import MCCatalog
+@testable import MCFamilies
 
 @Suite struct ModelFamilyRecordTests {
     @Test func everyBundledRecordIsInternallyConsistent() throws {

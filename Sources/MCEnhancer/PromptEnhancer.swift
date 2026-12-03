@@ -1,6 +1,6 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCFamilies
 
 /// One active LoRA as the enhancer sees it: its trigger words and the creator example prompts from its source. The
 /// caller passes only the active LoRAs the engine can apply.

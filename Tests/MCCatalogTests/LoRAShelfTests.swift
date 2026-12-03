@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import MCCatalog
+@testable import MCFamilies
 
 /// The signed shelf (D43, D44): the wire shape, the empty-array omission, and the validator's shelf rules.
 @Suite struct LoRAShelfTests {

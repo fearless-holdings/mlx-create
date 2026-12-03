@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 import Testing
 
 @testable import MCAgent

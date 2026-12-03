@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 import MCGeneration
 
 /// Pure rules for choosing a model and fitting the composer to its family (R7, R9, R10).

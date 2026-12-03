@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 
 extension AppModel {
     /// The family Enhance writes for: the selected model's family when the model is selectable, else nil (U8).

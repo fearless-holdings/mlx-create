@@ -1,6 +1,6 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCFamilies
 import Testing
 
 /// Probes that do not depend on a family. The raw value is the probe id in `docs/lld/engine-contract.md` §4.

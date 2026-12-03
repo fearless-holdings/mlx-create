@@ -1,6 +1,6 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCFamilies
 
 /// An image model the engine reports, matched against the verified family records (R9, R10).
 public struct InstalledModel: Sendable, Equatable {

@@ -1,6 +1,7 @@
 import Foundation
 import MCCatalog
 import MCEngine
+import MCFamilies
 import MCGeneration
 import Testing
 

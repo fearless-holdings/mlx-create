@@ -1,5 +1,6 @@
 import Foundation
 import MCCatalog
+import MCFamilies
 
 /// Paths, validation, manifest and publish for staged installs (plan KTD5). Pure rules run before any request.
 enum InstallStaging {
