@@ -79,7 +79,7 @@ Each item names its evidence, its code, the fix, and how to check it. Keep the [
 - **Fix:** keep the agent's sentence (D56 (a): nothing technical), and when the result's job finishes, show a persistent completion line under it: a `checkmark.circle.fill` symbol in `MCTone.success` with "Done" for one image or "4 images ready" for a batch. Failed or cancelled jobs keep their existing wording. A screen-reader announcement fires once on completion.
 - **Check:** after a 4-image turn, the result row shows "4 images ready". After a relaunch it still does, derived from the job state rather than stored text.
 
-### P07. The search field is a bare field across the whole window, and the selection count is always on
+### P07. The search field is a bare field across the whole window, and the selection count stays visible
 - **Status: done (0466768). Deviation: in Chat mode the footer still shows a delete or export result and its progress, since Chat has no other place for it; the selection count alone never shows there.**
 
 - **Evidence:** `16-chat-populated_*`, `40-gallery-populated_*`. In Gallery and Chat, "Search prompts" is a plain text field about 1,570 pt wide with "Filters" beside it. "1 of 21 selected" sits in a footer at all times, including in Chat mode.

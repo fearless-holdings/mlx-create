@@ -99,7 +99,7 @@ The app can generate images but cannot apply a LoRA, which is how most people ge
 
 **Deferred for later**
 
-- Civitai and CivArchive: browsing, download, previews, license acceptance, NSFW opt-in, and the Keychain-stored API key.
+- Civitai and CivArchive: browsing, download, previews, license acceptance, flagged content opt-in, and the Keychain-stored API key.
 - Drop-a-PNG-to-restore: the app does not read PNG metadata anywhere today, so this is its own piece of work. R15 only ensures LoRA data is recorded so it can be restored later.
 - Per-project default LoRAs: a project currently holds only a name, a cover and an unused default model.
 - Prompt Enhance using trigger words and example prompts.

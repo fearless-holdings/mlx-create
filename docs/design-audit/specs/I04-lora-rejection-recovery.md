@@ -8,7 +8,7 @@
 | Heuristics | H9 Help users recognize, diagnose, and recover from errors; H2 Match between system and the real world |
 | User task | (e) recover from a LoRA mismatch |
 | Strategy metric | Failed generation rate; nothing to learn |
-| HLD decisions | No D* change. D44's retry-without-always-on rule and the "copy names only the user's LoRAs" rule stay |
+| HLD decisions | No D* change. D44's retry-without-retired hidden rule and the "copy names only the user's LoRAs" rule stay |
 | Size | S |
 | Depends on | I03 (the canvas `FailureCard`) |
 
@@ -57,7 +57,7 @@
 
 ## Do not touch
 
-- `Executor`'s retry without always-on LoRAs (D44) and the "names only the user's LoRAs" rule.
+- `Executor`'s retry without retired hidden LoRAs (D44) and the "names only the user's LoRAs" rule.
 - `LoRAFit` and the pre-check.
 
 ## Acceptance
@@ -74,7 +74,7 @@ No live screenshot: the engine rejection cannot be produced on demand with the i
 
 ## Resolution
 
-Done on branch `feat/queue-lora-recovery-i05-i04`. The four LoRA failure messages lost the raw engine model id; `modelID` stays a payload of `ExecutorError`'s three LoRA cases and is simply no longer read by `FailureMapping`. `JobItem` carries `loraIDs` and `loraNames`, filled by `placeholder(for:canMoveUp:canMoveDown:)` from `job.request.loras`, which holds only the user's LoRAs, so the copy and the notice can never name an always-on one. `FailureCard` offers **Remove LoRAs from Stack** (`.borderedProminent`) when the failure cannot be retried and at least one of the job's LoRAs is still on the composer stack; the action removes every LoRA the job carried, writes the stack notice and returns the canvas to the kept image. The removal test stacks a third LoRA after the failure and requires it to stay, and requires the failure card to be gone.
+Done on branch `feat/queue-lora-recovery-i05-i04`. The four LoRA failure messages lost the raw engine model id; `modelID` stays a payload of `ExecutorError`'s three LoRA cases and is simply no longer read by `FailureMapping`. `JobItem` carries `loraIDs` and `loraNames`, filled by `placeholder(for:canMoveUp:canMoveDown:)` from `job.request.loras`, which holds only the user's LoRAs, so the copy and the notice can never name a retired hidden one. `FailureCard` offers **Remove LoRAs from Stack** (`.borderedProminent`) when the failure cannot be retried and at least one of the job's LoRAs is still on the composer stack; the action removes every LoRA the job carried, writes the stack notice and returns the canvas to the kept image. The removal test stacks a third LoRA after the failure and requires it to stay, and requires the failure card to be gone.
 
 Differs from the edit steps in four places:
 

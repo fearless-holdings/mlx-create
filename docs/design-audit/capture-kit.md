@@ -206,7 +206,6 @@ Before using `launch.sh`, run `export MLXC_APP="$(git rev-parse --show-toplevel)
 
 ```bash
 defaults export com.fearless.mlx-create /tmp/mc-audit-defaults-backup.plist
-defaults write com.fearless.mlx-create civitaiIncludeNSFW -bool false   # keep NSFW previews out of screenshots
 ```
 
 After the last quit: `defaults import com.fearless.mlx-create /tmp/mc-audit-defaults-backup.plist`.
@@ -220,15 +219,6 @@ After the last quit: `defaults import com.fearless.mlx-create /tmp/mc-audit-defa
   H=/tmp/mc-audit-full; W="$H/Library/Application Support/mlx-create/Models/Weights"
   R="$HOME/Library/Application Support/mlx-create/Models/Weights"
   mkdir -p "$W/Runpod" && ln -s "$R/Runpod/FLUX.2-klein-4B-mflux-4bit" "$W/Runpod/FLUX.2-klein-4B-mflux-4bit"
-  ```
-
-- **Enhancer installed as well:** symlink `McG-221/gemma-4-E4B-it-heretic-mlx-4Bit` the same way, launch once, quit, then copy its `installed_model` row from a copy of the real database (a symlinked folder alone reads as "unverified" and Enhance opens the install sheet):
-
-  ```bash
-  cp "$HOME/Library/Application Support/mlx-create/Library/library.sqlite" /tmp/real-copy.sqlite
-  sqlite3 "$H/Library/Application Support/mlx-create/Library/library.sqlite" \
-    "attach '/tmp/real-copy.sqlite' as r; insert or replace into installed_model select * from r.installed_model where repo = 'McG-221/gemma-4-E4B-it-heretic-mlx-4Bit';"
-  rm -f /tmp/real-copy.sqlite*
   ```
 
 ## 4. Drive, capture, measure

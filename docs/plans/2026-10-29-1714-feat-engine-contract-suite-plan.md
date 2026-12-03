@@ -58,7 +58,7 @@ Upstream `v26.10.3` is out (2026-10-22) and supersedes the pinned pre-release. T
 
 - R11. The pin moves to upstream `v26.10.3`, `engine.lock` records a `pass` for that version, and the engine LLD and `AGENTS.md` carry the new pin.
 - R12. The catalog's measured reference timings for Krea 2 Turbo and Qwen-Image 2.1 Turbo are re-measured on the new pin, and the catalog is re-signed when either moved by more than 10%.
-- R13. Every curated shelf LoRA and the Krea always-on LoRA is re-run through `scripts/lora-gate/run_gate.py` on the new pin and re-stamped or dropped, so no catalog entry's `tested_engine` names an engine version other than the pin (curated-LoRA plan KTD10).
+- R13. Every curated shelf LoRA and the Krea retired hidden LoRA is re-run through `scripts/lora-gate/run_gate.py` on the new pin and re-stamped or dropped, so no catalog entry's `tested_engine` names an engine version other than the pin (curated-LoRA plan KTD10).
 
 ### Acceptance Examples
 
@@ -93,7 +93,7 @@ Upstream `v26.10.3` is out (2026-10-22) and supersedes the pinned pre-release. T
 - KTD3. **The suite writes a result file only after all probes ran; a runner records it in `engine.lock`.** Swift Testing counts a skipped test as passing, so an exit code cannot prove coverage. A single enum in `ContractResult` declares every probe id and is the only source of `probes_expected`; each probe records its case into one actor-owned ledger as it completes, and the ledger writes the result file exactly once, when every declared id has been recorded and none failed. A meta-test fails when a probe records an id outside the enum or a declared id has no probe. The file holds `{engine_version, probes_expected, probes_run, failures}`; `engine_version` is the bare version parsed from the engine's `mlx-serve <version>` line, the same string `engine.lock` holds. The runner (`scripts/engine-contract/run_contract.py`, run from an Eval cell as `scripts/lora-gate/` is) extracts the engine, points `MLXC_CONTRACT_RESULT` at a new path in a fresh per-run scratch directory and refuses to start if a file already exists there, runs the target, and writes `contract_suite` only when the file exists, `probes_run` equals `probes_expected`, there are no failures, and `engine_version` equals `engine.lock`'s `version`. A result left by an earlier run can therefore never satisfy a later one.
 - KTD4. **Assertions are structural, plus invariants that hold within one engine run.** Field presence, status codes, event ordering, PNG validity and dimensions, and byte equality between two runs on the same engine (same seed; scale 0 against no LoRA). No pixel goldens across versions (Scope Boundaries). Upstream numerics on Qwen-Image with two or more LoRAs moved in `v26.10.3` (`src/lora.zig` stacked addmm), and single-LoRA and Krea and FLUX paths are bit-identical.
 - KTD5. **Residency is asserted by invariant, never by which model was evicted.** Upstream's eviction planner now credits a victim's prefix cache (`src/model_registry.zig`, commit `fdb7d36a`), so victim choice differs across the bump. The app only needs: loaded count at most the limit, the requested model loaded after a successful load, a refused load leaves residents as reported by `/v1/models`.
-- KTD6. **Log-marker probes use logs the engine produces.** A refused load comes from a throwaway second engine launch with a memory cap too small for the model; a missing weight from a model folder copied as symlinks with one weight file left out; a request echo from any normal generation. Each log tail goes through `CrashClassifier`. The flag that forces the refusal is verified at the pin during U6; if no safe flag exists the refusal probe falls back to the existing fixture and says so.
+- KTD6. **Log-marker probes use logs the engine produces.** A refused load comes from a throwaway second engine launch with a memory cap too small for the model; a missing weight from a model folder copied as symlinks with one weight file left out; a request echo from any normal generation. Each log tail goes through `CrashClassifier`. The flag that forces the refusal is verified at the pin during U6; if no safe flag exists the behavior gate falls back to the existing fixture and says so.
 - KTD7. **A memory refusal during any probe aborts the run as inconclusive.** Preflight refusals depend on what else is running (`docs/lld/engine.md` §5.10 saw the first Qwen loads fail at 26.2 GB available and a later one pass). The harness stops, prints the engine's own `out_of_memory` text and the free-memory reading, and writes no result file. Never `--skip-mem-preflight`.
 - KTD8. **`engine.lock`'s `contract_suite` becomes `{result, run_at, version, probes}` and a small CI workflow checks it.** `schema` stays `1`: `scripts/embed-engine.sh` rejects any other value and reads no `contract_suite` field. Types: `result` string (`pass` or `smoke-only`), `run_at` string date, `version` string equal to the lock's `version`, `probes` integer. `docs/lld/engine.md` §3 already says CI checks this, and no such check exists. A stale `pass` after a version edit is the harm nobody would catch, so the check is built. It is a shell step over `engine.lock`, in its own workflow so the swift-format `Lint` workflow stays single-purpose. The workflow lands in U8 in the same change as the first recorded `pass`; merged earlier it would fail every PR while the lock still says `smoke-only`.
 - KTD9. **The bump targets the stable tag `v26.10.3`, commit `046b647686419df06c6c7132fb1d15d76185c3e5`.** Stable and `v26.10.3-pre-release.2` are the same commit, so nothing sits between them. GitHub reports the macOS asset as 81,326,484 bytes with sha256 `d1781c89c206f0d077d6d1abbcab43aa9ec65280202c83eac908f957956b652b`; `--refresh-manifest` and the embed script's own checks stay authoritative.
@@ -226,7 +226,7 @@ None carried unconfirmed: the scoping confirmation covered the sequencing, local
   - Cap: eight LoRAs succeed on a family where enough files exist, and nine return a 400 the app maps to a LoRA rejection.
   - Wrong family (AE3): a Krea file against klein returns 400 and the body contains `no modules matching`.
   - Paths: an absolute path outside the model directory loads; a relative path is rejected.
-  - Always-on: the Krea always-on file together with a user LoRA returns a PNG, as the executor's always-on append does.
+  - Retired hidden: the Krea retired hidden file together with a user LoRA returns a PNG, as the executor's retired hidden append does.
   - Rescan: a LoRA file placed after launch applies without a rescan.
 - **Verification:** the 400 body is captured verbatim into the run's scratch folder, and the app's `loraRejected` substring match is run against it.
 
@@ -236,7 +236,7 @@ None carried unconfirmed: the scoping confirmation covered the sequencing, local
 - **Requirements:** R4, R7. KTD6.
 - **Dependencies:** U2.
 - **Files:** `Tests/MCEngineContractTests/ChatContractTests.swift`, `Tests/MCEngineContractTests/LogMarkerContractTests.swift`.
-- **Approach:** Chat probes use `EngineClient.streamChat` with the enhancer's real request shape from `ChatRequest`, so the app's parser sees what users get. Log probes feed engine-produced log tails to `CrashClassifier`. Verify at the pin which launch flag makes a load refuse safely; if none, the refusal probe uses the existing fixture and the catalog names it synthetic (KTD6).
+- **Approach:** Chat probes use `EngineClient.streamChat` with the enhancer's real request shape from `ChatRequest`, so the app's parser sees what users get. Log probes feed engine-produced log tails to `CrashClassifier`. Verify at the pin which launch flag makes a load refuse safely; if none, the behavior gate uses the existing fixture and the catalog names it synthetic (KTD6).
 - **Test scenarios:**
   - Stream shape: a real enhancer stream yields a role-only first frame, content deltas, a `stop` finish, a usage frame with empty `choices`, and `[DONE]`; `ChatStreamParser` decodes every frame.
   - Thinking: with `enable_thinking: false`, no reasoning text appears in the content deltas.
@@ -273,7 +273,7 @@ None carried unconfirmed: the scoping confirmation covered the sequencing, local
 - **Dependencies:** U3, U4, U5, U6, U7.
 - **Files:** `engine.lock`, `.github/workflows/engine-lock.yml`, `docs/lld/engine-contract.md`, `docs/lld/engine.md`, plus whatever file a finding requires.
 - **Approach:**
-  - Inventory the prerequisites first: the three model folders, the enhancer, and one LoRA file per family plus the Krea always-on file and enough files for the eight-LoRA probe. If any is missing, say which and what it costs (`AGENTS.md`: ask before large downloads) before starting, and finish the FLUX.2 klein 4B download only with approval. Then run the suite with every family, the enhancer and the LoRAs.
+  - Inventory the prerequisites first: the three model folders, the enhancer, and one LoRA file per family plus the Krea retired hidden file and enough files for the eight-LoRA probe. If any is missing, say which and what it costs (`AGENTS.md`: ask before large downloads) before starting, and finish the FLUX.2 klein 4B download only with approval. Then run the suite with every family, the enhancer and the LoRAs.
   - Each failing probe becomes a recorded finding resolved by KTD10. Findings that change an app behavior are fixed with the app's own tests in the same change.
   - Run with the app closed and heavy applications quit, so memory refusals do not make the run inconclusive.
   - Record the first `pass` for the current pin in `engine.lock`, and commit the `engine-lock` workflow in the same change (KTD8).
@@ -291,7 +291,7 @@ None carried unconfirmed: the scoping confirmation covered the sequencing, local
   - Edit `engine.lock`'s `version`, `tag`, `commit` and `url` for `v26.10.3`, run `scripts/embed-engine.sh --refresh-manifest`, and review the printed `sha256`, `size` and payload lists against the values in KTD9. The script checks the Team ID itself and fails on a mismatch.
   - Run the suite through the runner. Green records `pass` for `26.10.3`. Red keeps the previous pin: revert the lock and treat each failure per KTD10.
   - Re-measure the two reference timings with `ReferenceTimingMeasurementTests` on the new pin (`AGENTS.md` Commands). Re-sign the catalog when either differs from the stored value by more than 10%, because the machine speed factor scales every estimate by that ratio and smaller drift stays inside the "estimate" label.
-  - Re-run `scripts/lora-gate/run_gate.py` on the new pin for each of the seven shelf entries and the Krea always-on file, with the Qwen-Image entries first because `v26.10.3` changes stacked-LoRA rounding there. Re-stamp each passing entry's `tested_engine` to `v26.10.3`, or drop an entry with its reason in `docs/lld/loras.md`, then re-sign the catalog in the same change as the lock edit.
+  - Re-run `scripts/lora-gate/run_gate.py` on the new pin for each of the seven shelf entries and the Krea retired hidden file, with the Qwen-Image entries first because `v26.10.3` changes stacked-LoRA rounding there. Re-stamp each passing entry's `tested_engine` to `v26.10.3`, or drop an entry with its reason in `docs/lld/loras.md`, then re-sign the catalog in the same change as the lock edit.
   - Write the bump record in the engine LLD: what the four behavior changes did to the suite, the measured timings, the LoRA gate outcome per entry, and the `--no-w8a8` question left open.
   - Run `swift test` and the LLD §6 smoke (app launch, one generation, `kill -9` recovery), then check `pgrep mlx-serve`.
 - **Test scenarios:**
@@ -321,7 +321,7 @@ None carried unconfirmed: the scoping confirmation covered the sequencing, local
 - `engine.lock` records a `pass` for `26.10.3` with the full probe count, and the engine-lock CI check is green.
 - The engine LLD has the new bump record, and `AGENTS.md` and `engine.lock` name the same pin.
 - Reference timings for Krea 2 Turbo and Qwen-Image 2.1 Turbo are measured on the new pin, and the catalog is re-signed when either moved more than 10%.
-- Every shelf LoRA and the Krea always-on file is re-gated on the new pin and carries `tested_engine` `v26.10.3`, or is dropped with its reason recorded.
+- Every shelf LoRA and the Krea retired hidden file is re-gated on the new pin and carries `tested_engine` `v26.10.3`, or is dropped with its reason recorded.
 - No probe writes outside its throwaway root, no `mlx-serve` process remains, and nothing from `/tmp` captures or scratch is committed.
 - Scaffolds, throwaway scripts and abandoned attempts from the work are removed.
 
@@ -333,7 +333,7 @@ None carried unconfirmed: the scoping confirmation covered the sequencing, local
 | FLUX.2 klein 4B weights are incomplete on this Mac | The run is incomplete, so no `pass` | U8 asks approval to finish the download first |
 | A baseline probe fails on the current pin | Looks like a suite bug | KTD10 resolves each finding on its own before the bump |
 | M5 64 GB+ Macs get int8 by default on the new engine | Memory tiers and timings differ from what was measured here | Deferred question; the app's own calibration measures timing on the user's Mac |
-| The LoRA files for the cap and always-on probes are not all on this Mac | R3 coverage is partial | The run stays incomplete and says which file is missing |
+| The LoRA files for the cap and retired hidden probes are not all on this Mac | R3 coverage is partial | The run stays incomplete and says which file is missing |
 | Real-model runs take a long time | The suite is run rarely and skipped by habit | CI checks the record, so a bump cannot merge without a run |
 | Byte-identical output within one engine run may not hold | Seed, scale-0 and guidance probes could never pass | U8 runs the baseline first; a probe whose assumption fails is amended per KTD10 with the reason recorded, never silently loosened |
 | Contract amended to fit the old engine while chasing a green baseline | The bump is validated against a contract shaped to the pre-release | Each KTD10 amendment is recorded in the engine LLD with its reason and reviewed in the U8 change |

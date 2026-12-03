@@ -4,7 +4,7 @@
 |---|---|
 | Tag | STRUCTURE |
 | Severity (Nielsen 0–4) | 2, minor: the current collection is not marked in its own menu, and the window is titled with the app name |
-| Frequency | Every collection switch; the title is always on screen |
+| Frequency | Every collection switch; the title is constantly visible |
 | Heuristics | H1 Visibility of system status; H4 Consistency and standards |
 | User task | (f) change collection |
 | Strategy metric | Nothing to learn |

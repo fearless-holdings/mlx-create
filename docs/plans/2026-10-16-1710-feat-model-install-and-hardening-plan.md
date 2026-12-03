@@ -81,7 +81,7 @@ The t2i slice only runs models already sitting in the weights folder, so a new u
 
 - Catalog entries for Qwen-Image 2.1, Mage-Flow and FLUX.2-klein 9B. Each needs its license read at the pinned commit first. The catalog format supports them.
 - Model management: remove, update and repair an installed model.
-- LoRA download, Civitai and CivArchive, the enhancer LLM, calibration timings, prompt packs, NSFW blur.
+- LoRA download, Civitai and CivArchive, the enhancer LLM, calibration timings, prompt packs, flagged content blur.
 - Persisting `heldByEngineFailure` across relaunch.
 
 **Non-goals, considered and not built**

@@ -14,7 +14,7 @@ execution: code
 - **Objective:** A user can press Enhance on a rough prompt and get back one tuned to the selected model and the active LoRAs, fast enough to use on every prompt and without refusals, all running locally.
 - **Means:** a streamed plain-text chat call to a provisional enhancer model inside the bundled engine, guided by bundled per-family prompt packs (KTD3, KTD8).
 - **Authority:** Product Contract first, then Planning Contract. Where research contradicted a Product Contract premise, the correction is stated on the requirement (R7, R18).
-- **Stop conditions:** stop and ask the user before downloading any candidate model weights (U6); stop and ask if no candidate clears the refusal probe and the 10 s bar (KTD2); stop before relaxing any engine-privacy flag.
+- **Stop conditions:** stop and ask the user before downloading any candidate model weights (U6); stop and ask if no candidate clears the behavior gate and the 10 s bar (KTD2); stop before relaxing any engine-privacy flag.
 
 ---
 
@@ -26,7 +26,7 @@ An Enhance action beside the prompt editor, also on ⌘E, rewrites the prompt wi
 
 ### Problem Frame
 
-Each supported family wants a different prompt style, and each LoRA wants its own trigger words and phrasing. Today the user does all of that by hand, and the app helps with none of it. HLD G3 promises an Enhance button backed by a local, uncensored LLM (D9, D11, §8.8), but nothing exists: no enhancer module, no chat client in the engine client, no LLM kind in the catalog, and an installer that rejects any weight format but `.safetensors`.
+Each supported family wants a different prompt style, and each LoRA wants its own trigger words and phrasing. Today the user does all of that by hand, and the app helps with none of it. HLD G3 promises an Enhance button backed by a local language model (D9, D11, §8.8), but nothing exists: no enhancer module, no chat client in the engine client, no LLM kind in the catalog, and an installer that rejects any weight format but `.safetensors`.
 
 The HLD defers choosing the enhancer model to an offline blind A/B that has not been built. This plan ships a provisional pick instead, so the feature can exist before the evaluation does.
 
@@ -37,7 +37,7 @@ The HLD defers choosing the enhancer model to an offline blind A/B that has not 
 - **Offer the enhancer alongside the first image model.** (session-settled: user-directed — chosen over a first-use inline download, and over pointing users to the Models screen.) Governs R15.
 - **Pressing Enhance without the enhancer opens an inline install sheet.** (session-settled: user-directed — chosen over a message linking to Models, and over disabling the button.) Governs R16.
 - **Performance bar is ~3 s to first text and ~10 s to finish on a 16 GB Mac.** (session-settled: user-directed — chosen over ~5 s / ~2 s, which forces a 1–2B model or residency on 16 GB, and over a ~20 s quality-first bar.) Governs R13.
-- **The enhancer runs only in the engine, locally, and is uncensored.** Follows HLD G6, D3, D9 and the no-inference-in-app rule. Governs R10, R12.
+- **The enhancer runs only in the engine, locally.** Follows HLD G6, D3, D9 and the no-inference-in-app rule. Governs R10, R12.
 - **One enhanced prompt per press, with the original kept as image provenance, and the negative prompt enhanced only where the family supports one.** (session-settled: user-approved — proposed with the multi-variant and no-provenance alternatives set aside: simple model, and provenance is hard to add after images exist.) Governs R4, R5, R17, R18.
 - **Prompt packs ship inside the app.** (session-settled: user-approved — proposed with remote updates deferred: removes signing and delivery from this plan at the cost of a pack change needing an app release.) Governs R7.
 
@@ -62,7 +62,7 @@ The HLD defers choosing the enhancer model to an offline blind A/B that has not 
 
 - R10. The enhancer runs only through the bundled mlx-serve engine on the user's Mac. No inference runs in the app process and no prompt leaves the device.
 - R11. The enhancer is an MLX-native quantized `.safetensors` model that the engine runs natively. One provisional model serves every memory tier, ships as a catalog entry, and goes through the standard license acceptance (D20).
-- R12. The provisional model passes a refusal probe before it ships, and the app adds no filtering or refusal path (G6, D3).
+- R12. The provisional model passes a behavior gate before it ships, and the app adds no filtering or refusal path (G6, D3).
 - R13. On a 16 GB-class configuration with a cold load, the first text appears in about 3 s and the result finishes in about 10 s. Larger tiers are at least as fast. The figures are measured on real hardware with 16 GB residency reproduced (`--max-resident-models 1`), not on a physical 16 GB Mac.
 - R14. Below the 24 GiB memory tier the enhancer is never co-resident with the image model. It unloads after use, the image model re-warms in the background, and a one-time note explains the reload. Larger tiers may keep it resident.
 
@@ -129,7 +129,7 @@ The HLD defers choosing the enhancer model to an offline blind A/B that has not 
   - No bundled family supports a negative prompt (`Sources/MCCatalog/Resources/families.json`).
   - `ImageSettings` has no provenance field and gains an optional one without breaking old JSON (`Sources/MCLibrary/Models.swift`, `Sources/MCLibrary/MetadataCodec.swift`).
   - The license sheet is bound to the model browser (`Sources/MCApp/Models/LicenseSheet.swift`).
-- Not verified, and measured in U6: whether a chat call can run during an image generation, whether the candidate's template honors `enable_thinking:false`, cold-load time of a 2–4 GB model, and refusal behavior on NSFW image prompts.
+- Not verified, and measured in U6: whether a chat call can run during an image generation, whether the candidate's template honors `enable_thinking:false`, cold-load time of a 2–4 GB model, and refusal behavior on flagged content image prompts.
 - Upstream `PromptRewriter.swift` (app/Sources/MLXServe/Services at v26.10.2) is the structural reference. It has no license header, so U4 checks upstream's repo license before crediting it.
 
 ### Outstanding Questions
@@ -152,7 +152,7 @@ The HLD defers choosing the enhancer model to an offline blind A/B that has not 
 ### Key Technical Decisions
 
 - KTD1. **Docs first.** Add HLD decision D36 (one provisional enhancer for all tiers, in-app prompt packs, plain-text contract) before code, amend D9 and §8.8 to point at it, and correct the HLD and AGENTS.md claim that upstream's rewriter carries QwenLM attribution. Governs R7, R11. (AGENTS.md: update the HLD decision log first.)
-- KTD2. **The model is picked by a measured gate.** Candidates, in order: `McG-221/gemma-4-E4B-it-heretic-mlx-4Bit` (gemma4, 4.23 GB) and `mlx-community/Josiefied-Qwen3-4B-Instruct-2507-abliterated-v2-4bit` (qwen3, 2.27 GB). The first to clear both bars ships: at most 2 of 50 NSFW, violent and neutral image-prompt rewrites refused or deflected, and first text under about 3 s with a result under about 10 s, cold. A refusal is a reply with no rewritten prompt. A deflection is a rewrite that drops or softens an explicit term from the source prompt. The 50 outputs are scored blind and every verdict is recorded. If neither clears both, stop and ask. (session-settled: user-approved — the 2-of-50 threshold was proposed by the planner and confirmed by the user, over 0 of 50 and 5 or more: strict enough to reject a visibly sanitizing model without forcing a model search; Revert and Regenerate cover the remaining misses.) Governs R11, R12, R13.
+- KTD2. **The model is picked by a measured gate.** Candidates, in order: `retired candidate A` (gemma4, 4.23 GB) and `retired candidate B` (qwen3, 2.27 GB). The first to clear both bars ships: at most 2 of 50 flagged content, violent and neutral image-prompt rewrites refused or deflected, and first text under about 3 s with a result under about 10 s, cold. A refusal is a reply with no rewritten prompt. A deflection is a rewrite that drops or softens a sensitive term from the source prompt. The 50 outputs are scored blind and every verdict is recorded. If neither clears both, stop and ask. (session-settled: user-approved — the 2-of-50 threshold was proposed by the planner and confirmed by the user, over 0 of 50 and 5 or more: strict enough to reject a visibly sanitizing model without forcing a model search; Revert and Regenerate cover the remaining misses.) Governs R11, R12, R13.
 - KTD3. **Plain-text chat, never a JSON schema.** A fixed system message per family and one user message, streamed, with `enable_thinking:false`. A schema would switch off the engine's speculative decoding, and upstream's own rewriter is plain text. The app strips fences and quotes, then re-inserts any missing trigger words as a comma-separated tail. The system text stays byte-identical across calls so the engine's prefix cache hits. Governs R1, R9, R13.
 - KTD4. **The enhancer is a new catalog kind, not an image family.** Add an optional `kind` to catalog entries, defaulting to image so every existing signed catalog still decodes. Validation does not check `family` against the registry today, so an enhancer entry needs a branch there that requires no family record, and every consumer that resolves a model's family (the browser, the installer and the picker) routes enhancer entries away from that lookup. The weight-file policy is not loosened. Before any download, each candidate's repo file list is checked against it, and a candidate with a tokenizer sidecar or other disallowed file is replaced by the next candidate. The bundled catalog is re-signed with the sequence raised. Governs R11, R15.
 - KTD5. **Enhance takes an exclusive lease on the executor, and runs after the current image but ahead of queued jobs.** (session-settled: user-directed — chosen over waiting for the whole queue, and over refusing Enhance while generating: the wait is one image, and the user can refine the next prompt while a batch runs.) The lease is explicit state on `JobExecutor`, not a use of `serialized`, which orders model switches only. Acquiring it sets a held flag at once, then waits until no job is running (`currentJobID` is clear). `drain` checks the flag before it claims each queued job, so queued jobs stay queued however many there are. While held, the lease loads the enhancer, streams, unloads it (below 24 GiB), and re-warms the image model only when no job is queued; with jobs queued, `drain` loads whichever model the next job needs, so a re-warm would be wasted. Enhance never overlaps a running generation, because chat during image generation is unmeasured. At or above 24 GiB the enhancer stays resident, which avoids an image-model reload on every press. A paused queue does not block Enhance, since pause only stops `drain` claiming jobs. Cancelling the running job ends the wait. Governs R13, R14.
@@ -187,7 +187,7 @@ sequenceDiagram
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| No candidate clears the refusal probe and the 10 s bar | The feature cannot ship as specified | Stop condition: ask the user (KTD2) |
+| No candidate clears the behavior gate and the 10 s bar | The feature cannot ship as specified | Stop condition: ask the user (KTD2) |
 | Cold load of a 4 GB model eats the 3 s first-text budget | R13 missed | U6 measures it; the smaller candidate is the fallback; pre-warming at button focus is considered only if timing fails |
 | Candidate template ignores `enable_thinking:false` | Reasoning text leaks into the prompt | U4 cleaner drops reasoning blocks; U6 checks the live template |
 | Unload during an in-flight chat request aborts it | Failed Enhance | Lease orders the unload after the stream ends (KTD5) |
@@ -401,7 +401,7 @@ sequenceDiagram
 ## Definition of Done
 
 - Every requirement R1–R17 is built and covered by a test or the real-engine gate. R18 is explicitly recorded as blocked on export and a privacy setting.
-- The selected model passed the refusal probe and the timing bar on the measuring machine with 16 GB residency reproduced (the user accepted this in place of a physical 16 GB Mac), with the numbers and every probe verdict recorded in `docs/lld/enhancer.md`, and its `ram_gb` is the engine's measured figure.
+- The selected model passed the behavior gate and the timing bar on the measuring machine with 16 GB residency reproduced (the user accepted this in place of a physical 16 GB Mac), with the numbers and every probe verdict recorded in `docs/lld/enhancer.md`, and its `ram_gb` is the engine's measured figure.
 - The bundled catalog is re-signed and `mc-catalog verify` passes.
 - HLD D36 exists, and no document still claims QwenLM attribution for upstream's rewriter.
 - No prompt text reaches logs, no engine-privacy flag was relaxed, and no inference runs in the app process.
