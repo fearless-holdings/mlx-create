@@ -214,8 +214,9 @@ final class CivitaiBrowseModel {
             var fresh: [CivitaiFoundModel]
             var skippedPages = 0
             // A model already listed is never listed again, so overlapping loads cannot duplicate a row. D67: the
-            // search is SFW-only, so a flagged listing (including one whose flag is missing) is dropped. A page left
-            // empty by this pulls the next one, within a bound.
+            // search is SFW-only, so a flagged listing (including one whose flag is missing) is dropped, and so is a
+            // listing whose shown version has no level-1 preview: Civitai omits those images when every example is
+            // flagged. A page left empty by this pulls the next one, within a bound.
             var listed = Set(foundModels.map(\.id))
             repeat {
                 page = try await client.search(
@@ -224,7 +225,9 @@ final class CivitaiBrowseModel {
                 fresh = page.items.compactMap { item -> CivitaiFoundModel? in
                     guard listed.insert(item.id).inserted else { return nil }
                     let shown = CivitaiBrowseRules.chooseVersion(item.versions, labels: activePreferred)
-                    guard !item.isFlagged else { return nil }
+                    guard !item.isFlagged,
+                        shown?.images.contains(where: { $0.url != nil && $0.contentLevel == 1 }) == true
+                    else { return nil }
                     return makeFound(item, preferred: activePreferred)
                 }
                 cursor = page.nextCursor
