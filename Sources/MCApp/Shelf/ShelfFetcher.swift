@@ -30,7 +30,7 @@ enum ShelfFetchError: Error, Equatable, LocalizedError {
 protocol ShelfFetching: Sendable {
     func fetch(_ entry: LoRAShelfEntry, progress: @escaping @Sendable (Double) -> Void) async throws -> ShelfFetched
     /// Whether the entry's source can be reached at all. A request that cannot succeed is never made, so an unattended
-    /// caller (the always-on provisioner) checks this first.
+    /// caller checks this first.
     func canFetch(_ entry: LoRAShelfEntry) -> Bool
 }
 

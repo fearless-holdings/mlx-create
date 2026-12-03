@@ -51,7 +51,7 @@ final class SmokeSession {
         // A failed assertion stops the test before the step can screenshot itself, so the end state is captured here, named
         // after the step that was running. The runner shows it as the last screenshot.
         testCase.addTeardownBlock { [self] in
-            if testCase.testRun?.hasSucceeded == false {
+            if (testCase.testRun?.totalFailureCount ?? 0) > 0 {
                 attachScreenshot(named: "\(currentStep) FAILED")
             }
         }

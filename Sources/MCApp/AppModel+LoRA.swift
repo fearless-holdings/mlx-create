@@ -236,8 +236,7 @@ extension AppModel {
 
     // MARK: Stack
 
-    /// The most stack rows the selected family may hold: the engine's cap minus the family's always-on LoRAs (R10).
-    /// With no selectable model there is no family, so no always-on LoRA applies.
+    /// The most stack rows a job may hold: the engine's own cap (R10).
     private var loraCapacity: Int {
         GenerationComposer.engineLoRAMax
     }
