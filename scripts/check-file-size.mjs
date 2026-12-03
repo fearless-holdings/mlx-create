@@ -52,7 +52,7 @@ as one table or state machine that reads only as a whole. Put
 ${pragma} in a comment within its first ${pragmaLines} lines, followed by why:
   // ${pragma}: one opcode table; split, each half reads without the other.
 The check then skips the file entirely, even as it grows, so it is a last
-resort, never a way past a refusal. Tell the user each file you opt out.`;
+resort, never a way past a rejected file. Tell the user each file you opt out.`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

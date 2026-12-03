@@ -10,7 +10,7 @@ touches the file system: preflight, the home, cleanup, restoring the real prefer
 (`docs/lld/gui-smoke.md`).
 
 Exit codes: 0 a test ran to completion and passed; 1 the run started and failed (build, hang, test, or the real library
-or preferences changed); 2 NOT RUN (a refusal, or a test that skipped itself), never a pass.
+or preferences changed); 2 NOT RUN (a preflight stop, or a test that skipped itself), never a pass.
 
 Run it from an Eval cell; see README.md.
 """
@@ -40,7 +40,7 @@ EXIT_PASS, EXIT_FAIL, EXIT_NOT_RUN = 0, 1, 2
 
 
 class NotRun(Exception):
-    """A refusal. The run did not happen, so it must never read as a pass."""
+    """A preflight stop. The run did not happen, so it must never read as a pass."""
 
 
 class RunFailed(Exception):
@@ -51,7 +51,7 @@ class RunFailed(Exception):
 
 
 def running_app_pids():
-    """Pids of running mlx-create apps. Matched by executable name: this is a refusal check, never a kill."""
+    """Pids of running mlx-create apps. Matched by executable name: this is a preflight check, never a kill."""
     output = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=True).stdout
     pids = []
     for line in output.splitlines():
@@ -82,7 +82,7 @@ def model_folder_for(models, model_id, flag):
 
 
 def preflight(models, model_id, agent_models=None, agent_model_id=None, running=running_app_pids, developer_mode=developer_mode_enabled):
-    """Returns (model folder, agent folder or None), or raises NotRun with the reason. Each refusal has its own message."""
+    """Returns (model folder, agent folder or None), or raises NotRun with the reason. Each preflight stop has its own message."""
     if not models or not model_id:
         raise NotRun("no model configured: pass --models DIR and --model-id ORG/NAME")
     folder = model_folder_for(models, model_id, "--model-id")
@@ -484,7 +484,7 @@ def run(args):
 
 
 def self_test():
-    """The no-engine logic: refusals and cleanup. The live path is proven by the UI flows themselves."""
+    """The no-engine logic: preflight stops and cleanup. The live path is proven by the UI flows themselves."""
     failures_ = []
 
     def check(name, condition):
@@ -492,7 +492,7 @@ def self_test():
         if not condition:
             failures_.append(name)
 
-    def refusal(models, model_id, agent_models=None, agent_model_id=None, running=lambda: [], developer_mode=lambda: True):
+    def preflight_stop(models, model_id, agent_models=None, agent_model_id=None, running=lambda: [], developer_mode=lambda: True):
         try:
             preflight(models, model_id, agent_models=agent_models, agent_model_id=agent_model_id,
                       running=running, developer_mode=developer_mode)
@@ -503,19 +503,19 @@ def self_test():
     with tempfile.TemporaryDirectory() as scratch:
         folder = os.path.join(scratch, "Org", "Name")
         os.makedirs(folder)
-        check("no model configured is refused", "no model configured" in (refusal(None, None) or ""))
-        check("malformed model id is refused", "ORG/NAME" in (refusal(scratch, "nope") or ""))
-        check("missing model folder is refused", "model folder missing" in (refusal(scratch, "Org/Absent") or ""))
-        check("folder without config.json or model_index.json is refused", "not a model folder" in (refusal(scratch, "Org/Name") or ""))
+        check("no model configured stops preflight", "no model configured" in (preflight_stop(None, None) or ""))
+        check("malformed model id stops preflight", "ORG/NAME" in (preflight_stop(scratch, "nope") or ""))
+        check("missing model folder stops preflight", "model folder missing" in (preflight_stop(scratch, "Org/Absent") or ""))
+        check("folder without config.json or model_index.json stops preflight", "not a model folder" in (preflight_stop(scratch, "Org/Name") or ""))
         with open(os.path.join(folder, "config.json"), "w", encoding="utf-8") as handle:
             handle.write("{}")
-        check("running mlx-create is refused", "mlx-create is running" in (refusal(scratch, "Org/Name", running=lambda: [4242]) or ""))
-        check("Developer Mode off is refused", "Developer Mode" in (refusal(scratch, "Org/Name", developer_mode=lambda: False) or ""))
-        check("a valid setup passes preflight", refusal(scratch, "Org/Name") is None)
-        check("--agent-model-id without --agent-models is refused", "--agent-models" in (refusal(scratch, "Org/Name", agent_model_id="Org/Agent") or ""))
-        check("malformed agent id is refused", "ORG/NAME" in (refusal(scratch, "Org/Name", agent_models=scratch, agent_model_id="nope") or ""))
-        check("missing agent folder is refused", "model folder missing" in (refusal(scratch, "Org/Name", agent_models=scratch, agent_model_id="Org/Absent") or ""))
-        check("a valid agent setup passes preflight", refusal(scratch, "Org/Name", agent_models=scratch, agent_model_id="Org/Name") is None)
+        check("running mlx-create stops preflight", "mlx-create is running" in (preflight_stop(scratch, "Org/Name", running=lambda: [4242]) or ""))
+        check("Developer Mode off stops preflight", "Developer Mode" in (preflight_stop(scratch, "Org/Name", developer_mode=lambda: False) or ""))
+        check("a valid setup passes preflight", preflight_stop(scratch, "Org/Name") is None)
+        check("--agent-model-id without --agent-models stops preflight", "--agent-models" in (preflight_stop(scratch, "Org/Name", agent_model_id="Org/Agent") or ""))
+        check("malformed agent id stops preflight", "ORG/NAME" in (preflight_stop(scratch, "Org/Name", agent_models=scratch, agent_model_id="nope") or ""))
+        check("missing agent folder stops preflight", "model folder missing" in (preflight_stop(scratch, "Org/Name", agent_models=scratch, agent_model_id="Org/Absent") or ""))
+        check("a valid agent setup passes preflight", preflight_stop(scratch, "Org/Name", agent_models=scratch, agent_model_id="Org/Name") is None)
 
         home = make_home(folder, "Org/Name")
         link = os.path.join(home, "Library", "Application Support", "mlx-create", "Models", "Weights", "Org", "Name")
@@ -602,7 +602,7 @@ def main():
     parser.add_argument("--agent-models", help="directory holding the agent pack, linked into Weights like --models")
     parser.add_argument("--out", help="evidence directory (default build/gui-smoke/<timestamp>)")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help="seconds allowed for build and tests")
-    parser.add_argument("--self-test", action="store_true", help="check the refusals and cleanup, no engine needed")
+    parser.add_argument("--self-test", action="store_true", help="check the preflight stops and cleanup, no engine needed")
     args = parser.parse_args()
     if args.self_test:
         return self_test()

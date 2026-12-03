@@ -35,7 +35,7 @@ The window always runs on the laptop's built-in display, whatever monitors are p
 
 ## Self-test
 
-`python3 scripts/gui-smoke/run_smoke.py --self-test` checks the refusals and the path-based cleanup with no engine.
+`python3 scripts/gui-smoke/run_smoke.py --self-test` checks the preflight stops and the path-based cleanup with no engine.
 
 ## After a run
 
