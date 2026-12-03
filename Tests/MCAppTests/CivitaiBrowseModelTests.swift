@@ -278,7 +278,7 @@ import Testing
         #expect(harness.model.civitai.rows.map(\.id) == [4])
     }
 
-    @Test func previewsAboveTheSafestLevelOrWithoutALevelAreNotUsed() async throws {
+    @Test func listingsWithoutASafestLevelPreviewAreDropped() async throws {
         func listing(id: Int, level: Int?) -> [String: Any] {
             var model = listingWithHash(id: id, sha256: String(repeating: "a", count: 64), size: 1)
             var versions = model["modelVersions"] as? [[String: Any]] ?? []
@@ -296,7 +296,12 @@ import Testing
             model["modelVersions"] = versions
             return model
         }
-        let api = ScriptedCivitaiAPI(reply: searchReply([listing(id: 1, level: 2), listing(id: 2, level: nil), listing(id: 3, level: 1)]))
+        var noImages = listing(id: 4, level: 1)
+        var noImageVersions = noImages["modelVersions"] as? [[String: Any]] ?? []
+        noImageVersions[0]["images"] = [[String: Any]]()
+        noImages["modelVersions"] = noImageVersions
+        let api = ScriptedCivitaiAPI(
+            reply: searchReply([listing(id: 1, level: 2), listing(id: 2, level: nil), listing(id: 3, level: 1), noImages]))
         let keychain = testKeychain()
         defer { try? keychain.delete() }
         let harness = try await browseHarness(api: api, keychain: keychain)
@@ -304,9 +309,8 @@ import Testing
         await harness.model.civitai.search()
 
         let rows = harness.model.civitai.rows
-        #expect(rows.first { $0.id == 1 }?.previewURL == nil)
-        #expect(rows.first { $0.id == 2 }?.previewURL == nil)
-        #expect(rows.first { $0.id == 3 }?.previewURL != nil)
+        #expect(rows.map(\.id) == [3])
+        #expect(rows.first?.previewURL != nil)
     }
 
     @Test func leavingTheTabBeforeTheFirstPageLandsLetsTheNextVisitSearchAgain() async throws {
