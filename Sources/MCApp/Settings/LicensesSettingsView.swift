@@ -71,8 +71,6 @@ struct LicensesSettingsView: View {
                 commercialUse: pending.content.commercialUse,
                 summary: pending.content.summary,
                 url: pending.content.url,
-                modelName: catalogModel.name,
-                notices: pending.notices,
                 summaryMaxHeight: MCSize.licenseSummaryHeight)
         }
         .padding(.vertical, MCSpacing.compact)

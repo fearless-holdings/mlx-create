@@ -1,8 +1,7 @@
 import Foundation
 import MCLibrary
 
-/// What a card item's detail view shows (D60): the license and the always-on notices, the same data the model
-/// browser's license screen is built from.
+/// What a card item's detail view shows (D60): the license data the model browser's license screen is built from.
 struct ChatDownloadDetail: Equatable {
     let name: String
     let sizeBytes: Int64
@@ -11,7 +10,6 @@ struct ChatDownloadDetail: Equatable {
     let commercialUse: Bool?
     let licenseText: String
     let licenseURL: URL?
-    let notices: [PendingLicense.Notice]
 }
 
 /// Download cards (D60): a `.download` message offers installs; Accept runs them one at a time in order and a stored
@@ -126,7 +124,7 @@ extension ChatModel {
         }
     }
 
-    /// The license and notices a card item's detail view shows; nil when the item left the catalog or the shelf.
+    /// The license a card item's detail view shows; nil when the item left the catalog or the shelf.
     func downloadDetail(for item: ChatDownloadItem) -> ChatDownloadDetail? {
         switch item.kind {
         case .model:
@@ -135,12 +133,12 @@ extension ChatModel {
             return ChatDownloadDetail(
                 name: item.name, sizeBytes: item.sizeBytes, licenseName: pending.content.licenseName,
                 licenseVersion: pending.content.version, commercialUse: pending.content.commercialUse,
-                licenseText: pending.content.summary, licenseURL: pending.content.url, notices: pending.notices)
+                licenseText: pending.content.summary, licenseURL: pending.content.url)
         case .lora:
             guard let entry = app.shelf.entries.first(where: { $0.sha256 == item.id }) else { return nil }
             return ChatDownloadDetail(
                 name: item.name, sizeBytes: item.sizeBytes, licenseName: nil, licenseVersion: nil,
-                commercialUse: nil, licenseText: entry.license, licenseURL: nil, notices: [])
+                commercialUse: nil, licenseText: entry.license, licenseURL: nil)
         }
     }
 

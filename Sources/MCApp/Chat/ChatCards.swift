@@ -52,8 +52,6 @@ struct ChatDownloadCard: View {
                     commercialUse: detail.commercialUse,
                     summary: detail.licenseText,
                     url: detail.licenseURL,
-                    modelName: detail.name,
-                    notices: detail.notices,
                     summaryMaxHeight: MCSize.chatLicenseTextHeight)
             }
             if case .accepted = card.state {

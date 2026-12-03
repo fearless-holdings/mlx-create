@@ -141,8 +141,8 @@ extension ChatModel {
         }
     }
 
-    /// The turns the prompt shows the agent: `history` mapped to user/agent speech, the new user text last. `.download`,
-    /// `.adultNotice` and `.error` bodies are never sent (KTD16); agent turns replay the object they wrote.
+    /// The turns the prompt shows the agent: `history` mapped to user/agent speech, the new user text last. `.download`
+    /// and `.error` bodies are never sent (KTD16); agent turns replay the object they wrote.
     private func agentTurns(history: [ChatMessageRecord], newUserText: String, context: AgentContext) async
         -> [AgentTurn]
     {
