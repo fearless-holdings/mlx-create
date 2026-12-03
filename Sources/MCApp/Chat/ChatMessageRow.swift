@@ -75,29 +75,6 @@ struct ChatMessageRow: View {
         case .download(let card):
             ChatDownloadCard(model: model, message: message, card: card)
 
-        case .adultNotice(let notice):
-            VStack(alignment: .leading, spacing: MCSpacing.regular) {
-                Text(ChatCopy.adultOff)
-                if notice.resolved {
-                    Text("Adult content is on.")
-                        .font(.mcSupporting)
-                        .foregroundStyle(.secondary)
-                }
-                HStack(spacing: MCSpacing.regular) {
-                    if !notice.resolved {
-                        Button("Turn On Adult Content") {
-                            Task { await chat.turnOnAdultContent(messageID: message.id) }
-                        }
-                    }
-                    Button("Retry") {
-                        Task { await chat.retryAdult(messageID: message.id) }
-                    }
-                    .disabled(chat.isWorking)
-                    Spacer()
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
         case .miss(let miss):
             VStack(alignment: .leading, spacing: MCSpacing.regular) {
                 Text(miss.text)
@@ -145,7 +122,6 @@ extension ChatMessageRow {
         case .question(let question): return question.text
         case .result(let result): return result.text
         case .download(let card): return card.text
-        case .adultNotice: return ChatCopy.adultOff
         case .miss(let miss): return miss.text
         case .error(let failure): return failure.text
         case .userText: return nil

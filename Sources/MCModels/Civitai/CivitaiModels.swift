@@ -30,8 +30,8 @@ public struct CivitaiModel: Decodable, Sendable, Equatable, Identifiable {
     public let id: Int
     public let name: String
     public let creatorName: String?
-    /// Civitai's NSFW flag. A listing without the flag counts as NSFW until the user opts in.
-    public let isNSFW: Bool
+    /// Civitai's explicit-content flag. A listing without the flag counts as flagged (D67).
+    public let isFlagged: Bool
     public let downloadCount: Int?
     /// Civitai's base-model labels, for example `Flux.2 Klein 4B`. Creator-set, so the file's fit check stays the authority.
     public let baseModels: [String]
@@ -56,7 +56,7 @@ public struct CivitaiModel: Decodable, Sendable, Equatable, Identifiable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(Int.self, forKey: .id)
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
-        isNSFW = try container.decodeIfPresent(Bool.self, forKey: .nsfw) ?? true
+        isFlagged = try container.decodeIfPresent(Bool.self, forKey: .nsfw) ?? true
         let creator = try? container.decodeIfPresent(Creator.self, forKey: .creator)
         creatorName = creator?.username
         let stats = try? container.decodeIfPresent(Stats.self, forKey: .stats)
@@ -194,14 +194,15 @@ public struct CivitaiFile: Decodable, Sendable, Equatable, Identifiable {
 /// One image of a version. `prompt` comes from `meta.prompt`, which listings include only when generation metadata is public.
 public struct CivitaiImage: Decodable, Sendable, Equatable {
     public let url: URL?
-    /// Civitai's per-image NSFW level, as reported. The blur rule interprets it, not this type.
-    public let nsfwLevel: Int?
+    /// Civitai's per-image content level, as reported. Level 1 is the only level the app shows (D67).
+    public let contentLevel: Int?
     public let width: Int?
     public let height: Int?
     public let prompt: String?
 
     private enum CodingKeys: String, CodingKey {
-        case url, nsfwLevel, width, height, meta
+        case url, width, height, meta
+        case contentLevel = "nsfwLevel"
     }
 
     private struct Meta: Decodable {
@@ -212,7 +213,7 @@ public struct CivitaiImage: Decodable, Sendable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let rawURL = try? container.decodeIfPresent(String.self, forKey: .url)
         url = rawURL.flatMap { URL(string: $0) }
-        nsfwLevel = try? container.decodeIfPresent(Int.self, forKey: .nsfwLevel)
+        contentLevel = try? container.decodeIfPresent(Int.self, forKey: .contentLevel)
         width = try? container.decodeIfPresent(Int.self, forKey: .width)
         height = try? container.decodeIfPresent(Int.self, forKey: .height)
         let meta = try? container.decodeIfPresent(Meta.self, forKey: .meta)

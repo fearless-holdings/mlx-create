@@ -26,8 +26,6 @@ enum ChatCopy {
     /// A card's install did not finish — the user cancelled it or the app quit mid-download. Accept retries it.
     static let downloadInterrupted = "The download was interrupted."
     /// The D61 notice, shown by the card view verbatim.
-    static let adultOff =
-        "Adult content is switched off, so this was made without the adult add-ons. Turn it on to use them, then retry."
     /// The request Fix it sends after the check found a miss (D59).
     static func fixRequest(_ issue: String) -> String {
         "Fix this: " + issue

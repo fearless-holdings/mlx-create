@@ -11,7 +11,7 @@ struct ShelfView: View {
     }
 
     private var rows: [ShelfModel.Row] {
-        model.shelf.rows(family: familyID, includeNSFW: model.civitai.includeNSFW)
+        model.shelf.rows(family: familyID)
     }
 
     var body: some View {

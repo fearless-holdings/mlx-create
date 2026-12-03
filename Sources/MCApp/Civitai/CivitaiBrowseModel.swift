@@ -15,7 +15,6 @@ final class CivitaiBrowseModel {
     /// The family chip's per-session override. Nil means the selected model's family.
     private(set) var familyOverride: String?
     private(set) var showIncompatible = false
-    private(set) var includeNSFW: Bool
     private(set) var hasSavedKey: Bool
     /// The Keychain save failed. The message never contains the key.
     private(set) var keyError: String?
@@ -42,17 +41,12 @@ final class CivitaiBrowseModel {
     private var searchedSelectionKey: String?
     /// The search generation and cursor of the page now loading. A second `loadMore` waits for it.
     private var loadingCursor: (generation: Int, cursor: String)?
-    /// NSFW model IDs whose preview the user revealed. Kept across tab switches.
-    private(set) var revealedIDs: Set<Int> = []
-
     private let client: CivitaiClient
     private let downloader: CivitaiDownloader
     private let keychain: any CivitaiKeyStore
     private let store: LibraryStore
     private let registry: FamilyRegistry
     private let stagingDirectory: URL
-    private let defaults: UserDefaults
-    private let nsfwDefaultsKey: String
     private let debounce: Duration
     private let now: @Sendable () -> Date
     private let previewFetch: @Sendable (URL) async -> Data?
@@ -67,8 +61,6 @@ final class CivitaiBrowseModel {
         store: LibraryStore,
         registry: FamilyRegistry,
         stagingDirectory: URL,
-        defaults: UserDefaults,
-        nsfwDefaultsKey: String,
         debounce: Duration = .milliseconds(350),
         now: @escaping @Sendable () -> Date = { Date() },
         previewFetch: @escaping @Sendable (URL) async -> Data? = CivitaiPreviewFetch.fetch
@@ -79,12 +71,9 @@ final class CivitaiBrowseModel {
         self.store = store
         self.registry = registry
         self.stagingDirectory = stagingDirectory
-        self.defaults = defaults
-        self.nsfwDefaultsKey = nsfwDefaultsKey
         self.debounce = debounce
         self.now = now
         self.previewFetch = previewFetch
-        includeNSFW = defaults.bool(forKey: nsfwDefaultsKey)
         do {
             hasSavedKey = try keychain.read() != nil
         } catch {
@@ -121,7 +110,7 @@ final class CivitaiBrowseModel {
             let canDownload = found.spec != nil && Self.allowsDownload(status)
             return CivitaiResultRow(
                 id: found.id, name: found.name, creatorName: found.creatorName, downloadCount: found.downloadCount,
-                isNSFW: found.isNSFW, versionName: found.versionName, sizeBytes: found.sizeBytes,
+                versionName: found.versionName, sizeBytes: found.sizeBytes,
                 previewURL: found.spec?.previewURL, matchesSelectedModel: found.matchesSelectedModel,
                 canDownload: canDownload, status: status)
         }
@@ -135,15 +124,6 @@ final class CivitaiBrowseModel {
     /// The family the chip shows: the override, else the selected model's family.
     var chipFamilyID: String? {
         familyOverride ?? selectionProvider()?.family.id
-    }
-
-    /// Whether a row's preview is blurred: an NSFW preview until the user reveals it.
-    func isBlurred(_ row: CivitaiResultRow) -> Bool {
-        CivitaiBrowseRules.isBlurred(isNSFW: row.isNSFW, revealed: revealedIDs.contains(row.id))
-    }
-
-    func reveal(_ id: Int) {
-        revealedIDs.insert(id)
     }
 
     // MARK: Search
@@ -174,18 +154,6 @@ final class CivitaiBrowseModel {
     func setShowIncompatible(_ on: Bool) async {
         showIncompatible = on
         await search()
-    }
-
-    func setIncludeNSFW(_ on: Bool) async {
-        storeIncludeNSFW(on)
-        await search()
-    }
-
-    /// Stores the flag without searching (D61): the Chat-mode adult notice turns the opt-in on where no browse results
-    /// are shown, so no Civitai request may fire. The next real search picks the flag up.
-    func storeIncludeNSFW(_ on: Bool) {
-        includeNSFW = on
-        defaults.set(on, forKey: nsfwDefaultsKey)
     }
 
     /// Clears the typed text, the family override and Show incompatible, then searches again.
@@ -245,21 +213,18 @@ final class CivitaiBrowseModel {
             var page: CivitaiSearchPage
             var fresh: [CivitaiFoundModel]
             var skippedPages = 0
-            // A model already listed is never listed again, so overlapping loads cannot duplicate a row. With NSFW
-            // off, Civitai returns no images for a LoRA whose examples are all NSFW, so a result without a preview is
-            // an NSFW LoRA and is left out. A page that is left empty by this pulls the next one, within a bound.
+            // A model already listed is never listed again, so overlapping loads cannot duplicate a row. D67: the
+            // search is SFW-only, so a flagged listing (including one whose flag is missing) is dropped. A page left
+            // empty by this pulls the next one, within a bound.
             var listed = Set(foundModels.map(\.id))
             repeat {
                 page = try await client.search(
-                    query: query, sort: sort, baseModelLabels: activeFilter, includeNSFW: includeNSFW, cursor: cursor)
+                    query: query, sort: sort, baseModelLabels: activeFilter, cursor: cursor)
                 guard generation == searchGeneration else { return }
                 fresh = page.items.compactMap { item -> CivitaiFoundModel? in
                     guard listed.insert(item.id).inserted else { return nil }
                     let shown = CivitaiBrowseRules.chooseVersion(item.versions, labels: activePreferred)
-                    // Civitai's model-level flag is the primary signal; the image check covers a listing it reports as
-                    // safe-for-work that carries no preview at all.
-                    guard includeNSFW || (!item.isNSFW && shown?.images.contains(where: { $0.url != nil }) == true)
-                    else { return nil }
+                    guard !item.isFlagged else { return nil }
                     return makeFound(item, preferred: activePreferred)
                 }
                 cursor = page.nextCursor
@@ -287,7 +252,7 @@ final class CivitaiBrowseModel {
         }
     }
 
-    /// How many consecutive pages the NSFW-off filter may empty before the list stops asking.
+    /// How many consecutive pages the SFW filter may empty before the list stops asking.
     private static let maxEmptyPageSkips = 5
 
     /// The family and size the search uses: the chip's family when it differs from the selected one, else the selection.
@@ -318,24 +283,17 @@ final class CivitaiBrowseModel {
             || (version?.baseModel.map { preferred.contains($0) } ?? false)
         return CivitaiFoundModel(
             id: model.id, name: model.name, creatorName: model.creatorName, downloadCount: model.downloadCount,
-            isNSFW: model.isNSFW || Self.previewIsNSFW(version), versionName: version?.name,
+            versionName: version?.name,
             sizeBytes: version?.safetensorsFile?.sizeBytes,
             matchesSelectedModel: matchesLabel,
             spec: version.flatMap { Self.makeSpec(model: model, version: $0) })
-    }
-
-    /// The shown preview's own level counts too: Civitai flags many models safe-for-work whose first image is not.
-    /// A version with no image has nothing to blur.
-    private static func previewIsNSFW(_ version: CivitaiModelVersion?) -> Bool {
-        guard let image = version?.images.first(where: { $0.url != nil }) else { return false }
-        return CivitaiPreviewRule.isNSFW(level: image.nsfwLevel)
     }
 
     private static func makeSpec(model: CivitaiModel, version: CivitaiModelVersion) -> CivitaiDownloadSpec? {
         guard let file = version.safetensorsFile, let url = file.downloadURL, let sha = file.sha256,
             CivitaiBrowseRules.isSHA256Hex(sha), let size = file.sizeBytes
         else { return nil }
-        let image = version.images.first { $0.url != nil }
+        let image = version.images.first { $0.url != nil && $0.contentLevel == 1 }
         return CivitaiDownloadSpec(
             modelID: model.id, modelName: model.name,
             license: CivitaiLicenseFlags(
@@ -344,7 +302,7 @@ final class CivitaiBrowseModel {
                 allowDifferentLicense: model.license.allowDifferentLicense),
             versionID: version.id, downloadURL: url, sha256: sha, sizeBytes: size,
             trainedWords: version.trainedWords, previewURL: image?.url.map { CivitaiImage.thumbnailURL($0, width: 256) },
-            previewNSFWLevel: image?.nsfwLevel,
+            previewContentLevel: image?.contentLevel,
             examplePrompts: version.examplePrompts)
     }
 
@@ -545,7 +503,7 @@ final class CivitaiBrowseModel {
         }
         let source = LoRASource(
             civitaiModelID: spec.modelID, civitaiVersionID: spec.versionID, pageURL: spec.pageURL,
-            license: spec.license, acceptedAt: acceptedAt, previewNSFWLevel: spec.previewNSFWLevel,
+            license: spec.license, acceptedAt: acceptedAt, previewContentLevel: spec.previewContentLevel,
             examplePrompts: spec.examplePrompts)
         var record: LoRARecord?
         var storedNew = true

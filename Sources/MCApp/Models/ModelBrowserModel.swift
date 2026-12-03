@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import MCCatalog
 import MCGeneration
@@ -122,6 +123,8 @@ struct LLMStatus: Equatable, Sendable {
 @Observable
 final class ModelBrowserModel {
     private var catalog: Catalog?
+    /// Whether an edition supplied a catalog. Community supplies none (D68).
+    var hasCatalog: Bool { catalog != nil }
     private var installs: InstallCoordinator?
     private let weightsRoot: URL
     private let workingSetGB: Double?
@@ -196,6 +199,12 @@ final class ModelBrowserModel {
     /// Whether Retry can clear this failure. Only an install error can say so; anything else may succeed on retry.
     static func isRetryable(_ error: any Error) -> Bool {
         (error as? InstallError)?.isRetryable ?? true
+    }
+
+    /// Opens the weights folder for bring-your-own models.
+    func showWeightsFolder() {
+        try? FileManager.default.createDirectory(at: weightsRoot, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(weightsRoot)
     }
 
     func setEngineModelIDs(_ ids: Set<String>) {
@@ -373,9 +382,7 @@ final class ModelBrowserModel {
     /// The license screen for `model`, with the always-on LoRAs the app applies to its family (D45). The Chat card's
     /// detail view reads the same data (D60), which is why this is internal.
     func pendingLicense(for model: CatalogModel) -> PendingLicense {
-        let notices = (catalog?.loraShelf ?? [])
-            .filter { $0.alwaysOn && $0.family == model.family }
-            .map { PendingLicense.Notice(name: $0.displayName, license: $0.license) }
+        let notices: [PendingLicense.Notice] = []
         return PendingLicense(model: model, content: .init(model.license), notices: notices)
     }
 

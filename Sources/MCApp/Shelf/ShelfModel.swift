@@ -41,7 +41,6 @@ final class ShelfModel {
     @ObservationIgnored private let registry: FamilyRegistry
     @ObservationIgnored private let now: @Sendable () -> Date
     /// Installs the always-on entries quietly (D44); they never reach `entries` or `rows`.
-    @ObservationIgnored let alwaysOn: AlwaysOnProvisioner
     /// Called with the library id of an installed shelf LoRA and the scale it was tested at, so the app can put it on the stack.
     @ObservationIgnored private var attach: (String, Double) async -> Void = { _, _ in }
 
@@ -53,7 +52,6 @@ final class ShelfModel {
         self.store = store
         self.registry = registry
         self.now = now
-        alwaysOn = AlwaysOnProvisioner(fetcher: fetcher, store: store, registry: registry, now: now)
     }
 
     func connect(attach: @escaping (String, Double) async -> Void) {
@@ -62,16 +60,15 @@ final class ShelfModel {
 
     func setEntries(_ entries: [LoRAShelfEntry]) {
         self.entries = entries
-        alwaysOn.setEntries(entries)
     }
 
     /// The shelf for `family`, in role order. An explicit entry shows only while the NSFW opt-in is on, an always-on entry
     /// never shows (it is not the user's to pick), and a family with no entry has no rows.
-    func rows(family: String?, includeNSFW: Bool) -> [Row] {
+    func rows(family: String?) -> [Row] {
         guard let family else { return [] }
         return
             entries
-            .filter { $0.family == family && !$0.alwaysOn && (includeNSFW || !$0.nsfw) }
+            .filter { $0.family == family }
             .sorted { $0.role < $1.role }
             .map { Row(entry: $0, status: statuses[$0.sha256] ?? .available) }
     }

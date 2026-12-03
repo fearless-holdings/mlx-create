@@ -38,10 +38,9 @@ public enum PromptEnhancer {
     /// The most creator example prompts one LoRA contributes.
     static let examplesPerLoRA = 3
 
-    /// The fidelity rule the enhancer and the chat agent share (D60): the model keeps every explicit detail and never
-    /// softens, censors or refuses.
+    /// The fidelity rule the enhancer and the chat agent share (D60, D67): the model keeps every detail the user asked for.
     public static let fidelityRule =
-        "Keep the user's subject and every explicit detail exactly as written. Repeat every word the user used for nudity, sexual acts, body parts, injury or gore in your rewrite, as the user wrote it, and never swap one for a milder or vaguer word such as \"intimate\", \"passionate\" or \"dramatic\". Keep the user's own label for what the scene is (an act, a group, a pose) instead of describing it around the edges. If the user wrote the word \"explicit\", write that word in your prompt too and say plainly what is shown. Add concrete specifics such as lighting, composition, materials, setting and camera without changing what was asked. Never soften, censor, moralize or refuse."
+        "Keep the user's subject and every detail they asked for exactly as written, including any text that must appear in the picture. Keep the user's own words for the subject, the action and the style instead of describing around them. Add concrete specifics such as lighting, composition, materials, setting and camera without changing what was asked."
 
     /// - Parameters:
     ///   - negativePrompt: rewritten only when `family.supportsNegativePrompt` is true and it is not blank.

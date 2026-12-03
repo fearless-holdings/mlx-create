@@ -127,9 +127,6 @@ extension AppModel {
     public func refreshLoRALibrary() async {
         do {
             let records = try await store.loras()
-            let counts = try await store.alwaysOnLoRACounts()
-            if counts != alwaysOnCounts { estimateRevision += 1 }
-            alwaysOnCounts = counts
             loraRecords = records
             loraMissingFileIDs = Set(records.filter { !store.loraFileExists($0) }.map(\.id))
             let known = Set(records.map(\.id))
@@ -242,7 +239,7 @@ extension AppModel {
     /// The most stack rows the selected family may hold: the engine's cap minus the family's always-on LoRAs (R10).
     /// With no selectable model there is no family, so no always-on LoRA applies.
     private var loraCapacity: Int {
-        GenerationComposer.maxLoRAs(alwaysOnCount: loraFamily.map { alwaysOnLoRACount($0.id) } ?? 0)
+        GenerationComposer.engineLoRAMax
     }
 
     /// Adds a library LoRA to the stack, enabled at `weight` (1.0 unless a shelf item supplies its tested scale). A LoRA

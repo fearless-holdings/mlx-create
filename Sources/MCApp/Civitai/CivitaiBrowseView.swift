@@ -2,11 +2,10 @@ import MCLibrary
 import MCModels
 import SwiftUI
 
-/// Civitai's NSFW levels are bit flags, where `1` means None. A missing level counts as NSFW, the same as a listing
-/// without the NSFW flag (R7).
+/// Civitai's content levels are bit flags, where `1` means safe for work. D67 shows no other preview.
 enum CivitaiPreviewRule {
-    static func isNSFW(level: Int?) -> Bool {
-        level.map { $0 > 1 } ?? true
+    static func shows(level: Int?) -> Bool {
+        level == 1
     }
 }
 
@@ -125,13 +124,6 @@ struct CivitaiBrowseView: View {
                     isOn: Binding(
                         get: { browse.showIncompatible },
                         set: { on in Task { await browse.setShowIncompatible(on) } })
-                )
-                .toggleStyle(.checkbox)
-                Toggle(
-                    "Include NSFW",
-                    isOn: Binding(
-                        get: { browse.includeNSFW },
-                        set: { on in Task { await browse.setIncludeNSFW(on) } })
                 )
                 .toggleStyle(.checkbox)
                 Spacer(minLength: 0)
@@ -314,12 +306,6 @@ private struct CivitaiResultRowView: View {
     let row: CivitaiResultRow
     let modelName: String?
 
-    /// Blurred while the preview is NSFW and the user has not revealed it (AE4). The NSFW opt-in only decides whether
-    /// NSFW results appear.
-    private var blurred: Bool {
-        browse.isBlurred(row)
-    }
-
     private var detailLine: String {
         var parts: [String] = []
         if let creator = row.creatorName { parts.append("by \(creator)") }
@@ -344,9 +330,6 @@ private struct CivitaiResultRowView: View {
                     if row.matchesSelectedModel && browse.showIncompatible {
                         MCBadge(text: "Fits \(modelName ?? "the selected model")")
                     }
-                    if row.isNSFW {
-                        MCBadge(text: "NSFW")
-                    }
                 }
                 if !detailLine.isEmpty {
                     Text(detailLine)
@@ -363,20 +346,10 @@ private struct CivitaiResultRowView: View {
     }
 
     private var preview: some View {
-        ZStack {
-            CivitaiThumbnail(url: row.previewURL)
-                .blur(radius: blurred ? 18 : 0)
-            if blurred {
-                Button("Show") {
-                    browse.reveal(row.id)
-                }
-                .controlSize(.mini)
-                .accessibilityLabel("Show NSFW preview of \(row.name)")
-            }
-        }
-        .frame(width: MCSize.civitaiThumbnail, height: MCSize.civitaiThumbnail)
-        .clipShape(RoundedRectangle(cornerRadius: MCRadius.field))
-        .accessibilityLabel(blurred ? "Hidden NSFW preview" : "Preview of \(row.name)")
+        CivitaiThumbnail(url: row.previewURL)
+            .frame(width: MCSize.civitaiThumbnail, height: MCSize.civitaiThumbnail)
+            .clipShape(RoundedRectangle(cornerRadius: MCRadius.field))
+            .accessibilityLabel("Preview of \(row.name)")
     }
 
     @ViewBuilder

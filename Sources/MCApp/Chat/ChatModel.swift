@@ -79,7 +79,7 @@ final class ChatModel {
     var turnUserText: String?
     /// A referent the sender pinned (D59's Fix it), first choice ahead of `largeImageID` for that one turn.
     var turnReferentImageID: UUID?
-    /// Text appended to the user turn the agent sees, never stored or shown (the adult retry's instruction).
+    /// Text appended to the user turn the agent sees, never stored or shown.
     var turnAgentNote: String?
     /// Whether the followed job's turn ran in this session; a relaunched job's finish never starts the check (D59).
     var followedFromCurrentTurn = false
