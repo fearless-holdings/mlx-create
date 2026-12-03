@@ -3,9 +3,9 @@
 
 Launches mlx-serve exactly as the app does (EngineLaunch: 127.0.0.1, per-launch key via env, --api-key-strict,
 private HOME, models symlinked under HOME/.mlx-serve/models) with --max-resident-models 1, loads one candidate,
-sends the recorded enhancer requests (requests.json, dumped from PromptEnhancer.request) and writes raw
-outputs and timings to a results file. Scoring is a separate, blind step (a reader given only input, key terms and
-output, see docs/lld/enhancer.md); this script never judges.
+sends the recorded neutral enhancer requests (requests.json, dumped from PromptEnhancer.request) and writes raw
+outputs and timings to a results file. Quality scoring is a separate, blind step (docs/lld/enhancer.md);
+this script never judges.
 
     run_gate.py --engine DIR/mlx-serve --weights /tmp/.../weights --model-id ORG/NAME --out results.json
                 [--requests requests.json] [--limit N] [--workdir DIR]
@@ -99,7 +99,7 @@ def main():
     env = {"HOME": home, "MLXC_ENGINE_KEY": key, "PATH": "/usr/bin:/bin", "TMPDIR": tmp}
     log = open(os.path.join(a.workdir, "engine.log"), "w")
     proc = subprocess.Popen(argv, env=env, stdout=log, stderr=subprocess.STDOUT)
-    result = {"model_id": a.model_id, "engine": "26.10.2", "max_resident_models": 1}
+    result = {"model_id": a.model_id, "engine": "26.10.3", "max_resident_models": 1}
     try:
         for _ in range(120):
             try:
