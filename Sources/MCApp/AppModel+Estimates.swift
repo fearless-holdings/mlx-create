@@ -33,8 +33,7 @@ extension AppModel {
     func composerEstimate() async -> SpeedEstimate? {
         guard let model = selectedModel, ModelSelection.isSelectable(model), let family = model.family else { return nil }
         let user = loraStack.filter(\.isUsed).count
-        let alwaysOn = ((try? await store.alwaysOnLoRAs(family: family.id)) ?? []).count
-        let loraCount = min(user + alwaysOn, GenerationComposer.engineLoRAMax)
+        let loraCount = min(user, GenerationComposer.engineLoRAMax)
         let setup = TimingSetup(
             width: size.width, height: size.height,
             steps: family.stepsAreFixed ? family.steps.defaultSteps : (steps ?? family.steps.defaultSteps),
@@ -65,7 +64,6 @@ extension AppModel {
         repeat {
             browser.estimatesRefreshPending = false
             let baseline = try? await store.baseline(engineVersion: engineVersion)
-            let alwaysOn = (try? await store.alwaysOnLoRACounts()) ?? [:]
             var result: [String: SpeedEstimate] = [:]
             for row in browser.rows {
                 guard let model = row.model, model.kind == .image, model.referenceTiming != nil,
@@ -73,7 +71,7 @@ extension AppModel {
                 else { continue }
                 let setup = TimingSetup(
                     width: family.defaultSize.width, height: family.defaultSize.height, steps: family.steps.defaultSteps,
-                    loraCount: min(alwaysOn[family.id] ?? 0, GenerationComposer.engineLoRAMax))
+                    loraCount: 0)
                 if let estimate = await speedEstimate(
                     modelID: model.repo, reference: model.referenceTiming, setup: setup, baseline: baseline)
                 {

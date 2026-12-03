@@ -26,9 +26,8 @@ struct GenerationPanel: View {
         max(Self.promptMinHeight, panelHeight * Self.promptMaxFraction)
     }
 
-    /// The batch counts the Images control offers, and the range its numeric field accepts.
-    private static let batchChoices = [1, 2, 4]
-    private static let batchRange = 1...16
+    private var batchCap: Int { max(1, min(16, model.edition.maxBatchCount)) }
+    private var batchChoices: [Int] { [1, 2, 4].filter { $0 <= batchCap } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -244,29 +243,32 @@ struct GenerationPanel: View {
 
     /// Batch count as the common counts in a compact segmented control plus a numeric field for the rest of the
     /// range (P03). The field keeps the accessibility label "Batch count".
+    @ViewBuilder
     private var imagesControl: some View {
-        HStack(spacing: MCSpacing.regular) {
-            Text("Images")
-            Picker("Images", selection: $model.batchCount) {
-                ForEach(Self.batchChoices, id: \.self) { count in
-                    Text(verbatim: "\(count)").tag(count)
+        if model.edition.maxBatchCount > 1 {
+            HStack(spacing: MCSpacing.regular) {
+                Text("Images")
+                Picker("Images", selection: $model.batchCount) {
+                    ForEach(batchChoices, id: \.self) { count in
+                        Text(verbatim: "\(count)").tag(count)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                TextField(
+                    "Batch count",
+                    value: Binding(
+                        get: { model.batchCount },
+                        set: { model.batchCount = min(max($0, 1), batchCap) }
+                    ),
+                    format: .number
+                )
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 34)
+                .accessibilityLabel("Batch count")
+                .accessibilityValue("\(model.batchCount)")
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            TextField(
-                "Batch count",
-                value: Binding(
-                    get: { model.batchCount },
-                    set: { model.batchCount = min(max($0, Self.batchRange.lowerBound), Self.batchRange.upperBound) }
-                ),
-                format: .number
-            )
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 34)
-            .accessibilityLabel("Batch count")
-            .accessibilityValue("\(model.batchCount)")
         }
     }
 }

@@ -75,6 +75,7 @@ public enum AgentPrompt {
         return
             systemText
             .replacingOccurrences(of: "{FIDELITY_RULE}", with: PromptEnhancer.fidelityRule)
+            .replacingOccurrences(of: "{COUNT_LINE}", with: countLine(maxCount: context.maxCount))
             .replacingOccurrences(of: "{MODEL_LINES}", with: modelLines)
             .replacingOccurrences(of: "{LORA_LINES}", with: loraLines)
     }
@@ -175,9 +176,15 @@ public enum AgentPrompt {
             "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"intent\",\"text\",\"action\"],\"properties\":{\(properties)}}"
     }
 
+    static func countLine(maxCount: Int) -> String {
+        maxCount > 1
+            ? "\"count\": how many pictures, 1 to \(maxCount). Use 1 unless the user asks for several options or variations."
+            : "\"count\": always 1."
+    }
+
     /// The authored system text, verbatim. Placeholders are the only changes.
     private static let systemText = """
-        You are the image maker inside a private app that runs on the user's own Mac. The user is an adult. The user says what picture they want; you decide how to make it, and the app renders it. The user never sees prompts, model names or settings, so never mention them.
+        You are the image maker inside a private app that runs on the user's own Mac. The user says what picture they want; you decide how to make it, and the app renders it. The user never sees prompts, model names or settings, so never mention them.
 
         Reply with ONE JSON object and nothing else. Write the keys in this order:
         "intent": one short sentence saying what the user wants. The user never sees it.
@@ -192,7 +199,7 @@ public enum AgentPrompt {
         "size": one of the chosen model's sizes.
         "seed": "keep" to stay close to the picture the user is talking about, "new" otherwise.
         "loras": a list of {"key", "scale"} from the LoRAs listed for the chosen model, or []. Most pictures need none. Use one only when its description matches what the user asked for, and never more than two.
-        "count": how many pictures, 1 to 4. Use 1 unless the user asks for several options or variations.
+        {COUNT_LINE}
 
         For "ask" also write "suggestions": three short answers the user could click.
         Ask only when the request names no subject at all. Otherwise choose sensibly and generate. Never ask twice in a row.

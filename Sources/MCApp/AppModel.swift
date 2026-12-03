@@ -11,6 +11,8 @@ import Observation
 @MainActor
 @Observable
 public final class AppModel {
+    /// The build-time edition this model serves (D68).
+    public let edition: Edition
     private static let lastUsedModelKey = "lastUsedModelID"
     /// The defaults key for a user pause (KTD14). Set by `pauseQueue`, cleared by `resumeQueue`.
     static let queuePausedDefaultsKey = "queuePaused"
@@ -18,8 +20,6 @@ public final class AppModel {
     static let dismissedQueueJobsDefaultsKey = "dismissedQueueJobIDs"
     /// The defaults key for the collection the app shows (D35). A stored id that no longer exists falls back to the default.
     static let currentCollectionDefaultsKey = "currentCollectionID"
-    /// The defaults key for the Civitai NSFW opt-in (plan U6, R7). Persisted across launches.
-    static let civitaiIncludeNSFWKey = "civitaiIncludeNSFW"
     /// The defaults key for whether the composer's "More options" is open.
     static let moreOptionsDefaultsKey = "composerShowsMoreOptions"
     static let windowModeDefaultsKey = "mainWindowMode"
@@ -28,6 +28,8 @@ public final class AppModel {
     private static let shutdownLimit: Duration = .seconds(3)
 
     public let weightsPath: String
+    /// The user's bring-your-own Chat/Enhance model choice (D68); empty or missing means the first suitable engine model.
+    public static let localLanguageModelDefaultsKey = "localLanguageModelID"
     /// Model installs (U5): the catalog, the installer and the library record. Nil when no catalog is supplied.
     public private(set) var installs: InstallCoordinator?
     /// The model browser (U6). Assigned at the end of init: the install rescan captures `self`, so it must come first.
@@ -45,6 +47,8 @@ public final class AppModel {
 
     public private(set) var engineState: EngineState = .stopped
     public private(set) var models: [InstalledModel] = []
+    /// Non-image engine models that list `chat`, sorted by id (D68).
+    public private(set) var localLanguageModels: [ModelEntry] = []
     /// True while an on-device calibration renders (U6). The executor's calibration events set it.
     var isCalibrating = false
     /// The pinned engine's version, nil under tests that do not run an engine. Speed estimates need it (KTD5).
@@ -162,11 +166,6 @@ public final class AppModel {
     var loraMissingFileIDs: Set<String> = []
     /// The tier the LoRA memory hint reads. The app keeps the current tier; tests set another.
     var loraMemoryTier = MemoryTier.current
-    /// How many always-on LoRAs a family applies to every generation, which lowers that family's stack cap (R10). It reads
-    /// the counts `refreshLoRALibrary` caches from the library; tests replace it.
-    @ObservationIgnored var alwaysOnLoRACount: @MainActor (String) -> Int = { _ in 0 }
-    /// The library's always-on row count per family, refreshed with the LoRA library.
-    @ObservationIgnored var alwaysOnCounts: [String: Int] = [:]
     /// A neutral one-line note about the stack, for example LoRAs a reuse left out.
     var loraNotice: String?
     var isLoRALibraryPresented = false
@@ -214,6 +213,7 @@ public final class AppModel {
         libraryPaths: LibraryPaths,
         supervisor: EngineSupervisor? = nil,
         engineVersion: String? = nil,
+        edition: Edition = .community,
         defaults: UserDefaults = .standard,
         catalog: Catalog? = nil,
         transport: (any ModelTransport)? = nil,
@@ -232,6 +232,7 @@ public final class AppModel {
         self.weightsPath = weightsPath
         self.supervisor = supervisor
         self.engineVersion = engineVersion
+        self.edition = edition
         self.defaults = defaults
         self.installTransport = transport
         self.catalogStore = catalogStore
@@ -258,8 +259,7 @@ public final class AppModel {
             client: civitaiClient,
             downloader: civitaiDownloader,
             keychain: civitaiKeychain, store: store, registry: registry,
-            stagingDirectory: libraryPaths.civitaiStagingDirectory, defaults: defaults,
-            nsfwDefaultsKey: Self.civitaiIncludeNSFWKey,
+            stagingDirectory: libraryPaths.civitaiStagingDirectory,
             previewFetch: civitaiPreviewFetch ?? CivitaiPreviewFetch.fetch)
         shelf = ShelfModel(
             fetcher: LiveShelfFetcher(
@@ -285,7 +285,6 @@ public final class AppModel {
             await self.refreshLoRALibrary()
             self.addToLoRAStack(id: id, weight: scale)
         }
-        alwaysOnLoRACount = { [weak self] family in self?.alwaysOnCounts[family] ?? 0 }
         // Last, so every stored property is initialized before the property's observer writes the defaults.
         let storedDismissals = defaults.stringArray(forKey: Self.dismissedQueueJobsDefaultsKey) ?? []
         dismissedJobIDs = Set(storedDismissals.compactMap { UUID(uuidString: $0) })
@@ -344,10 +343,28 @@ public final class AppModel {
         models.first { $0.id == selectedModelID }
     }
 
-    /// The catalog's enhancer: whether it is installed and the engine id its chat calls use (U3, R11).
-    var enhancer: LLMStatus? { browser.enhancerStatus }
+    /// The local language model the user chose, or the first suitable one the engine lists. Chat requires `vision`;
+    /// Enhance needs only `chat` (D68).
+    func localLanguageModel(requiresVision: Bool) -> ModelEntry? {
+        if let chosen = defaults.string(forKey: Self.localLanguageModelDefaultsKey) {
+            guard chosen != "none" else { return nil }
+            if let entry = localLanguageModels.first(where: {
+                $0.id == chosen && (!requiresVision || $0.capabilities.contains("vision"))
+            }) {
+                return entry
+            }
+        }
+        return localLanguageModels.first { !requiresVision || $0.capabilities.contains("vision") }
+    }
 
-    /// The catalog's chat agent (D58). Same install rule as ``enhancer``.
+    /// The enhancer: catalog enhancer, then catalog agent (one model can serve both), then the local language model.
+    var enhancer: LLMStatus? {
+        if let status = browser.enhancerStatus ?? browser.agentStatus { return status }
+        guard let entry = localLanguageModel(requiresVision: false) else { return nil }
+        return LLMStatus(isInstalled: true, engineModelID: entry.id)
+    }
+
+    /// The chat agent: the catalog agent when one is configured, otherwise the local vision-capable language model.
     var agent: LLMStatus? {
         #if DEBUG
             // A local pack linked into `Weights/` has no install record, so a run can name it (launch argument
@@ -358,7 +375,19 @@ public final class AppModel {
                 return LLMStatus(isInstalled: true, engineModelID: override)
             }
         #endif
-        return browser.agentStatus
+        if let status = browser.agentStatus { return status }
+        guard let entry = localLanguageModel(requiresVision: true) else { return nil }
+        return LLMStatus(isInstalled: true, engineModelID: entry.id)
+    }
+
+    /// Whether a catalog supplies the agent. The community Settings window shows the language-model picker only then not.
+    var usesCatalogAgent: Bool { browser.agentStatus != nil }
+
+    /// Opens the weights folder in Finder for bring-your-own models.
+    func showModelsFolder() {
+        let url = URL(fileURLWithPath: weightsPath, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(url)
     }
 
     public var controls: SettingsControls? {
@@ -509,12 +538,16 @@ public final class AppModel {
         do {
             let installed = InstalledModels(registry: registry, weightsRoot: URL(fileURLWithPath: weightsPath, isDirectory: true))
             models = try await installed.refresh(using: client)
-            // The picker keeps image models only, so the browser gets every engine id: an enhancer is not an image model (U3).
-            browser.setEngineModelIDs(Set(try await client.models().map(\.id)))
+            // The picker keeps image models only, so the browser gets every engine id: a language model is not an image model.
+            let engineEntries = try await client.models()
+            browser.setEngineModelIDs(Set(engineEntries.map(\.id)))
+            localLanguageModels =
+                engineEntries
+                .filter { !$0.isImage && $0.capabilities.contains("chat") }
+                .sorted { $0.id < $1.id }
             await browser.refresh()
             modelsLoaded = true
             chooseSelection()
-            scheduleAlwaysOnProvisioning()
             await refreshEstimates()
             await executor.kickIfCalibrationDue()
             // At 24 GiB and up the agent model stays resident so a turn's planning never pays a load (KTD7).
@@ -553,7 +586,6 @@ public final class AppModel {
             return
         }
         guard canGenerate, let model = selectedModel else { return }
-        scheduleAlwaysOnProvisioning()
         guard let seedPolicy = currentSeedPolicy() else {
             lastError = "Seed must be a whole number from 0 to 4294967295."
             return
@@ -567,7 +599,8 @@ public final class AppModel {
         }
         let draft = GenerationDraft(
             model: model, prompt: prompt, negativePrompt: negativePrompt, size: size,
-            steps: steps, guidance: guidance, batchCount: batchCount, seedPolicy: seedPolicy, loras: loras,
+            steps: steps, guidance: guidance, batchCount: min(max(batchCount, 1), edition.maxBatchCount), seedPolicy: seedPolicy,
+            loras: loras,
             originalPrompt: originalPrompt)
         do {
             let job = try await composer.enqueue(draft, collectionID: currentCollection.id)

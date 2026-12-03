@@ -102,7 +102,6 @@ extension Catalog {
                     throw CatalogError.invalid("shelf entry names family \(entry.family), which accepts no LoRAs")
                 }
             }
-            guard !entry.alwaysOn else { continue }
             guard roles.insert("\(entry.family)\u{0}\(entry.role)").inserted else {
                 throw CatalogError.invalid("duplicate shelf entry for \(entry.family) role \(entry.role)")
             }

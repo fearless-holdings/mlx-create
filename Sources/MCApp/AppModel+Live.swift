@@ -9,7 +9,7 @@ import MCModels
 extension AppModel {
     /// The production app: the bundled engine, the library and queue in Application Support, and the bundled registry.
     /// Starts the engine and the queue in the background.
-    public static func live() async throws -> AppModel {
+    public static func live(edition: Edition) async throws -> AppModel {
         let support = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         ).appending(path: "mlx-create", directoryHint: .isDirectory)
@@ -24,14 +24,21 @@ extension AppModel {
         let store = try await LibraryStore.open(libraryRoot: libraryRoot, modelsRoot: modelsRoot)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         let userAgent = "mlx-create/\(version)"
-        // The build's catalog URL (KTD4). Empty means no request, so the bundled catalog is the only source.
-        let remoteURL = Self.catalogRemoteURL(
-            configured: Bundle.main.object(forInfoDictionaryKey: "MLXCatalogURL") as? String)
-        // A catalog that does not verify leaves installs disabled (`installs` stays nil); the rest of the app still launches.
-        let catalogStore = try? CatalogStore(
-            bundled: try BundledCatalog.fromBundle(),
-            cacheDirectory: support.appending(path: "Catalog", directoryHint: .isDirectory),
-            keys: PinnedKeys.keys, remoteURL: remoteURL, transport: URLSessionCatalogTransport(userAgent: userAgent))
+        // A catalog configured by the edition. Its URL wins; the build's Info.plist value is the fallback (KTD4).
+        let catalogStore: CatalogStore?
+        if let configuration = edition.catalog {
+            let remoteURL =
+                configuration.remoteURL
+                ?? Self.catalogRemoteURL(
+                    configured: Bundle.main.object(forInfoDictionaryKey: "MLXCatalogURL") as? String)
+            // A catalog that does not verify leaves installs disabled (`installs` stays nil); the rest of the app still launches.
+            catalogStore = try? CatalogStore(
+                bundled: configuration.bundled,
+                cacheDirectory: support.appending(path: "Catalog", directoryHint: .isDirectory),
+                keys: configuration.keys, remoteURL: remoteURL, transport: URLSessionCatalogTransport(userAgent: userAgent))
+        } else {
+            catalogStore = nil
+        }
         let catalog = try? catalogStore?.current().catalog
         let downloader = ModelDownloader(configuration: .init(modelsRoot: modelsRoot, userAgent: userAgent))
         let supervisor = EngineSupervisor(paths: paths, tier: .current)
@@ -55,8 +62,9 @@ extension AppModel {
         let model = AppModel(
             store: store, client: client, gate: gate, registry: registry, states: states,
             weightsPath: paths.weights.path, libraryPaths: LibraryPaths(root: libraryRoot, modelsRoot: modelsRoot), supervisor: supervisor,
-            engineVersion: bundledEngineVersion(), catalog: catalog, transport: downloader, catalogStore: catalogStore,
-            civitaiTransport: URLSessionCivitaiTransport(userAgent: userAgent), civitaiKeychain: keychain)
+            engineVersion: bundledEngineVersion(), edition: edition, catalog: catalog, transport: downloader,
+            catalogStore: catalogStore, civitaiTransport: URLSessionCivitaiTransport(userAgent: userAgent),
+            civitaiKeychain: keychain)
         Task { await model.start() }
         return model
     }

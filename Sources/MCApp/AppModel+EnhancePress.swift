@@ -17,7 +17,7 @@ extension AppModel {
     /// Whether the Enhance button and ⌘E are enabled: a prompt, no run in progress, and a family with a prompt pack.
     var canEnhance: Bool {
         !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !enhanceIsRunning && enhanceBlockReason == nil
+            && !enhanceIsRunning && enhanceBlockReason == nil && enhancer?.engineModelID != nil
     }
 
     /// Presses Enhance (U8). A started run shows the card; with no enhancer installed the press opens the install sheet
@@ -33,7 +33,10 @@ extension AppModel {
             EnhanceReloadNote.markShown(in: defaults)
             enhanceReloadNote = EnhanceReloadNote.text
         case .notInstalled:
-            isEnhancerInstallPresented = true
+            // A community edition has no enhancer install to offer; a catalog edition opens its install sheet.
+            if browser.enhancerStatus != nil || browser.agentStatus != nil {
+                isEnhancerInstallPresented = true
+            }
         case .unavailable(let reason):
             enhanceRefusal = reason
         }
