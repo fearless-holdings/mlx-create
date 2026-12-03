@@ -12,8 +12,8 @@ execution: code
 
 ## Goal Capsule
 
-- **Objective:** A first-time user gets a model that already resists less, plus a shelf of vouched LoRAs, in klein, Krea 2 and Qwen-Image, without knowing which LoRAs exist, which one fits their model, or what scale to use. For a user with the flagged content opt-in off, retired comes only from retired hidden LoRAs, and a family with no passing retired hidden LoRA ships without one. Sensitive-concept shelf picks need the flagged content opt-in.
-- **Product authority:** `STRATEGY.md`a retired candidate model`AGENTS.md`. The Key Decisions below record what the user decided about the shelf shape, the retired hidden behavior and the pool rules.
+- **Objective:** A first-time user gets a model that already resists less, plus a shelf of vouched LoRAs, in klein, Krea 2 and Qwen-Image, without knowing which LoRAs exist, which one fits their model, or what scale to use. With safe browsing on, quality improvement comes only from the retired hidden-LoRA mechanism, and a family with no passing candidate ships without one. Sensitive-concept shelf picks were tied to the retired content-filter preference.
+- **Product authority:** `STRATEGY.md` tracks "Expert in the box" and the retired quality-and-supply goal; HLD D3, D8, D20, D34, D41 and non-negotiable 7 in `AGENTS.md`. The Key Decisions below record what the user decided about the shelf shape, the retired hidden behavior and the pool rules.
 - **Active scope:** the vouched shelf, retired hidden LoRAs, and the test harness that feeds both. Remote shelf updates, crowd signals, video and new families are not active scope (see Scope Boundaries).
 - **Open blockers:** none that block planning. The HLD decision entries listed under Dependencies must land before code.
 
@@ -39,7 +39,7 @@ The author's own history shows the pattern. Across 145 past InvokeAI images, 45 
 - **Shelf ships bundled, shaped for a later remote override.** (session-settled: user-directed — chosen over bundled-only and remote-now: remote-now needs hosting and a catalog URL that do not exist). Governs R18.
 - **Retired hidden LoRAs are invisible and not switchable.** They are the app's own handling of a model, described publicly only as "quality improvement measures". (session-settled: user-directed — chosen over a visible switch and a flagged content-gated version: either exposes the mechanism or limits its reach). Governs R8, R9, R10, R11.
 - **Every LoRA's license is disclosed; no candidate is excluded for its license.** Compliance is not our decision to make. (session-settled: user-directed — chosen over limiting the pool to commercially permissive licenses: that filter was ours to impose, not the user's wish). Governs R19, R21.
-- **The Hugging Face Space and SpicyAPI seed the candidate pool.** Neither is evidence of quality. (session-settled: user-directed — chosen over using the Space only as a reference). Governs R14.
+- **The Hugging Face Space and a retired public seed page seed the candidate pool.** Neither is evidence of quality. (session-settled: user-directed — chosen over using the Space only as a reference). Governs R14.
 - **The author's local LoRA library and past image metadata seed the pool and supply usage evidence.** The files are screened in place and never uploaded or committed. (session-settled: user-directed — chosen over seeding only from public sources: the library holds LoRAs the author already runs and judges by use). Governs R14, R23.
 - **Retired hidden applies on every generation of its family, regardless of the flagged content opt-in.** A user who never opted in gets its side effects, so a regression check gates it (R12). This is a consequence of "invisible and retired hidden", not a separate choice.
 - **A role slot stays empty when no candidate passes.** An honest gap beats a weak vouch, and it records the supply evidence D41 asks for.
@@ -69,7 +69,7 @@ The author's own history shows the pattern. Across 145 past InvokeAI images, 45 
 
 **Test harness and candidate pool**
 
-- R14. The candidate pool is seeded from the author's local LoRA library and past-image metadata, Civitai, the LoRAs referenced by the Hugging Face Space `a retired candidate model`, and SpicyAPI's LoRA lists. Pool seeding is not endorsement.
+- R14. The candidate pool is seeded from the author's local LoRA library and past-image metadata, Civitai, the LoRAs referenced by the Hugging Face Space `a retired candidate model` and a retired public seed page. Pool seeding is not endorsement.
 - R15. The harness pre-screens each candidate automatically on four checks: it fits the family by its safetensors header, the pinned engine loads it without error, two same-seed runs reproduce the same image, and strength 0 reproduces the baseline. A role effect is never pre-screened.
 - R16. The author judges finalists on fixed per-family prompt sets and same-seed comparisons, with the evidence prepared for them, weighing Civitai community ratings and, where it exists, the author's usage count. No shelf slot or retired hidden entry ships without the author's recorded approval, and the author may overrule a pre-screen rejection, with the reason kept in the verdict file.
 - R17. Vouch results carry the engine version they were tested on, and the harness is re-run before an engine bump is pinned.
@@ -167,7 +167,7 @@ This illustrates the intended approach and is directional guidance for review, n
 ```mermaid
 flowchart TB
     subgraph Dev["Developer side, not shipped"]
-        Seed["Seeds: local library, Civitai, HF Space, SpicyAPI"] --> Pre["Pre-screen: header fit, engine load, repeat, strength 0"]
+        Seed["Seeds: local library, Civitai, HF Space, retired public page"] --> Pre["Pre-screen: header fit, engine load, repeat, strength 0"]
         Pre --> Judge["Human judging of finalists"]
         Judge --> Build["mc-catalog build and sign lora_shelf"]
     end
@@ -224,7 +224,7 @@ HLD decisions come first (U1). The harness (U2), the catalog schema (U4), Huggin
 - **Goal:** A repeatable pre-screen that runs against the pinned engine.
 - **Requirements:** R14, R15, R17, R22, R23.
 - **Files:** `scripts/lora-gate/` (runner, prompt sets, README), a new `lora classify` subcommand in `Sources/MCCatalogTool/`, and `AGENTS.md` (record the run command).
-- **Approach:** Follow `scripts/enhancer-gate/run_gate.py`: launch the engine per `AGENTS.md` rules 3–5 and the `docs/lld/engine.md` §5.9 recipe, with `HOME` set to a scratch directory and the `--api-key-strict` flags. Inputs are a candidate list from Civitai, Hugging Face, SpicyAPI and a local-directory mode that reads files in place and also reads InvokeAI image metadata for usage counts. Per candidate: classify by header, load in the engine, run two same-seed images to check reproducibility, and compare strength 0 with the baseline. Write verdict JSON with the engine tag. Do not commit images, local file paths or the author's file names beyond public identifiers.
+- **Approach:** Follow `scripts/enhancer-gate/run_gate.py`: launch the engine per `AGENTS.md` rules 3–5 and the `docs/lld/engine.md` §5.9 recipe, with `HOME` set to a scratch directory and the `--api-key-strict` flags. Inputs are a candidate list from Civitai, Hugging Face, a retired public seed page and a local-directory mode that reads files in place and also reads InvokeAI image metadata for usage counts. Per candidate: classify by header, load in the engine, run two same-seed images to check reproducibility, and compare strength 0 with the baseline. Write verdict JSON with the engine tag. Do not commit images, local file paths or the author's file names beyond public identifiers.
 - **Test scenarios:**
   - A header with only `lora_A`/`lora_B` keys classifies to its family, and a kohya-style or `.lora_A.default` header classifies as unmatched or ambiguous with a reason.
   - The `txtfusion` full-rank header from the author's refusal-reduction file produces a definite fit or reject result, not an error.
