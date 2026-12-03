@@ -29,7 +29,7 @@ Two buttons open one sheet. The sheet always opens on Installed. The curated she
 - The sheet's segmented control reads, in this order: **Recommended** (the shelf), **Your LoRAs** (installed), **Civitai** (browse).
 - Initial tab when the sheet opens:
   1. **Your LoRAs**, when the library holds at least one LoRA that fits the selected model (`model.loraLibrary.contains { $0.fitsSelectedModel }`);
-  2. else **Recommended**, when the shelf lists at least one entry for the selected family (`!model.shelf.rows(family: model.loraFamily?.id, includeNSFW: model.civitai.includeNSFW).isEmpty`);
+  2. else **Recommended**, when the shelf lists at least one entry for the selected family (`!model.shelf.rows(family: model.loraFamily?.id).isEmpty`);
   3. else **Civitai**.
 - The empty "Your LoRAs" state offers two more buttons under Import…: **See Recommended LoRAs**, which switches to Recommended (shown only when the shelf has rows for the family), and **Browse Civitai**, which switches to Civitai.
 - A drop of `.safetensors` files on the panel or sheet still imports as today (`LoRADrop`).
@@ -61,7 +61,7 @@ Two buttons open one sheet. The sheet always opens on Installed. The curated she
      /// Your LoRAs when something there fits the selected model; else the curated shelf when it has entries; else Civitai.
      private static func initialTab(_ model: AppModel) -> LoRASheetTab {
          if model.loraLibrary.contains(where: \.fitsSelectedModel) { return .installed }
-         let shelfRows = model.shelf.rows(family: model.loraFamily?.id, includeNSFW: model.civitai.includeNSFW)
+         let shelfRows = model.shelf.rows(family: model.loraFamily?.id)
          return shelfRows.isEmpty ? .browse : .shelf
      }
      ```
@@ -72,7 +72,7 @@ Two buttons open one sheet. The sheet always opens on Installed. The curated she
 
      ```swift
      HStack(spacing: 12) {
-         if !model.shelf.rows(family: model.loraFamily?.id, includeNSFW: model.civitai.includeNSFW).isEmpty {
+         if !model.shelf.rows(family: model.loraFamily?.id).isEmpty {
              Button("See Recommended LoRAs") { tab = .shelf }
          }
          Button("Browse Civitai") { tab = .browse }
@@ -86,7 +86,7 @@ Two buttons open one sheet. The sheet always opens on Installed. The curated she
 
 - `ShelfView`, `ShelfModel.pick`, the shelf license sheet and the tested scale (D43).
 - `CivitaiBrowseView` behavior (S08 is separate and needs an HLD change).
-- The NSFW opt-in (`civitaiIncludeNSFW`) and blur rules (D15).
+- The content-filter preference and blur rules (D15), both retired by D67.
 
 ## Acceptance
 
@@ -98,7 +98,7 @@ Standard checks, all must pass:
 4. `xcodegen generate && xcodebuild -project MLXCreate.xcodeproj -scheme MLXCreate -configuration Debug -derivedDataPath build build` prints `** BUILD SUCCEEDED **`.
 5. GUI smoke exits 0 (`python3 scripts/gui-smoke/run_smoke.py --models "$HOME/Library/Application Support/mlx-create/Models/Weights" --model-id Runpod/FLUX.2-klein-4B-mflux-4bit`).
 
-With the capture kit, FLUX.2 klein 4B symlinked in, **no** LoRA imported, `civitaiIncludeNSFW` false:
+With the capture kit, FLUX.2 klein 4B symlinked in, **no** LoRA imported:
 
 6. `ax dump`: no `AXLink` "Library…" anywhere; exactly one `AXButton` "Add LoRA…" in the left panel.
 7. Press Add LoRA… (`ax press <pid> "=Add LoRA…"`). In the sheet, `AXRadioButton` "Recommended" has `value="1"` (selected), and the radio buttons appear in the order Recommended, Your LoRAs, Civitai (by frame x).

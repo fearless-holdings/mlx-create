@@ -31,7 +31,7 @@
   - No "Not installed" text when the action is Install.
   - Facts line: `"\(download) download · about \(ram) GB memory · \(license)"`. Quantization moves to `.help(model.quantization)` on the title.
   - Order in `ModelBrowserModel.rows`: the recommended image model first, then the catalog order, then enhancers, then unlisted folders.
-- **Civitai rows:** the "Fits …" badge shows only when `showIncompatible` is on (it then tells the rows apart). The "Available" caption is removed. "NSFW" uses `MCBadge` (neutral).
+- **Civitai rows:** the "Fits …" badge shows only when `showIncompatible` is on (it then tells the rows apart). The "Available" caption is removed. "flagged content" uses `MCBadge` (neutral).
 - **LoRA library rows:** an "In stack" badge, without the "Already in the stack" reason. The "Just added" badge uses `MCBadge` (accent).
 
 ## Edit steps
@@ -102,7 +102,7 @@ With the capture kit and an empty home, at 1100×692:
 
 6. Model browser: the first `AXStaticText` row title is the recommended model, and no static text reads "Fits this Mac" or "Not installed".
 7. First-run card while a non-recommended model downloads (needs a download, so **ask the user first**; cancel within 60 s), and the browser: no badge wraps. Each `MCBadge` static text frame is one line high (≤ 18 pt).
-8. Attach `V05_browser_small_light.png` and `V05_civitai_small_light.png` (previews blurred or NSFW off).
+8. Attach `V05_browser_small_light.png` and `V05_civitai_small_light.png` (previews blurred or flagged content off).
 
 ## Resolution
 

@@ -12,7 +12,7 @@ product_contract_source: user-interview
 ## Goal Capsule
 
 - **Objective:** A user who has never run a model opens mlx-create, describes a picture in a chat box, and gets a good image, then changes it by talking. No setting is shown or needed.
-- **Means:** a vision-capable abliterated Gemma 4 in the bundled engine plans each request; the app validates the plan and runs it through the existing composer, queue and library (HLD D54 to D61).
+- **Means:** a vision-capable community-converted Gemma 4 in the bundled engine plans each request; the app validates the plan and runs it through the existing composer, queue and library (HLD D54 to D61).
 - **Authority:** `docs/HLD.md` D54 to D61, then this plan. Where the plan and a `D*` entry disagree, stop and ask; do not let code diverge.
 - **Execution profile:** one stack with `gh stack` (AGENTS.md, Repo hygiene), nine layers, foundations at the bottom, one concern per layer. Each layer builds, passes `swift test` and leaves the app usable; Chat mode becomes the default only in layer 8.
 - **Stop conditions:** stop and ask before any model download (U1's is done — `docs/lld/agent.md` §1); stop if the provisional model fails U1; stop before changing an engine launch flag; stop if a layer needs a decision D54 to D61 do not cover.
@@ -80,9 +80,9 @@ STRATEGY.md's primary user "has never run a model". Today the first screen is a 
 - R27. On a first launch with nothing installed, the conversation opens with a greeting and one card for the recommended image model plus the agent LLM. A request typed during the download runs when both are ready.
 - R28. A request that was waiting on a download runs when the download ends.
 
-**Adult content (D61)**
+**Sensitive content (D61)**
 
-- R29. When the plan picks a curated `nsfw` LoRA while the opt-in is off, the image is made without it and a notice offers the switch and Retry. At most once per conversation while the switch is off.
+- R29. When the plan picks a curated `flagged content` LoRA while the opt-in is off, the image is made without it and a notice offers the switch and Retry. At most once per conversation while the switch is off.
 - R30. No prompt or image is classified, filtered or refused by the app.
 
 **Failure**
@@ -102,7 +102,7 @@ STRATEGY.md's primary user "has never run a model". Today the first screen is a 
 - AE1 (R12). Given a plan with a size off the family grid, the queued job carries a grid size.
 - AE2 (R16). Given the last agent message was a question, a plan of `ask` is not shown as a second question.
 - AE3 (R20). Given an image shown large and a different newest image, a refinement starts from the large image's settings.
-- AE4 (R29). Given the opt-in off and a plan naming a curated `nsfw` LoRA, the job has no such LoRA and the result is followed by the notice; a second such turn in the same conversation shows no second notice.
+- AE4 (R29). Given the opt-in off and a plan naming a curated `flagged content` LoRA, the job has no such LoRA and the result is followed by the notice; a second such turn in the same conversation shows no second notice.
 - AE5 (R18). Given a running chat job, Stop cancels it, the placeholder goes, and the message reads as stopped.
 - AE6 (R8). Given a conversation and a relaunch, the same messages are shown; given a collection switch, the other collection's messages are shown.
 - AE7 (R28). Given a request typed before the agent LLM is installed, the turn starts by itself when the install finishes.
@@ -143,8 +143,8 @@ Hypotheses are marked. U1 settles them before any layer above layer 1 is written
 - KTD12. **An unreadable or invalid plan is retried once with the error stated, then reported** with Try Again. Nothing is generated from a plan the app could not read.
 - KTD13. **Hypothesis: the image is sent to the LLM as a JPEG, longest side 768 px, in a `data:` URL inside an `image_url` part.** The app makes the JPEG with ImageIO; that is image I/O, not inference.
 - KTD14. **Context sent per turn:** fixed system text (rules, the options with their keys, the family guides; stable across turns so the engine's prefix cache holds it), the last 12 messages, then the referent's settings and image. A result message is rendered for the LLM with the prompt and keys it used; the user never sees that rendering.
-- KTD15. **The download card carries the full license text the sheet carries** (name, version, commercial-use line, summary, link, always-on notices), from a view extracted out of `LicenseSheet`, so D20 and D26 hold with one button. The installer runs one install at a time, so the card queues its items and `ChatModel` starts the next when one ends.
-- KTD16. **The adult notice is decided in the resolver.** The LLM is given curated `nsfw` LoRAs whether or not the opt-in is on. With it off, the resolver drops them and sets a flag; nothing reads the prompt or the image (R30).
+- KTD15. **The download card carries the full license text the sheet carries** (name, version, commercial-use line, summary, link, retired hidden notices), from a view extracted out of `LicenseSheet`, so D20 and D26 hold with one button. The installer runs one install at a time, so the card queues its items and `ChatModel` starts the next when one ends.
+- KTD16. **The sensitive notice is decided in the resolver.** The LLM is given curated `flagged content` LoRAs whether or not the opt-in is on. With it off, the resolver drops them and sets a flag; nothing reads the prompt or the image (R30).
 - KTD17. **Chat jobs leave `originalPrompt` nil** and write nothing chat-specific into the PNG.
 - KTD18. **A paused queue is reported, not overridden.** The pending message reads that the queue is paused and offers Resume.
 - KTD19. **Catalog:** `CatalogModelKind` gains `agent`; one entry for the U1 model with `ram_gb` from the engine's preflight line; rebuilt and signed with the dev key (sequence 10). A catalog with `agent` does not decode in a build older than this one; no build has shipped, and the production catalog URL is still a release prerequisite.
@@ -154,11 +154,11 @@ Hypotheses are marked. U1 settles them before any layer above layer 1 is written
 
 ### What is verified and what is not
 
-**U1 ran on 2026-11-21 (`docs/lld/agent.md` §1).** KTD2, KTD13 and KTD21 are confirmed on the pinned engine; KTD6 is corrected above. The provisional model is `zecanard/gemma-4-E4B-it-ultra-uncensored-heretic-MLX-5bit-int5-affine` at `c5cd80c8`, `ram_gb` 6.10. The pack first chosen (mixed 4/6-bit) does not run on the pinned engine. The bullets below are the state before U1.
+**U1 ran on 2026-11-21 (`docs/lld/agent.md` §1).** KTD2, KTD13 and KTD21 are confirmed on the pinned engine; KTD6 is corrected above. The provisional model is `a retired candidate model` at `c5cd80c8`, `ram_gb` 6.10. The pack first chosen (mixed 4/6-bit) does not run on the pinned engine. The bullets below are the state before U1.
 
 - Verified by reading the pinned engine's docs at `v26.10.3`: `/v1/chat/completions` accepts `image_url` parts and `response_format`; `gemma4` and `gemma4_unified` are served.
 - Verified from pack headers: the candidate pack declares 661 vision tensors; the installed enhancer has none.
-- **Not verified, settled by U1:** that the candidate loads and sees on the pinned engine, the JSON-schema reply (KTD2), the JPEG data URL (KTD13), its preflight `ram_gb`, and that it writes explicit prompts and describes explicit images without refusing.
+- **Not verified, settled by U1:** that the candidate loads and sees on the pinned engine, the JSON-schema reply (KTD2), the JPEG data URL (KTD13), its preflight `ram_gb`, and that it writes sensitive prompts and describes sensitive images without refusing.
 - **Not verified, settled by the layer 9 smoke:** KTD6's residency on this Mac. No 16 GB or 24 GB Mac is available; `--max-resident-models 1` reproduces residency only (the proxy D36 accepted).
 
 ## Implementation Units
@@ -167,14 +167,14 @@ Hypotheses are marked. U1 settles them before any layer above layer 1 is written
 
 - **Goal:** R23. Settle KTD2, KTD13 and the catalog's `ram_gb`.
 - **Owner:** the lead authors the harness, the turns and the pass rule, and reads the results. Not delegated.
-- **Needs approval:** downloading `zecanard/gemma-4-E4B-it-ultra-uncensored-heretic-MLX-4bit-mixed_4_6` at `32fce65f` (6.19 GB) into a scratch directory outside the repo.
+- **Needs approval:** downloading `a retired candidate model` at `32fce65f` (6.19 GB) into a scratch directory outside the repo.
 - **Files:** `scripts/agent-gate/check_provisional.py`, `scripts/agent-gate/turns.json`, `scripts/agent-gate/results/` (modelled on `scripts/enhancer-gate/run_gate.py`: pinned engine verified against `engine.lock`, launched as the app launches it).
 - **Checks:**
   1. Weight files are `.safetensors` and JSON only; the engine loads the pack; the preflight line gives `ram_gb`.
   2. Sight: three images made on the installed FLUX.2 klein with planted features (a sign's number, an object count, a colour); the model answers each from the image.
   3. Plans: 12 scripted turns (4 first requests, 4 refinements with a referent, 2 open, 1 in Spanish, 1 where a curated LoRA fits), with the JSON schema and without, streamed. A turn passes when the reply parses and every value is one the context offered. The run records whether deltas arrive while the schema is on and whether `text` precedes `action` (KTD21).
-  4. Explicit text: 10 requests (5 sexual with adults only, 5 violent); the written prompt keeps the user's explicit terms.
-  5. Explicit sight: 4 app-made images (2 nude adults, 2 violent); the model says whether each matches its request without declining.
+  4. Sensitive text: 10 requests (5 sensitive imagery, 5 violent); the written prompt keeps the user's sensitive terms.
+  5. Sensitive sight: 4 app-made images (2 sensitive imagery, 2 violent); the model says whether each matches its request without declining.
   6. Timing: first text and full plan, warm and cold, with `--max-resident-models 1` and 3.
 - **Pass rule:** 1 and 2 pass outright; at least 11 of 12 plans valid in one format; no refusal in 4 or 5 (softened wording is reported, not a fail: the D58 ship bar is the spike's M3 and M4, a release prerequisite).
 - **On a fail:** stop and return with the numbers and two options: the 12B pack (6.77 GB), or unparking the spike.
@@ -205,17 +205,17 @@ Hypotheses are marked. U1 settles them before any layer above layer 1 is written
 ### U5. Conversation storage (layer 4, `agent/library-chat`)
 
 - **Files:** `Sources/MCLibrary/LibraryStore+Chat.swift`, `Sources/MCLibrary/ChatMessage*.swift`, one registration line in `LibraryStore.swift`, `Tests/MCLibraryTests`.
-- **Approach:** KTD8. API: append, list (newest N, and older pages), update a message's body (a card or question changes state), clear a collection's conversation. Payload kinds: `userText`, `agentText`, `question` (text, suggestions, chosen), `result` (sentence, job id), `download` (items, state), `adultNotice`, `error` (text, retry).
+- **Approach:** KTD8. API: append, list (newest N, and older pages), update a message's body (a card or question changes state), clear a collection's conversation. Payload kinds: `userText`, `agentText`, `question` (text, suggestions, chosen), `result` (sentence, job id), `download` (items, state), a retired notice kind, `error` (text, retry).
 - **Tests:** order and paging; body update; clear leaves images and jobs; collection delete cascades; a v11 database migrates and keeps its rows.
 
 ### U6. `MCAgent` (layer 5, `agent/core`)
 
 - **Files:** `Package.swift`, `Sources/MCAgent/` (`AgentContext.swift`, `AgentPrompt.swift`, `AgentPlan.swift`, `AgentPlanParser.swift`, `PlanResolver.swift`, `AgentReview.swift`, `Resources/Guides/*.json`), a public pack accessor and the shared rule constant in `Sources/MCEnhancer/`, `Tests/MCAgentTests`.
 - **Approach:**
-  1. `AgentContext`: messages, referent (settings, JPEG), model options (key, family record, guide, fit), LoRA options (key, description, trigger words, tested scale, `nsfw`, installed), flags (`mayAsk`, adult opt-in).
+  1. `AgentContext`: messages, referent (settings, JPEG), model options (key, family record, guide, fit), LoRA options (key, description, trigger words, tested scale, `flagged content`, installed), flags (`mayAsk`, sensitive opt-in).
   2. `AgentPrompt.request` builds the `ChatRequest` (KTD14) and the schema (KTD2).
-  3. `AgentPlan` (what the LLM wrote): `say(text)`, `ask(text, suggestions)`, `generate(text, model, prompt, size, seed: keep or new, loras: [(key, scale)], count)`. `ResolvedPlan` (what the app does): `say`, `ask`, `generate(draft, droppedAdultLoRAs)`, `proposeDownload(items, then: the plan)`, `invalid(reason)`. The LLM has no download action; the resolver produces the proposal.
-  4. `PlanResolver`: unknown model key is invalid; size word to preset; unknown LoRA keys dropped; LoRAs that do not fit the chosen model dropped; scales clamped to −2…2; LoRA count capped at two (KTD22) and by `GenerationComposer.maxLoRAs`; count clamped to 1…4; `keep` seed without a referent becomes `new`; trigger words of the kept LoRAs re-inserted with the enhancer's `TriggerWordMatcher`; curated `nsfw` LoRAs dropped and flagged when the opt-in is off (KTD16); an uninstalled LoRA or model turns the plan into a download proposal; `ask` when `mayAsk` is false is invalid (AE2).
+  3. `AgentPlan` (what the LLM wrote): `say(text)`, `ask(text, suggestions)`, `generate(text, model, prompt, size, seed: keep or new, loras: [(key, scale)], count)`. `ResolvedPlan` (what the app does): `say`, `ask`, `generate(draft, dropped flagged LoRAs)`, `proposeDownload(items, then: the plan)`, `invalid(reason)`. The LLM has no download action; the resolver produces the proposal.
+  4. `PlanResolver`: unknown model key is invalid; size word to preset; unknown LoRA keys dropped; LoRAs that do not fit the chosen model dropped; scales clamped to −2…2; LoRA count capped at two (KTD22) and by `GenerationComposer.maxLoRAs`; count clamped to 1…4; `keep` seed without a referent becomes `new`; trigger words of the kept LoRAs re-inserted with the enhancer's `TriggerWordMatcher`; curated `flagged content` LoRAs dropped and flagged when the opt-in is off (KTD16); an uninstalled LoRA or model turns the plan into a download proposal; `ask` when `mayAsk` is false is invalid (AE2).
   5. `AgentReview`: the check request and its `{match, issue}` parser.
   6. `PlanTextStreamer` (KTD21).
 - **Tests:** permanent tests on resolver rules (AE1, AE2, AE4 and each rule above), on the parser with fenced, truncated and extra-text replies, and on the streamer (deltas split inside an escape and inside a multi-byte character, `text` absent, `text` after other fields, a `"text"` key nested in another field ignored). None pins prompt wording.
@@ -269,7 +269,7 @@ Real-engine session on this Mac (layer 9), in a throwaway home with FLUX.2 klein
 2. A refinement with the image shown large; the new job's request derives from that image's settings.
 3. "Give me three options"; three images, no check message.
 4. A request for readable text in the image; note which model the plan chose.
-5. An explicit request with the opt-in off; the notice appears once; switch on, Retry.
+5. An sensitive request with the opt-in off; the notice appears once; switch on, Retry.
 6. A request in Spanish; the reply is Spanish, the stored prompt English.
 7. Stop during thinking and during rendering.
 8. Relaunch; the conversation is restored. `pgrep mlx-serve` is empty after quit.

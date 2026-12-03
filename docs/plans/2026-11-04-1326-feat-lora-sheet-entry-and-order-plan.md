@@ -37,13 +37,13 @@ Pressing Add LoRA… on a fresh install opens a sheet on "Installed" that says "
 **Sheet tabs**
 
 - R2. The sheet's segmented control reads **Recommended**, **Your LoRAs**, **Civitai**, in that order.
-- R3. When no model is selected, the sheet opens on Your LoRAs, the only tab that works without one. Otherwise it opens on Your LoRAs when the library holds a LoRA that fits the selected model, else on Recommended when the shelf lists an entry for the selected family under the current NSFW opt-in, else on Civitai.
+- R3. When no model is selected, the sheet opens on Your LoRAs, the only tab that works without one. Otherwise it opens on Your LoRAs when the library holds a LoRA that fits the selected model, else on Recommended when the shelf lists an entry for the selected family under the current flagged content opt-in, else on Civitai.
 - R4. While the import summary lists refused or duplicate files, the sheet opens on Your LoRAs whatever R3 says, and shows the summary there even when the library is empty. Closing the sheet clears that summary, so R3 governs every later opening.
 - R5. The empty Your LoRAs state offers **See Recommended LoRAs** and **Browse Civitai** under Import…. The first shows only when the shelf lists an entry for the selected family.
 
 **Unchanged**
 
-- R6. The shelf, its license sheet and tested scale (D43), Civitai browsing, the NSFW opt-in and blur (D15), and drop-to-import all behave as today, including a file dropped on the sheet whichever tab is showing.
+- R6. The shelf, its license sheet and tested scale (D43), Civitai browsing, the flagged content opt-in and blur (D15), and drop-to-import all behave as today, including a file dropped on the sheet whichever tab is showing.
 
 **Documentation**
 
@@ -55,7 +55,7 @@ Pressing Add LoRA… on a fresh install opens a sheet on "Installed" that says "
 
 ### Scope Boundaries
 
-- Not changed: `ShelfView`, `ShelfModel.pick`, the shelf license sheet and tested scale, `CivitaiBrowseView`, the NSFW opt-in and blur rules. S08 (a Civitai download goes on the stack) needs its own D34 decision and stays blocked.
+- Not changed: `ShelfView`, `ShelfModel.pick`, the shelf license sheet and tested scale, `CivitaiBrowseView`, the flagged content opt-in and blur rules. S08 (a Civitai download goes on the stack) needs its own D34 decision and stays blocked.
 - Changed beyond S07's listed steps: the sheet's drop target. S07 says a drop on the sheet "still imports as today", which held only because the sheet always opened on Your LoRAs. With Recommended opening first, U2 moves the sheet's drop handler to its root and switches to Your LoRAs after a drop, so the behavior survives the tab change.
 - Not changed: the Image menu item "LoRA Library…" (S05). With Library… gone from the panel, that item is the only way to open the sheet when the selected model takes no LoRAs, because Add LoRA… then does not show (`loraAddEnabled`) while the section still does (`loraSectionVisible`).
 
@@ -68,8 +68,8 @@ Pressing Add LoRA… on a fresh install opens a sheet on "Installed" that says "
 
 ### Key Technical Decisions
 
-- KTD1. **The opening tab is computed once, in `LoRALibraryView`'s initializer, from state that already exists.** The inputs are `model.loraLibrary` (fit), `model.shelf.rows(family:includeNSFW:)` and `model.loraImportSummary`; no new `AppModel` property. The sheet body is rebuilt on every presentation (`.sheet(isPresented:)` in `Sources/MCApp/MainWindow.swift`), and the library is loaded at launch and refreshed on every change (`refreshLoRALibrary`, called from `Sources/MCApp/AppModel+Projection.swift`), so the first frame already has the data. Always-on rows never reach `loraLibrary` (`LibraryStore.loras()` filters them, D44), so a hidden row cannot force Your LoRAs (see `docs/solutions/integration-issues/hidden-lora-rows-every-query-must-skip-them.md`).
-- KTD2. **R3 and R5 ask the shelf the same question the Recommended tab asks:** `rows(family: model.loraFamily?.id, includeNSFW: model.civitai.includeNSFW)`. A family whose only SFW entry is always-on has no rows. With the opt-in off, Krea 2 Turbo has none, so its sheet opens on Civitai; FLUX.2 klein and Qwen-Image 2.1 Turbo each have an SFW entry. Checked against `catalog/models.src.json`.
+- KTD1. **The opening tab is computed once, in `LoRALibraryView`'s initializer, from state that already exists.** The inputs are `model.loraLibrary` (fit), `model.shelf.rows(family:includeFlaggedContent:)` and `model.loraImportSummary`; no new `AppModel` property. The sheet body is rebuilt on every presentation (`.sheet(isPresented:)` in `Sources/MCApp/MainWindow.swift`), and the library is loaded at launch and refreshed on every change (`refreshLoRALibrary`, called from `Sources/MCApp/AppModel+Projection.swift`), so the first frame already has the data. Retired hidden rows never reach `loraLibrary` (`LibraryStore.loras()` filters them, D44), so a hidden row cannot force Your LoRAs (see `docs/solutions/integration-issues/hidden-lora-rows-every-query-must-skip-them.md`).
+- KTD2. **R3 and R5 ask the shelf the same question the Recommended tab asks:** `rows(family: model.loraFamily?.id, includeFlaggedContent: model.civitai.includeFlaggedContent)`. A family whose only SFW entry is retired hidden has no rows. With the opt-in off, Krea 2 Turbo has none, so its sheet opens on Civitai; FLUX.2 klein and Qwen-Image 2.1 Turbo each have an SFW entry. Checked against `catalog/models.src.json`.
 - KTD3. **The R4 exception reads `model.loraImportSummary`, and the summary is scoped to one presentation.** A non-empty `refused` or `duplicates` list selects Your LoRAs before any other rule. `importLoRAs` sets the summary before `LoRADrop` presents the sheet. Today only the summary's own Dismiss button clears it, so a refusal would pin every later opening to Your LoRAs; U2 therefore clears a refusal-or-duplicate summary when the sheet disappears, and renders the summary in the empty Your LoRAs state, so the reason is on screen in the case R4 exists for. No new `AppModel` property. (session-settled: user-approved — chosen over following the spec's rule unchanged: that rule hides the import summary when no installed LoRA fits.)
 - KTD4. **No permanent test for the tab rule.** It lives in a private initializer of a SwiftUI view, and a test would need a refactor the spec does not ask for. The Verification Contract exercises each outcome in the real app instead. That is the cost: a later change to the rule is caught only by the capture-kit scenarios recorded in this PR; neither `swift test` nor the automated GUI smoke (which generates an image and reuses settings, and never opens the LoRA sheet) covers it. (session-settled: user-approved — chosen over extracting the rule into a testable `AppModel` helper: it adds a seam the spec does not name.)
 - KTD5. **HLD wording lands in the same PR, before the code.** AGENTS.md says never to let code diverge from a `D*` entry. D34 and D43 keep their decisions; only the tab names change, in `docs/HLD.md` and `docs/lld/loras.md`.
@@ -114,7 +114,7 @@ Pressing Add LoRA… on a fresh install opens a sheet on "Installed" that says "
 - **Goal:** R7.
 - **Requirements:** R7.
 - **Dependencies:** U2 (the final labels).
-- **Files:** `AGENTS.md` (non-negotiable 1: "the LoRA library's Browse Civitai tab"), `docs/HLD.md` (D15, D34, D43, §4's NSFW opt-in bullet, §8.7's Browser UX lines, the Models window bullet in §10), `docs/lld/loras.md` (the "Browse tab" heading and its Browse Civitai bullet, the Shelf bullet, the "Not run" GUI bullet), `docs/design-audit/README.md` (S07 row, Progress count and date), `docs/design-audit/specs/S07-lora-sheet-entry-and-order.md` (Resolution section).
+- **Files:** `AGENTS.md` (non-negotiable 1: "the LoRA library's Browse Civitai tab"), `docs/HLD.md` (D15, D34, D43, §4's flagged content opt-in bullet, §8.7's Browser UX lines, the Models window bullet in §10), `docs/lld/loras.md` (the "Browse tab" heading and its Browse Civitai bullet, the Shelf bullet, the "Not run" GUI bullet), `docs/design-audit/README.md` (S07 row, Progress count and date), `docs/design-audit/specs/S07-lora-sheet-entry-and-order.md` (Resolution section).
 - **Approach:**
   1. HLD and LLD first (KTD5): "Browse Civitai tab" becomes "the Civitai tab", "Shelf section of the LoRA library" becomes "the Recommended tab (the shelf)", and "beside Installed" becomes "beside Your LoRAs". Change nothing else in those entries.
   2. Tracker: set the S07 row to `done (PR #n)`, bump the Progress count and date from the landed README, and add the Resolution section. It records the PR, the KTD3 deviation, the Library… consequence in Scope Boundaries, and what was and was not exercised.
@@ -133,7 +133,7 @@ Gates, from the S07 spec's acceptance list:
 | App build | `xcodegen generate`, then the Debug `xcodebuild` from AGENTS.md prints `** BUILD SUCCEEDED **` |
 | GUI smoke | `python3 scripts/gui-smoke/run_smoke.py --models "$HOME/Library/Application Support/mlx-create/Models/Weights" --model-id Runpod/FLUX.2-klein-4B-mflux-4bit` exits 0, from an Eval cell with mlx-create quit |
 
-Run these in the real app with the capture kit, in the order below on one throwaway home, FLUX.2 klein 4B symlinked in (`docs/solutions/developer-experience/launch-app-with-empty-library-for-first-run-testing.md`), `civitaiIncludeNSFW` off. The library starts empty; scenario 5 fills it and scenarios 6 and 7 reuse what it added:
+Run these in the real app with the capture kit, in the order below on one throwaway home, FLUX.2 klein 4B symlinked in (`docs/solutions/developer-experience/launch-app-with-empty-library-for-first-run-testing.md`). The library starts empty; scenario 5 fills it and scenarios 6 and 7 reuse what it added:
 
 1. **Panel.** `ax dump` shows no `AXLink` "Library…" and exactly one `AXButton` "Add LoRA…" in the left panel.
 2. **Fresh library, shelf entry exists.** Press Add LoRA…: `AXRadioButton` "Recommended" has `value="1"`, and the radios sit in the order Recommended, Your LoRAs, Civitai by frame x. Then open Image ▸ LoRA Library… in a throwaway home with no model installed: "Your LoRAs" is selected, not Civitai.

@@ -39,7 +39,7 @@ When you ship a finding: update its row, add its Resolution section, and put `Au
 | 2 | [I01](specs/I01-install-progress-visible.md) | A download started from the model browser vanishes from the main window; there is never a time-left estimate | 5–20 minutes of "No image models installed" with no sign of progress, on the path to the first image |
 | 3 | [I03](specs/I03-out-of-memory-recovery.md) | Out-of-memory failures appear only as a truncated 10 pt grey cell, with Retry hidden in a right-click menu and advice the app gives no way to follow | Failed generation rate is a stated metric, and 16 GB Macs hit this |
 | 4 | [I02](specs/I02-canvas-follows-generation.md) | Generate blanks the canvas ("Select an image…, or generate one."), and only the first image of a batch ever reaches it | Users judge each result where they are looking; this sits on every generation |
-| 5 | [S02](specs/S02-composer-progressive-disclosure.md) | Seed policy, a 1–100 Steps stepper and duplicated headers sit always on screen; at 1100×640 the prompt is squeezed to 108 pt and the panel scrolls | The exact Draw Things pattern the user rejects; every session |
+| 5 | [S02](specs/S02-composer-progressive-disclosure.md) | Seed policy, a 1–100 Steps stepper and duplicated headers remain constantly visible; at 1100×640 the prompt is squeezed to 108 pt and the panel scrolls | The exact Draw Things pattern the user rejects; every session |
 | 6 | [S06](specs/S06-canvas-image-bar.md) | The canvas image has no prompt, facts or actions; Export and Reuse hide in the thumbnail's hover or right-click menu | "Kept" means exported or built on, and both are hidden |
 | 7 | [I12](specs/I12-generate-disabled-reason.md) | Generate is disabled with no reason (and looks enabled in dark mode) | First launch invites typing into a prompt that cannot generate |
 | 8 | [I05](specs/I05-queue-strip-legible-cells.md) | Queue cells carry no prompt, so they all look alike; failed and cancelled cells pile up forever; the header says "Queue empty" above them | Batches and retries are how users get to a keeper |
@@ -299,8 +299,8 @@ These were reviewed and deliberately left alone. Most are already Apple-like, or
 - **Enhance while streaming.** Live text in the card, Cancel available, "Built on earlier text" when stale, and a VoiceOver announcement when ready. Good feedback; only the labels change (I09).
 - **Gallery search and filters (D37).** A 200 ms debounce; the "Models (any of)" and "LoRAs (all of)" semantics are spelled out; the header hides until there is something to search.
 - **Delete to Trash without confirmation (D37).** Consistent with Finder and Photos (recoverable from the Trash), and the queue guard keeps running jobs safe.
-- **NSFW handling (D15).** Hidden until opted in, previews blurred with a per-preview Show, and the missing level treated as NSFW. Correct defaults; nothing to change.
-- **Licence notices (D45, D46).** The "Refusal reduction and quality improvement" wording and its placement are an approved decision; untouched.
+- **Content-filter handling (D15, retired by D67).** The audit accepted the historical opt-in and blur defaults; the current SFW filter drops unsafe rows instead.
+- **Licence notices (D45, D46, retired by D67).** The historical quality-measure wording and its placement were approved at audit time.
 - **Engine banner contrast and placement.** Above all three panels, ≥ 10:1. Only the copy and the dead Resume change (I06).
 - **Calibration header** ("Measuring this Mac's speed…", D48). Honest, passive and short.
 - **Launch and loading views.** "Opening library…" is immediate and matches HIG Launching.

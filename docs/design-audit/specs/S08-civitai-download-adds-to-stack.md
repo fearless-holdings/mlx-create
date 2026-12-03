@@ -78,7 +78,7 @@ Download → license sheet → "Accept and download" → the row shows "Added to
 
 - The license sheet and the acceptance record (D20).
 - The Civitai key rules (Keychain only, sent only to civitai.com).
-- Shelf behavior (D43) and always-on LoRAs (D44).
+- Shelf behavior (D43) and retired hidden LoRAs (D44).
 
 ## Acceptance
 

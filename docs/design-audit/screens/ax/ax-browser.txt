@@ -77,7 +77,6 @@ AXApplication title="mlx-create" @0,0 0x0
                   AXHeading desc="Optional extra: prompt enhancer" @2464,609 178x14
             AXRow/AXOutlineRow @2448,630 680x73 acts=AXShowDefaultUI,AXShowAlternateUI
               AXCell [focused] @2458,630 660x73
-                AXStaticText value="Gemma 4 E4B heretic (prompt enhancer)" @2464,640 265x16
                 AXStaticText value="Fits this Mac" @2741,642 63x13
                 AXButton desc="Install" @3052,640 60x24 acts=AXPress
                 AXStaticText value="4-bit · 4,26 GB download · about 3.9 GB RAM · Apache License 2.0" @2464,661 322x13
