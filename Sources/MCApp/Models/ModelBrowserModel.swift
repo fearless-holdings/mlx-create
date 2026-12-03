@@ -206,11 +206,11 @@ final class ModelBrowserModel {
     func setEngineModelIDs(_ ids: Set<String>) {
         engineModelIDs = ids
     }
-    /// Every eligible catalog preview in catalog order: the models', then the shelf entries the adult-content
-    /// preference allows (D66). Empty without a catalog.
-    func catalogPreviews(includeNSFW: Bool) -> [PreviewImage] {
+    /// Every catalog preview in catalog order: the models', then the shelf entries' (D66). Empty without a catalog
+    /// (D68).
+    func catalogPreviews() -> [PreviewImage] {
         let models = catalog?.models.compactMap(\.previewImage) ?? []
-        let shelf = catalog?.loraShelf.filter { includeNSFW || !$0.nsfw }.compactMap(\.previewImage) ?? []
+        let shelf = catalog?.loraShelf.compactMap(\.previewImage) ?? []
         return models + shelf
     }
 

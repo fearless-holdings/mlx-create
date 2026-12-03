@@ -237,7 +237,8 @@ enum BuildFixture {
             + "\"sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", "
             + "\"width\": 512, \"height\": 512}"
         let entry = BuildFixture.shelfEntryJSON.replacingOccurrences(
-            of: "\"always_on\": false", with: "\"always_on\": false" + previewJSON)
+            of: "\"tested_engine\": \"26.10.3-pre-release.1\"",
+            with: "\"tested_engine\": \"26.10.3-pre-release.1\"" + previewJSON)
         let plain = try await CatalogBuilder(hub: BuildFixture.hub())
             .build(source: try BuildFixture.sourceWithShelf(), previous: nil)
         let added = try await CatalogBuilder(hub: BuildFixture.hub())
