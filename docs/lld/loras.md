@@ -1,14 +1,27 @@
 # LLD: LoRA library and stack
 
-Implements HLD D34 and the plans `docs/plans/2026-10-19-1341-feat-lora-support-and-management-plan.md` (local import) and `docs/plans/2026-10-19-1605-feat-civitai-lora-browse-download-plan.md` (Civitai browse and download, see the last section). CivArchive stays deferred.
+Implements the core part of HLD D34 and the LoRA folder scan of D69, with the plan `docs/plans/2026-10-19-1341-feat-lora-support-and-management-plan.md` for fit, stack and job handling. The pro edition's LoRA features (in-app import, rename and delete, the Civitai tab with browse and download, the curated shelf in the Recommended tab, Hugging Face downloads, `lora_source` provenance and previews) are designed in mlx-create-pro: docs/lld/loras.md. CivArchive stays deferred.
 
 ## Data and files
 
-- Table `lora` (migration `v4-lora`, `LoRARecord`): id, name, family, `sha256` (unique), `relative_path`, size, trigger words, notes, created. Migration `v5-lora-source` adds a nullable `variant` and the `lora_source` table (last section). Existing rows keep a null variant.
-- Files live at `Models/LoRAs/<family>/<sha10>-<slug>.safetensors`, outside `Weights`. Rows and jobs store the path relative to the Models root (D17). `LibraryStore` and `JobExecutor` both take `modelsRoot`.
-- Import (`LibraryStore.importLoRA`): read the safetensors header only, classify by fingerprint, stream-copy to `.partial` while hashing, resolve duplicates on the unique hash (`.duplicate`, nothing added), auto-suffix a clashing name, move into place, insert the row. `.partial` files under `LoRAs` are swept at open.
-- Delete (`deleteLoRA`) runs in one write transaction. It refuses while a queued, running, paused or retryable-failed job holds the LoRA. `enqueueJob` validates each frozen LoRA (row, hash, file) inside its own write transaction, so a delete cannot slip between them.
-- Delete also removes the LoRA's `lora_source` row (cascade) and its preview file, in the same transaction; a failed file removal rolls back.
+- Table `lora` (migration `v4-lora`, `LoRARecord`): id, name, family, `sha256` (unique), `relative_path`, size, trigger words, notes, created. Migration `v5-lora-source` adds a nullable `variant` and the `lora_source` table, which only the pro edition reads or writes. Migration `v15-lora-origin` adds `lora.origin TEXT`: NULL means imported or legacy, `'scan'` means the folder scan created the row (D69). Every migration stays registered in the core and is never edited.
+- Files live anywhere under `Models/LoRAs/`, outside `Weights`. Rows and jobs store the path relative to the Models root (D17). `LibraryStore` and `JobExecutor` both take `modelsRoot`. Files the pro edition imports use `Models/LoRAs/<family>/<sha10>-<slug>.safetensors`; scanned files keep the path the user chose.
+- `enqueueJob` validates each frozen LoRA (row, hash, file) inside its own write transaction, so a row that changes cannot slip between the check and the job.
+- **Sweep (both editions, D69).** At open the store removes `.partial` leftovers under `Models/LoRAs/`. It never deletes a `.safetensors` file, referenced or not: a file the user dropped there is the user's.
+
+## Folder scan (community, D69)
+
+The community edition adds LoRAs only through the folder. There is no import, drag-drop, rename or delete in the app.
+
+- **When.** At library open and from `refreshLoRALibrary`. There is no file watcher; the LoRA sheet's refresh and reopening the app pick up changes.
+- **What is read.** Every regular file under `Models/LoRAs/**` with the `.safetensors` extension. `.partial` files, non-regular files and other extensions are skipped. A file already named by any row's `relative_path`, hidden rows included, is skipped.
+- **Per new file.** Read the safetensors header (bounded, as for every LoRA), classify it by fingerprint (see Fit). An unmatched or ambiguous file is not listed; it may appear in an in-memory "not recognized" list with the reason, and nothing is written for it. A matching file is hashed. If a row with that SHA-256 already exists, that row wins and nothing is added; a hidden row is never un-hidden. Otherwise a row is inserted with the file name without its extension as the name (made unique), the relative path verbatim, the classified family and variant, `origin = 'scan'` and no trigger words.
+- **Vanished files.** A scan row whose file no longer exists is deleted on the next scan. Rows without `origin = 'scan'` are never deleted by the scan.
+- **LoRA sheet.** One list with no tabs, a Show LoRAs Folder button and the copy "Add LoRAs by putting their .safetensors files in the LoRAs folder. MLX Create lists every file that fits a model it can run."
+
+## Extension points (D69)
+
+An edition changes the LoRA library through `AppExtensions.loras` and the store's LoRA visibility option (HLD §6, Extension points). The community defaults are: scan on, scan rows listed, no extra sheet tabs, no import or edit actions, and the word "LoRA" (`Vocabulary`, with `LoRATerms` carrying the same word into the copy that `MCLibrary`, `MCGeneration` and `MCEngine` produce). The pro edition turns the scan off, hides `origin = 'scan'` rows (for example `includeScannedLoRAs: false`) so it keeps import-only records, adds the Recommended and Civitai tabs, import, drag-drop, rename and delete, and says "Style" (D65).
 
 ## Fit
 
@@ -18,7 +31,7 @@ The size variant (`4b` or `9b`) is reported with the family id: `classifyLoRA` r
 
 Block counts are the full model's block count. A LoRA may cover only some blocks (partial coverage is accepted), but a file matches only when every `family.N.` index is below the count, so a file reaching a block the model lacks matches nothing. The counts are observed: highest index in the real samples plus one (klein BFL 5 double blocks, klein diffusers 8, Krea 28, Qwen 32). They are not read from model configs, so a model with more blocks would be refused, never misclassified.
 
-Fingerprints come from real LoRA headers, read by HTTP range on 2026-10-19. The fixtures in `Tests/MCCatalogTests/Fixtures/lora-*.json` keep the real tensor names and shapes, reduced to one tensor per module name plus the first and last block; the tests assert the classification on those fixtures. Samples: FLUX.2 klein 4B (BFL layout, hidden 3072, `double_blocks` 0-4 seen); klein 9B in BFL (hidden 4096, `double_blocks` 0-7) and diffusers layouts (`transformer_blocks` 0-7, `.lora_A.weight` keys); Qwen-Image 2.1 attention-only (`.lora.down.weight`) and ai-toolkit (`.lora_down.weight`, with `img_mlp.gate_up`), hidden 4096, blocks 0-31; Krea-2 native (`blocks` 0-27, hidden 6144, `attn.wq`) and diffusers alias (`transformer_blocks` with `attn.to_gate`).
+Fingerprints come from real LoRA headers, read by HTTP range on 2026-10-19. The fixtures in `Tests/MCFamiliesTests/Fixtures/lora-*.json` keep the real tensor names and shapes, reduced to one tensor per module name plus the first and last block; the tests assert the classification on those fixtures. Samples: FLUX.2 klein 4B (BFL layout, hidden 3072, `double_blocks` 0-4 seen); klein 9B in BFL (hidden 4096, `double_blocks` 0-7) and diffusers layouts (`transformer_blocks` 0-7, `.lora_A.weight` keys); Qwen-Image 2.1 attention-only (`.lora.down.weight`) and ai-toolkit (`.lora_down.weight`, with `img_mlp.gate_up`), hidden 4096, blocks 0-31; Krea-2 native (`blocks` 0-27, hidden 6144, `attn.wq`) and diffusers alias (`transformer_blocks` with `attn.to_gate`).
 
 Discriminators. Klein's diffusers layout uses `.lora_A.weight` and Qwen's uses `.lora.down.weight` or `.lora_down.weight`. Klein and Qwen attention share hidden 4096 and the same module names, so on attention-only files the key suffix is the only separator. Klein's diffusers alternative requires `.lora_A.weight`, and Qwen's attention alternatives require their down suffixes. Partial-block Qwen files (blocks 0-7) therefore classify as Qwen, and a klein file never falls into Qwen by reaching a low block index.
 
@@ -29,6 +42,11 @@ Engine support (2026-10-21). Engine v26.10.2 had no Qwen-Image LoRA key mapping,
 Known residual risk: a klein file in diffusers names that uses `lora_down` or `lora.down` keys and touches only blocks 0-7 matches Qwen. No such sample exists, so this is checked by simulation only, not by a real file.
 
 Known gap: keys outside the listed block runs (`img_in`, `txt_in`, time embeddings, Krea `txtfusion`) are not checked against any pattern, because no fingerprint lists them. A file that mixes valid family keys with foreign keys is still accepted.
+
+### Size variant
+
+- `LoRAFingerprint` gains an optional `variant`, and `classifyLoRA` reports it with the family id. Klein BFL 4B (hidden 3072) gives `4b`; klein 9B (hidden 4096, BFL or diffusers layout) gives `9b`. Krea and Qwen give none.
+- The variant is stored on the `lora` row. A LoRA whose variant differs from the selected model's is greyed out, for every row, scanned or imported. A null variant is never gated. The selected model's variant comes from its engine architecture string (`flux2-klein-4b` gives `4b`). The klein 9B string is unverified.
 
 ## Job and record
 
@@ -60,70 +78,9 @@ Qwen-Image 2.1 Turbo (8-bit), launched as the app does, with two Qwen LoRAs from
 - On the non-turbo 4-bit pack, strength -1.0 changes the image, strength 0 reproduces the no-LoRA image exactly, and two LoRAs at 0.7 differ from either alone.
 - Not verified: the GUI path (stack row, Add, generate), and a LoRA that carries only attention keys with `.lora_A` suffixes (still unclassified, see "Fit").
 
-## Civitai browse and download
+## Stack cap and legacy rows
 
-Status: built per `docs/plans/2026-10-19-1605-feat-civitai-lora-browse-download-plan.md`. The unit suites (`swift test`) and the app build pass. One live run on 2026-10-19 and the earlier anonymous probe are the only evidence against real Civitai; the GUI and the real engine were not exercised. See "Observed" and "Not run" at the end.
-
-### Civitai tab
-
-- A "Civitai" tab beside Your LoRAs in the LoRA library sheet (HLD §10, D34). Results are LoRAs only, filtered by the selected model's Civitai base-model label (`civitaiBaseModels` in `families.json`). FLUX.2 klein 4B and 9B have separate labels. Labels seen 2026-10-19: `Flux.2 Klein 4B`, `Flux.2 Klein 9B`, `Krea 2`, `Qwen 2.1`. Matching is exact: `Flux.2 Klein` returned nothing. Mage-Flow was not probed and has no label, so it is not offered.
-- A family chip overrides the filter for the session. "Show incompatible" removes the label filter, with the selected model's label sorted first.
-- No selected model: the tab asks the user to select one and sends no request.
-- Browse is SFW-only (D67). Every search asks Civitai for safe results, a listing Civitai flags is dropped, and a listing is shown only when its displayed version has a preview image at Civitai's lowest content level. There is no opt-in, blur or reveal.
-
-### Key and redirects (KTD2)
-
-- The key lives in Keychain only. `Authorization: Bearer` goes only on https requests to `civitai.com`, never in a URL, never logged.
-- The downloader follows redirects itself and drops the header on any host change or any non-https target. Foundation's default is not relied on. Only https URLs are followed.
-- A 401 or 403 on the download URL means "needs key". A saved key that is still refused shows its own message, not a loop. Whether a 401 means a per-file login requirement or throttling is not established.
-
-### Download path (KTD1, KTD3, KTD4, KTD10)
-
-- One stream per file. The downloader does not require an ETag, because Civitai's CDN sends none; an interrupted download restarts from zero.
-- Size cap: a fixed 4 GiB. Over the cap, or without free disk (the existing 1 GiB headroom), the request is refused before the file request is made.
-- Header peek: after license acceptance, the safetensors header is range-read from the resolved CDN URL (8 bytes for the length, then the header, bounded by the existing 100 MiB limit) and classified. A rejected classification costs only those header bytes and writes nothing. A 401 or 403 here is the needs-key signal.
-- Bulk transfer: streams to `Models/.partial/civitai/<versionId>.partial` while hashing. A running byte counter aborts and deletes the staged file if received bytes exceed the advertised size or the 4 GiB cap. The SHA-256 must match Civitai's. The file is then classified again, and that result is the authority.
-- Commit: a staged-file entry point in `LibraryStore` shares the import's commit routine (duplicate, name-clash suffix, restored handling) and moves the file to `Models/LoRAs/<family>/<sha10>-<slug>.safetensors`. The staging directory lives outside `Models/LoRAs/`, so `sweepUnreferencedLoRAs` cannot delete a download in progress. It is swept at store open.
-- A duplicate or restored commit adds no second LoRA row, but when the commit carries a Civitai source and the existing LoRA has none, the `lora_source` row is attached to the existing LoRA in the same write. An existing source is never overwritten.
-- Cancel works until the commit's database write: a cancel that arrives after the transfer staged, or during the preview fetch, deletes the staged file and stores nothing.
-- Stack (D51): after the commit and the library refresh, `loraCommitted` offers the stored (or duplicate) LoRA to `AppModel.attachDownloadedLoRA`. It goes on the stack at weight 1.0 when its family is the selected model's family and the stack has room; the row then reads "Added to the stack" (`CivitaiRowStatus.addedToStack`). Otherwise it stays in the library and the row reads "Added to your LoRAs". The row's action reads "Download and Add".
-
-### Size variant
-
-- `LoRAFingerprint` gains an optional `variant`, and `classifyLoRA` reports it with the family id. Klein BFL 4B (hidden 3072) gives `4b`; klein 9B (hidden 4096, BFL or diffusers layout) gives `9b`. Krea and Qwen give none.
-- The variant is stored on the `lora` row. A LoRA whose variant differs from the selected model's is greyed out, for local imports and Browse alike. A null variant is never gated. The selected model's variant comes from its engine architecture string (`flux2-klein-4b` gives `4b`). The klein 9B string is unverified.
-
-### lora_source table and v5 migration
-
-- Migration `v5-lora-source` adds nullable `lora.variant` and the table `lora_source`, keyed by `lora_id` with cascade delete. Columns: Civitai model id, version id, page URL, license and commercial-use flags as JSON, `accepted_at`, preview path, preview content level (the column keeps its original wire-derived name for migration compatibility), and example prompts as JSON. `v4-lora` is not edited. `LoRARecord` decode stays strict, with no new required field.
-- Local imports write no `lora_source` row. Civitai's `trainedWords` fill the LoRA's trigger words.
-- Previews: one image per download, fetched once from Civitai's image CDN, re-encoded to HEIC with `Thumbnails`, and stored under the library's preview directory outside `Models/LoRAs/`. Deleting the LoRA removes the file. A preview failure never fails the download.
-
-### Curated shelf (pro edition)
-
-Implements HLD D43 as amended by D67/D68. The core supports the shelf mechanism, but the community edition has no catalog and therefore no shelf; the pro repository owns shelf content.
-
-- **Catalog data.** The signed catalog may carry a top-level `lora_shelf` array, omitted from the encoding when empty so catalog bytes signed before the shelf existed decode unchanged. An entry carries family, role, source kind (Civitai or Hugging Face) and identifiers, filename, SHA-256, size, license text, trigger words, tested scale, community rating and `tested_engine`. A family without `loraFingerprints` accepts no shelf entry. Entries are curated for safe-for-work use.
-- **Shelf.** The Recommended tab (the shelf) in the LoRA library is filtered by the selected family. Picking an entry runs the license sheet, downloads (SHA-256 verified), adds the LoRA to the stack at its tested scale, and its trigger words reach the enhancer through `enhancementLoRAs()`. An entry whose fetch returns not-found shows "no longer available". An empty role renders nothing.
-- **Provenance.** `lora_source` generalizes with a source kind and nullable Civitai ids through a table-rebuilding migration. `v5-lora-source` is not edited. Civitai share links resolve by id through `civitai.com`; no alternate host is treated as the same source.
 - **Cap.** The per-request cap is 8 user-selected LoRAs, enforced in `addToLoRAStack` and `setLoRAStack`. The refused-add message states the cap.
-- **Legacy hidden rows (D67 compatibility).** Libraries written by pre-split builds can contain rows marked by the retired hidden-application feature. Those rows stay in the database and their files survive the unreferenced-file sweep, but ordinary lookups and library projections never return them and the executor never sends them. A frozen job entry naming one fails as missing before the engine is asked. Importing the same content explicitly clears the hidden marker in the same write, making the row an ordinary user row with its existing name and trigger words.
+- **Legacy hidden rows (D67 compatibility).** Libraries written by pre-split builds can contain rows marked by the retired hidden-application feature. Those rows stay in the database and their files survive the unreferenced-file sweep, but ordinary lookups and library projections never return them and the executor never sends them. A frozen job entry naming one fails as missing before the engine is asked. The folder scan never un-hides such a row: a scanned file with the same SHA-256 adds nothing. In the pro edition, importing the same content explicitly clears the hidden marker in the same write (mlx-create-pro: docs/lld/loras.md).
 - **Krea 2 text-fusion layout.** `families.json` carries a third `krea-2-turbo` fingerprint for full-rank `lora_down`/`lora_up` tensors under `diffusion_model.txtfusion.layerwise_blocks.*` and `.refiner_blocks.*` (2560-wide attention), read from a real header: block counts 2 and 2. It is family-fit evidence only; no content is applied automatically.
 
-### Deferred and unverified
-
-- Deferred: CivArchive, fetch by pasted link or hash, drop-a-PNG fetch, update checks, and parallel downloads. The curated shelf is no longer deferred; see "Curated shelf (pro edition)".
-- Not verified: see "Not run" below.
-
-### Observed
-
-- **Live download, 2026-10-19, no key, production transports (throwaway harness, since deleted).** A safe-results Civitai search for `Flux.2 Klein 4B`, most downloaded, returned 20 models, 16 of them with a `.safetensors` version under 100 MB. The first candidate, "Klein Anatomy / Quality Fixer" (version "Klein 4B", 11,571,232 bytes), downloaded anonymously: the header peek classified it `flux2-klein` variant `4b`, the streamed file matched Civitai's SHA-256, and `commitStagedLoRA` wrote the `lora` row, the `lora_source` row with its page URL, and the file at `LoRAs/flux2-klein/<sha10>-<slug>.safetensors`. The preview was fetched once and stored as a 29,867-byte HEIC. The staging folder ended empty. That version lists no `trainedWords`, so trigger-word filling from Civitai was not observed live; it is covered by an app test with a scripted response.
-- **Tests.** `swift test` passes in full. Downloader behavior (key reaching only the API host, redirect to another host name, same-host redirect to http refused with the key dropped, header-peek rejection costing only header bytes, over-send abort, expired signed URL re-resolved once, wrong hash and wrong length rejected) runs against a local Range server that mimics Civitai. No live Civitai call is in the permanent suite.
-
-### Not run
-
-- The 401 path against real Civitai: the live run hit no gated file, so the needs-key state was only exercised against the local server. The earlier probe saw 401 on 14 of 30 sampled download URLs; whether that is a per-file login requirement or throttling is still unknown.
-- ETag absence, the redirect host and Range support on the real CDN were not captured as headers in the live run. The download succeeded and matched the advertised length, which is consistent with them but does not prove them.
-- Generation with a Civitai-downloaded LoRA on the real engine. The FLUX.2 klein 4B model is not on disk and is about 5 GB, so it was not downloaded without asking. The fit check for klein rests on header matching only (see "Fit").
-- The GUI: no one has looked at the Civitai tab, the license sheet, the SFW filtering, or the detail pane in Your LoRAs in the running app. The app builds with xcodegen and xcodebuild.
-- Klein 9B classification against a loaded model, the klein 9B engine architecture string, the 4 GiB cap in practice, and Mage-Flow's Civitai label. (Qwen classification against a loaded model was verified 2026-10-21, see above.)

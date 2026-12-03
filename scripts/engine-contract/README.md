@@ -4,7 +4,7 @@ Runs the engine contract suite against the engine `engine.lock` pins and records
 
 ## Running it
 
-From the repo root, in an Eval Python cell (mirrors `scripts/lora-gate/README.md`):
+From the repo root, in an Eval Python cell:
 
 ```python
 import runpy, sys

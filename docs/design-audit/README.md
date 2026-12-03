@@ -33,10 +33,12 @@ When you ship a finding: update its row, add its Resolution section, and put `Au
 
 ## 1. Top 10 findings, ranked by impact on time to first kept image
 
+**Moved specs (D69).** S01, I01, I10, I11 and S08 cover the first-run download path, install progress, licence sheets, interrupted downloads and Civitai downloads, which are pro-edition features since HLD D69. Their spec files moved to the private mlx-create-pro repository (mlx-create-pro: docs/design-audit/specs/S01-first-run-single-primary-action.md, I01-install-progress-visible.md, I10-license-sheet-single-action.md, I11-interrupted-download-size.md and S08-civitai-download-adds-to-stack.md). They stay in the tables below as history, marked "(pro)". The flows and click counts in this report describe the app before D69, when one build carried both editions' features.
+
 | Rank | Spec | Finding | Why it ranks here |
 |---|---|---|---|
-| 1 | [S01](specs/S01-first-run-single-primary-action.md) | First launch shows three equal grey buttons (Install, Browse models, Get the prompt enhancer) and no primary action | It is the first minute of every buyer's life with the app |
-| 2 | [I01](specs/I01-install-progress-visible.md) | A download started from the model browser vanishes from the main window; there is never a time-left estimate | 5–20 minutes of "No image models installed" with no sign of progress, on the path to the first image |
+| 1 | S01 (pro) | First launch shows three equal grey buttons (Install, Browse models, Get the prompt enhancer) and no primary action | It is the first minute of every buyer's life with the app |
+| 2 | I01 (pro) | A download started from the model browser vanishes from the main window; there is never a time-left estimate | 5–20 minutes of "No image models installed" with no sign of progress, on the path to the first image |
 | 3 | [I03](specs/I03-out-of-memory-recovery.md) | Out-of-memory failures appear only as a truncated 10 pt grey cell, with Retry hidden in a right-click menu and advice the app gives no way to follow | Failed generation rate is a stated metric, and 16 GB Macs hit this |
 | 4 | [I02](specs/I02-canvas-follows-generation.md) | Generate blanks the canvas ("Select an image…, or generate one."), and only the first image of a batch ever reaches it | Users judge each result where they are looking; this sits on every generation |
 | 5 | [S02](specs/S02-composer-progressive-disclosure.md) | Seed policy, a 1–100 Steps stepper and duplicated headers remain constantly visible; at 1100×640 the prompt is squeezed to 108 pt and the panel scrolls | The exact Draw Things pattern the user rejects; every session |
@@ -44,7 +46,7 @@ When you ship a finding: update its row, add its Resolution section, and put `Au
 | 7 | [I12](specs/I12-generate-disabled-reason.md) | Generate is disabled with no reason (and looks enabled in dark mode) | First launch invites typing into a prompt that cannot generate |
 | 8 | [I05](specs/I05-queue-strip-legible-cells.md) | Queue cells carry no prompt, so they all look alike; failed and cancelled cells pile up forever; the header says "Queue empty" above them | Batches and retries are how users get to a keeper |
 | 9 | [I06](specs/I06-engine-failure-banner.md) | When the engine dies, the screen offers both "Restart engine" and a "Resume" that fails | The only recovery path when macOS kills the engine for memory |
-| 10 | [I10](specs/I10-license-sheet-single-action.md) | Model licence acceptance needs a checkbox and a button; the three licence sheets work three different ways | On the first-run path, before the download |
+| 10 | I10 (pro) | Model licence acceptance needs a checkbox and a button; the three licence sheets work three different ways | On the first-run path, before the download |
 
 ## 2. All findings
 
@@ -52,16 +54,16 @@ The order is STRUCTURE, then INTERACTION, then VISUAL, as requested. Severity fo
 
 | ID | Status | Title | Tag | Sev. | Frequency | Task | Size | Depends on | HLD change first? |
 |---|---|---|---|---|---|---|---|---|---|
-| [S01](specs/S01-first-run-single-primary-action.md) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | First launch: one primary action | STRUCTURE | 4 | First minute, every user | a | S | — | No |
+| S01 (pro) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | First launch: one primary action | STRUCTURE | 4 | First minute, every user | a | S | — | No |
 | [S02](specs/S02-composer-progressive-disclosure.md) | done ([#36](https://github.com/fearless-holdings/mlx-create/pull/36)) | Composer: rarely used settings behind "More options" | STRUCTURE | 3 | Every session | a, b | M | — | No (stays inline, D33) |
 | [S03](specs/S03-model-chip-in-toolbar.md) | done ([#35](https://github.com/fearless-holdings/mlx-create/pull/35)) | Model chip in the toolbar, exact model name | STRUCTURE | 2 | Every session | a, b | S | — | No (follows §10) |
 | [S04](specs/S04-collection-as-window-title.md) | done ([#35](https://github.com/fearless-holdings/mlx-create/pull/35)) | The window title is the collection, with its menu | STRUCTURE | 2 | Every switch | f | S | — | No |
 | [S05](specs/S05-menu-bar-commands-single-window.md) | done ([#34](https://github.com/fearless-holdings/mlx-create/pull/34)) | Commands in the menu bar; single window | STRUCTURE | 3 | Every session | b, c, e | M | — | No |
 | [S06](specs/S06-canvas-image-bar.md) | done ([#28](https://github.com/fearless-holdings/mlx-create/pull/28)) | Canvas shows the image's prompt, facts and actions | STRUCTURE | 3 | Every kept image | a, b, c | M | — | No |
 | [S07](specs/S07-lora-sheet-entry-and-order.md) | done ([#39](https://github.com/fearless-holdings/mlx-create/pull/39)) | LoRAs: one entry point; opens on the curated list | STRUCTURE | 3 | Every LoRA add | d | S | — | No (wording only) |
-| [S08](specs/S08-civitai-download-adds-to-stack.md) | done ([#40](https://github.com/fearless-holdings/mlx-create/pull/40)) | A Civitai download goes on the stack | STRUCTURE | 3 | Every Civitai LoRA | d | M | S07 | Yes: D51, approved 2026-11-05 |
+| S08 (pro) | done ([#40](https://github.com/fearless-holdings/mlx-create/pull/40)) | A Civitai download goes on the stack | STRUCTURE | 3 | Every Civitai LoRA | d | M | S07 | Yes: D51, approved 2026-11-05 |
 | [S09](specs/S09-gallery-mode-decision.md) | done ([#41](https://github.com/fearless-holdings/mlx-create/pull/41)) | Gallery mode: a view mode of the main window | STRUCTURE | 2 | Finding old images | c | L | S05, I08 | Yes: D52, approved 2026-11-05 |
-| [I01](specs/I01-install-progress-visible.md) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | Download progress and time left in the main window | INTERACTION | 4 | Every download | a | M | S01 | No |
+| I01 (pro) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | Download progress and time left in the main window | INTERACTION | 4 | Every download | a | M | S01 | No |
 | [I02](specs/I02-canvas-follows-generation.md) | done ([#27](https://github.com/fearless-holdings/mlx-create/pull/27)) | Canvas keeps the last image; shows every new one | INTERACTION | 3 | Every generation | a, b | M | — | No |
 | [I03](specs/I03-out-of-memory-recovery.md) | done ([#27](https://github.com/fearless-holdings/mlx-create/pull/27)) | Out of memory: failure card with Try Again; right copy | INTERACTION | 4 | When memory is short | e | M | I02 | No |
 | [I04](specs/I04-lora-rejection-recovery.md) | done ([#32](https://github.com/fearless-holdings/mlx-create/pull/32)) | LoRA rejected: no internal ids; one-click fix | INTERACTION | 3 | Rare | e | S | I03 | No |
@@ -70,8 +72,8 @@ The order is STRUCTURE, then INTERACTION, then VISUAL, as requested. Severity fo
 | [I07](specs/I07-prompt-tab-key-trap.md) | done ([#25](https://github.com/fearless-holdings/mlx-create/pull/25)) | Prompt: Tab moves focus (keyboard trap) | INTERACTION | 3 | Every keyboard user | all | S | — | No |
 | [I08](specs/I08-gallery-keyboard-and-labels.md) | done ([#31](https://github.com/fearless-holdings/mlx-create/pull/31)) | Gallery arrow keys; distinct tile labels | INTERACTION | 2 | Batch review | b, c | S | — | No |
 | [I09](specs/I09-enhance-card-actions-and-provenance.md) | done ([#30](https://github.com/fearless-holdings/mlx-create/pull/30)) | Enhance: clear labels, Restore, no stale provenance | INTERACTION | 2 | Every Enhance | b | S | — | No (§8.8 wording) |
-| [I10](specs/I10-license-sheet-single-action.md) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | Licence sheets: one "Accept and Download" | INTERACTION | 2 | Every download | a, d | S | — | No (see spec on the legal read) |
-| [I11](specs/I11-interrupted-download-size.md) | done ([#25](https://github.com/fearless-holdings/mlx-create/pull/25)) | Interrupted download reports real bytes | INTERACTION | 2 | Cancelled downloads | a | S | — | No |
+| I10 (pro) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | Licence sheets: one "Accept and Download" | INTERACTION | 2 | Every download | a, d | S | — | No (see spec on the legal read) |
+| I11 (pro) | done ([#25](https://github.com/fearless-holdings/mlx-create/pull/25)) | Interrupted download reports real bytes | INTERACTION | 2 | Cancelled downloads | a | S | — | No |
 | [I12](specs/I12-generate-disabled-reason.md) | done ([#26](https://github.com/fearless-holdings/mlx-create/pull/26)) | Generate says why it is disabled | INTERACTION | 2 | First launch, empty prompt | a | S | (I01) | No |
 | [I13](specs/I13-empty-state-copy.md) | done ([#25](https://github.com/fearless-holdings/mlx-create/pull/25)) | Empty states that match the state | INTERACTION | 1 | First run | a, f | S | — | No |
 | [V01](specs/V01-design-tokens.md) | done ([#43](https://github.com/fearless-holdings/mlx-create/pull/43)) | One design-token file (with inventory and migration list) | VISUAL | 2 | Every screen | all | M | see §3 | No |

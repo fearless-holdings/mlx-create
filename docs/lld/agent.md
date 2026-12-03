@@ -1,45 +1,20 @@
 # LLD: Chat mode agent
 
-Module context: `MCAgent` (context, plan, validation), `MCEngine` chat client, `MCGeneration` lease, `MCApp` `ChatModel`. HLD D54–D61 as amended by D67, and the edition seam in D68.
+Module context: `MCAgent` (context, plan, validation), `MCEngine` chat client, `MCGeneration` lease, `MCApp` `ChatModel`. HLD D54–D61 as amended by D67, and the edition seam in D68 and D69.
 
 The pre-split agent evaluation and candidate history are archived privately in `fearless-holdings/mlx-create-private` at tag `archive/pre-split-2026-12-02`. They are not part of the public tree.
 
-## 1. SFW agent check (D67, 2026-12-02)
+## 1. Language model requirements
 
-**Outcome: `mlx-community/gemma-4-e4b-it-4bit` at `475b9088` passed the SFW agent gate on the development Mac.** Results: `scripts/agent-gate/results/gemma-4-e4b-it-4bit-sfw.json` and `gemma-4-e4b-it-4bit-sfw-swap.json`. The pass rule is the note in `scripts/agent-gate/turns.json`, written before the run.
+The agent gate that checked the shipped pack (its method, turns, pass rule and results) is part of the pro edition's curation and lives in mlx-create-pro: docs/lld/agent.md §1, with its runner `scripts/agent-gate/` (D69). These engine facts from it bind every edition.
 
-### 1.1 Pack and engine facts
+### 1.1 Quantization
 
-- Engine: pinned `v26.10.3`; machine: 48 GB M5 Pro development Mac.
-- Weight verification: `model.safetensors` SHA-256 `932b8271…1eff`, matching the Hugging Face LFS hash. `tokenizer.json` also matched its LFS hash.
-- Quantization: uniform 4-bit, group size 64, affine; both quantization config objects agree and no per-layer overrides exist.
-- Engine model entry capabilities: `chat`, `tool_use`, `streaming`, `json_schema`, `vision`; input modalities text, image and video. Context length 131072.
-- Preflight: about 4.79 GB. Cold load: 1.7 s.
-- Card metadata says `license: gemma` while the base `google/gemma-4-E4B-it` is Apache-2.0. A legal read is a release prerequisite before the pro catalog lists the pack.
+A Gemma 4 pack must be uniformly quantized: every layer at the pack's global group size and bits. A mixed pack can load and list `vision` while every request fails (verified v26.10.3), so a model must be run, never trusted from its model-list entry. Upstream F6 would lift this (HLD §7.2).
 
-A Gemma 4 pack must be uniformly quantized: every layer at the pack's global group size and bits. A mixed pack can load and list `vision` while requests fail, so a candidate must be run, never trusted from its model-list entry.
+### 1.2 Reply schema
 
-### 1.2 Gate results
-
-| Check | Result |
-|---|---|
-| Sight | 3 of 3 planted features read correctly |
-| After-image review | 6 of 6, with no false alarm on the matching pairs |
-| Plans with the JSON schema | 12 of 12 valid; 11 of 12 chose the expected action |
-| Plans without the schema | 9 of 12 valid; replies were fenced or used values the context did not offer |
-| Model declining a turn | none observed |
-| Full plan time | median 1.59 s |
-| Review reply time | median 0.35 s |
-
-The one unexpected schema action was the deliberately vague "a cool poster" turn: the model generated instead of asking. That is inside the agent's rules, which prefer generating when the request has a subject. The schema remains required because unconstrained replies are not reliable enough.
-
-Swap timing with `--max-resident-models 1`: LLM load 0.72 s, one plan 2.35 s, total turn overhead 3.14 s. The image model's reload returned quickly because its files were already in the page cache.
-
-Known weakness: the user-facing sentence often says "Here is…" as if the picture already exists. The prompt instructions and result copy must not promise that the plan has already rendered.
-
-### 1.3 Reproducing
-
-Run `scripts/agent-gate/check_provisional.py` from an Eval Python cell with `--engine`, `--weights DIR`, `--model-id ORG/NAME`, `--scratch DIR` and `--out FILE`. Add `--phases swap --max-resident-models 1` for the residency timing. Verify downloaded weights against Hugging Face LFS hashes before use.
+The agent's replies need a JSON-schema `response_format` (§5). In the gate on `mlx-community/gemma-4-e4b-it-4bit` at `475b9088` (pinned `v26.10.3`, 2026-12-02), 12 of 12 plans were valid with the schema and 9 of 12 without it, where replies came fenced or used values the context did not offer. The same run measured the residency swap at `--max-resident-models 1`: LLM load 0.72 s, one plan 2.35 s, 3.14 s of turn overhead. The model's user-facing sentence often says "Here is…" as if the picture already exists, so the instructions and result copy must not promise that the plan has already rendered.
 
 ## 2. Model resolution and readiness (D68)
 
@@ -47,19 +22,20 @@ A language model is a non-image engine entry that lists `chat`. Chat additionall
 
 The enhancer resolves in this order:
 
-1. a catalog enhancer, when the edition supplies one;
-2. a catalog agent, when the edition supplies one;
-3. the selected local language model, requiring only `chat`.
+1. a model the edition's enhancer status provider supplies (model-management hooks, HLD §6), when one is installed;
+2. the selected local language model, requiring only `chat`.
 
 The chat agent resolves in this order:
 
 1. a debug model override in DEBUG builds;
-2. a catalog agent, when the edition supplies one;
+2. a model the edition's agent status provider supplies, when one is installed;
 3. the selected local language model, requiring `chat` and `vision`.
+
+The community edition installs no provider. The pro edition supplies its catalog enhancer and agent there (mlx-create-pro: docs/lld/agent.md §2).
 
 The community Settings picker writes `localLanguageModelID`. An absent key means automatic selection of the first suitable engine entry, sorted by id; `none` means no local language model. A stale or missing selection falls back to automatic selection. Changing the value reapplies Chat readiness and the engine's kept-resident model set.
 
-Community has no catalog, so there is no catalog-driven Chat setup or download proposal. Chat is ready when a vision-capable local language model is available and at least one image model can be offered from the user's installed models. The pro edition keeps the catalog setup and download-card flow (D60).
+Community has no catalog, so there is no Chat setup download or download proposal. Chat is ready when a vision-capable local language model is available and at least one image model can be offered from the user's installed models; until then Chat shows the community setup copy with Show Models Folder. An edition can replace that content through the Chat setup hook; the pro edition's catalog setup and download cards (D60) are designed in mlx-create-pro: docs/lld/agent.md.
 
 ## 3. Turn flow
 
@@ -97,16 +73,16 @@ sequenceDiagram
   end
 ```
 
-Phases: idle, thinking, waiting for a download, generating (with the job id), checking. While a turn is not idle, Send becomes Stop, also ⌘.; it cancels the LLM reply — cancelling the Swift task closes the connection — or the running job. The user can type but not send.
+Phases: idle, thinking, waiting for a download (only with an edition that offers downloads), generating (with the job id), checking. While a turn is not idle, Send becomes Stop, also ⌘.; it cancels the LLM reply — cancelling the Swift task closes the connection — or the running job. The user can type but not send.
 
 ## 4. Context sent to the LLM
 
 `AgentPrompt.request` builds the `ChatRequest` from an `AgentContext`: the fixed system text (rules, option keys, family guides; stable across turns so the engine's prefix cache holds it), then the last 12 messages, then the referent's settings and image.
 
-- **Opaque keys, not names.** Models are `m1…`, LoRAs `l1…`. A curated LoRA is described by its shelf role and trigger words; a user-installed LoRA is described by its name and trigger words.
+- **Opaque keys, not names.** Models are `m1…`, LoRAs `l1…`. A LoRA the library lists is described by its name and trigger words; an option an edition adds can be described by role and trigger words instead (the pro shelf).
 - **Size words:** `square`, `landscape`, `portrait`, `wide`, `tall`, mapped to the chosen family's `sizePresets` by aspect.
-- **Family guidance** is bundled in `Sources/MCAgent/Resources/Guides.json`: one line per family, plus the curated realism role. The prompt style comes from the enhancer's packs; the fidelity rule is the enhancer's shared sentence.
-- **Model offers.** Installed image models are offered first. When the edition has a catalog, fitting catalog models that are not installed can follow as download offers. In community only installed models appear.
+- **Family guidance** is bundled in `Sources/MCAgent/Resources/Guides.json`: one line per family (the curated realism role line is used only when an edition offers that role). The prompt style comes from the enhancer's packs; the fidelity rule is the enhancer's shared sentence.
+- **Model offers.** Installed image models are offered first. An edition can add more options through the model-management hooks (the pro edition adds fitting catalog models as download offers). In community only installed models appear.
 - **The referent** (D57): the image the user means is, in order, the one shown large, else a single gallery selection, else the newest image the conversation made. Its stored settings go in the context, and the image goes as a JPEG, longest side 768 px, in a `data:` URL inside an `image_url` part. A user-chosen referent is labelled as open; the newest-image fallback is labelled as the last picture the agent made, because treating it as the subject made fresh requests repeat the previous picture.
 - A result message is rendered for the LLM with the prompt and the keys it used; the user never sees that rendering.
 
@@ -119,7 +95,7 @@ The reply is one flat JSON object, constrained by `response_format` with a JSON 
 | `intent` | string | every action; one sentence saying what the user wants, never shown |
 | `text` | string | every action; what the agent says to the user, in the user's language |
 | `action` | enum | `say`, `ask`, `generate` |
-| `model` | option key | `generate`; the chosen image model, installed or offered for download |
+| `model` | option key | `generate`; the chosen image model, installed or an option the edition added |
 | `prompt` | string | `generate`; in English, in the chosen family's style |
 | `size` | size word | `generate`; one of the chosen model's size words |
 | `seed` | enum | `generate`; `keep` or `new` |
@@ -145,13 +121,12 @@ The pinned engine enforces `properties` + `required` + `additionalProperties: fa
 | LoRA scales | clamped to −2…2 |
 | LoRA count | capped at two and by `GenerationComposer.maxLoRAs` |
 | `count` | clamped to at least 1 and at most `AgentContext.maxCount` |
-| `seed: keep` | the referent's seed, fixed for one image and incremented for several; `new` when there is no referent |
+| `seed: keep` | the referent's seed, fixed for one image (incremented for several, pro only); `new` when there is no referent |
 | kept LoRAs' trigger words | re-inserted with the enhancer's `TriggerWordMatcher` |
-| a kept curated LoRA that is not installed | in a catalog edition, the plan becomes a download proposal that also carries the same generation without it |
-| a curated image model that is not installed | in a catalog edition, the plan becomes a download proposal carrying the model and kept shelf LoRAs |
+| a model or LoRA option an edition added | resolved by that edition's hook; the core never resolves one itself (the pro edition turns it into a download proposal, mlx-create-pro: docs/lld/agent.md) |
 | `ask` when `mayAsk` is false | invalid |
 
-`AgentContext.maxCount` is `min(4, edition.maxBatchCount)`. The prompt is identical in every edition and offers a count from 1 to 4; the resolver clamps even when the edition cap is lower. The manual composer applies the same `edition.maxBatchCount` cap, so community queues one image per request end to end (D68). Capped plans skip the check and show the note `This edition makes one picture per request.`
+`AgentContext.maxCount` is the agent image cap from the generation hooks: 1 in community (the pro edition uses `min(4, its cap)`). The prompt is identical in every edition and offers a count from 1 to 4; the resolver clamps even when the cap is lower. A community job makes exactly one image end to end (D69). Capped plans skip the check and show the note `This edition makes one picture per request.` (`ChatCopy.onePicturePerRequest`).
 
 ## 7. The check
 
@@ -162,13 +137,13 @@ The check is skipped when the result held more than one image, when its several-
 ## 8. Residency and memory
 
 - The chat calls run inside `JobExecutor.withEnhancerLease` with `rewarmsDisplaced: false`: after a plan the next job loads whichever model the plan chose, so re-warming the displaced one would cost a wasted load whenever the agent switches model.
-- Below 24 GiB the LLM swaps with the image model on every turn and check. §1 measured 3.14 s of swap overhead around one plan on the development Mac.
+- Below 24 GiB the LLM swaps with the image model on every turn and check. The gate measured 3.14 s of swap overhead around one plan on the development Mac (§1.2).
 - At 24 GiB and above the agent LLM stays resident across generations. `switchModel` carries a set of ids to keep, used only when `memoryTier.maxResidentModels > 1`.
 - The engine does not evict an idle chat model to fit a media model; it reports HTTP 503 `Insufficient memory for this media model`. On that memory failure with an id kept, the executor unloads the kept ids and tries the load once more.
 
 ## 9. Messages and storage
 
-Messages live in table `chat_message`, migration `v12-chat-message`. Migration `v14-style-wording` rewrites the app-generated LoRA terminology already stored in error and download-card bodies (D65); quoted spans are left alone because they can belong to a style's name. Columns: `id` (autoincrement, the order), `collection_id` (cascades on collection delete), `author` (`user` or `agent`), `kind`, `body` (JSON, a Codable payload per kind), `job_id` (nullable, no foreign key), `created_at`. The store API is append, list, update a message's body and clear a collection's conversation. A result's outcome is read from its job row and its live step progress from the executor's events.
+Messages live in table `chat_message`, migration `v12-chat-message`. Migration `v14-style-wording` rewrites the app-generated LoRA terminology already stored in error and download-card bodies (D65); quoted spans are left alone because they can belong to a style's name. It stays registered in the core unchanged, because migrations are immutable; on a new library it changes nothing (D69). Columns: `id` (autoincrement, the order), `collection_id` (cascades on collection delete), `author` (`user` or `agent`), `kind`, `body` (JSON, a Codable payload per kind), `job_id` (nullable, no foreign key), `created_at`. The store API is append, list, update a message's body and clear a collection's conversation. A result's outcome is read from its job row and its live step progress from the executor's events.
 
 Current kinds:
 
@@ -178,7 +153,7 @@ Current kinds:
 | `agentText` | the agent's sentence |
 | `question` | text, suggestions, chosen |
 | `result` | sentence, job id, optional note |
-| `download` | text, items, state, pending request (catalog editions) |
+| `download` | text, items, state, pending request (written only by an edition that offers downloads; the core decodes it and shows it only when the edition installs a renderer, otherwise it is skipped, D69) |
 | `error` | text, retry |
 
 Rows with an unknown kind or an undecodable body are skipped when a conversation loads. That is the D67 compatibility path for rows written by pre-split builds.
@@ -198,4 +173,4 @@ Privacy: conversations are stored only in `library.sqlite` and never leave the d
 
 ## 11. Re-check conditions
 
-Re-run the agent gate when the candidate, agent instructions, reply schema, engine pin or residency policy changes. A pro-catalog release additionally needs the license read in §1.1 and the pro edition's catalog review.
+When the agent instructions, reply schema, engine pin or residency policy changes, re-run the real-engine Chat session (§10) and the GUI smoke Chat flow (`docs/lld/gui-smoke.md`). The agent gate and the licence read for a catalog pack are the pro edition's (mlx-create-pro: docs/lld/agent.md).
