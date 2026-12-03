@@ -62,8 +62,7 @@ final class ShelfModel {
         self.entries = entries
     }
 
-    /// The shelf for `family`, in role order. An explicit entry shows only while the NSFW opt-in is on, an always-on entry
-    /// never shows (it is not the user's to pick), and a family with no entry has no rows.
+    /// The shelf for `family`, in role order. A family with no entry has no rows.
     func rows(family: String?) -> [Row] {
         guard let family else { return [] }
         return

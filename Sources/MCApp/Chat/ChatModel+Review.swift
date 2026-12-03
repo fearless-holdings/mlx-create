@@ -25,8 +25,8 @@ extension ChatModel {
         }
     }
 
-    /// The newest saved image of the newest `.result` before `messageID` — the picture Fix it and the adult retry
-    /// mean. Pinned into the next turn it lands as an explicit referent whatever the view shows large.
+    /// The newest saved image of the newest `.result` before `messageID` — the picture Fix it means. Pinned into
+    /// the next turn it lands as an explicit referent whatever the view shows large.
     func resultImageID(beforeMessageID messageID: Int64) async -> UUID? {
         guard let index = messages.firstIndex(where: { $0.id == messageID }) else { return nil }
         for record in messages[..<index].reversed() {
@@ -68,7 +68,9 @@ extension ChatModel {
         guard let image = (try? await app.store.images(jobID: jobID))?.last,
             let jpeg = await ChatJPEG.make(fileURL: app.fileURL(for: image))
         else { return }
-        let request = AgentReview.request(userRequest: userRequest, jpeg: jpeg, agentModelID: agentModelID)
+        let request = AgentReview.request(
+            userRequest: userRequest, jpeg: jpeg, agentModelID: agentModelID,
+            onePicturePerRequest: app.edition.maxBatchCount == 1)
         let client = app.client
         let reply: String
         do {

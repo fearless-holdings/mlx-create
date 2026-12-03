@@ -23,9 +23,23 @@ enum ContractModels {
         }
     }
 
-    /// Community carries no catalog or curated enhancer, so no enhancer contract prerequisite exists.
+    /// The language model `MLXC_CONTRACT_LLM_ID` names as ORG/NAME under `MLXC_CONTRACT_MODEL_DIR`.
     static func enhancerID() throws -> String {
-        throw ContractHarnessError.missing("a curated enhancer in the community edition")
+        guard let id = ContractEnvironment.languageModelID, !id.isEmpty else {
+            throw ContractHarnessError.missing("MLXC_CONTRACT_LLM_ID, the ORG/NAME id of the contract language model")
+        }
+        let parts = id.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else {
+            throw ContractHarnessError.missing("MLXC_CONTRACT_LLM_ID as ORG/NAME, got \(id)")
+        }
+        let folder = ContractEnvironment.modelDirectory
+            .appendingPathComponent(String(parts[0]), isDirectory: true)
+            .appendingPathComponent(String(parts[1]), isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw ContractHarnessError.missing("the language-model folder \(id) under MLXC_CONTRACT_MODEL_DIR")
+        }
+        return id
     }
 
     /// The model for `family`, or a thrown prerequisite error naming the family. A missing model makes the run

@@ -59,7 +59,6 @@ enum BuildFixture {
         {
           "family": "flux2-klein",
           "role": "anatomy",
-          "nsfw": false,
           "source": { "kind": "civitai", "model_id": 2775340, "version_id": 3359022 },
           "filename": "klein-anatomy.safetensors",
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -68,8 +67,7 @@ enum BuildFixture {
           "trigger_words": ["anatomy"],
           "tested_scale": 0.85,
           "community_rating": 4.6,
-          "tested_engine": "26.10.3-pre-release.1",
-          "always_on": false
+          "tested_engine": "26.10.3-pre-release.1"
         }
         """
 

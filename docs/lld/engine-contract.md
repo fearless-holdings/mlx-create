@@ -12,7 +12,7 @@ It is not part of the default `swift test` and not part of CI: it needs real mod
 
 1. **The suite goes through the app's own code.** It launches the engine with `EngineSupervisor` (so argv, environment, `HOME`, models symlink and readiness are the app's), talks to it through `EngineClient`, and resolves families through `InstalledModels` and `FamilyRegistry`. Raw HTTP is used only where the client cannot express the case: a request without the key or with a wrong key, a response header, a request body the client never builds.
 2. **Models are real folders.** `MLXC_CONTRACT_MODEL_DIR` is a directory of model folders (the engine's `--model-dir` layout). The throwaway `Models/Weights` is a symlink to it, as `ReferenceTimingMeasurementTests` does, so nothing in that directory is moved or written.
-3. **Coverage comes from `families.json`.** Every family in the bundled registry must be present, and every probe declared for a family runs once per family. The chat probes need a local language model; the present community implementation does not yet expose one to the suite, which is recorded as a gap below. A missing model makes the run incomplete, not green.
+3. **Coverage comes from `families.json`.** Every family in the bundled registry must be present, and every probe declared for a family runs once per family. The chat probes use the local language model named by `MLXC_CONTRACT_LLM_ID`; when it is absent they report a missing prerequisite, and the run is incomplete, not green.
 4. **A result exists only for a complete run.** Every probe id is declared in one enum (`ContractProbe`). Each probe records its id in one actor-owned ledger as it finishes. The ledger writes the result file exactly once, after every declared id has been recorded and none failed. A skipped, partial or inconclusive run writes nothing. A meta-test fails when a probe records an id outside the enum or a declared id has no probe.
 5. **Assertions are structural, plus invariants inside one engine run.** Field presence, status codes, event order, PNG validity and dimensions, and byte equality between two requests on the same engine (same seed; LoRA scale 0 against no LoRA). Never a golden image from another engine version: `v26.10.3` changes stacked-LoRA rounding on Qwen-Image, so such a golden would fail on a correct change.
 6. **Residency is asserted by invariant.** Upstream's eviction planner credits a victim's prefix cache (`v26.10.3`), so which model is evicted is not the app's business. The app needs: loaded count at most the limit, and the requested model loaded after a successful load.
@@ -24,7 +24,8 @@ It is not part of the default `swift test` and not part of CI: it needs real mod
 | Input | Variable | Content |
 |---|---|---|
 | Engine | `MLXC_ENGINE_BIN` | The extracted `mlx-serve` of the version under test. The runner extracts it with `scripts/embed-engine.sh --extract` |
-| Models | `MLXC_CONTRACT_MODEL_DIR` | One folder per family in `families.json` plus the enhancer |
+| Models | `MLXC_CONTRACT_MODEL_DIR` | One folder per family in `families.json` |
+| Language model | `MLXC_CONTRACT_LLM_ID` | The ORG/NAME id of a local language-model folder under `MLXC_CONTRACT_MODEL_DIR`. Required for the chat probes; when absent they report a missing prerequisite, as a missing LoRA input does |
 | LoRAs | `MLXC_CONTRACT_LORA_DIR` | `<family id>/*.safetensors`, a layout the app already writes (`Models/LoRAs`). The suite checks each file's family with `FamilyRegistry.classifyLoRA` and never trusts a file name. One file is needed per LoRA-capable family, files of two different families for the wrong-family probe, and nine files for one family for the cap probe |
 | Result | `MLXC_CONTRACT_RESULT` | A path the suite writes once. Set by the runner to a new file in a fresh scratch directory |
 
@@ -111,4 +112,4 @@ Observed once, not a probe: with about 170–445 MB free, a chat request's promp
 
 ### 2026-12-02: community split amendment (D67/D68)
 
-The user-LoRA probes remain: apply, scale zero, scale range, wrong-family rejection, cap 8, relative-path rejection and no-rescan. They read classified local files from `MLXC_CONTRACT_LORA_DIR`. The retired hidden-LoRA probe was removed with the feature. **Open gap:** the chat probes still ask `ContractModels.enhancerID()`, which reports a missing curated enhancer in community instead of using a local language model, so the suite cannot currently complete in the community edition without a code fix.
+The user-LoRA probes remain: apply, scale zero, scale range, wrong-family rejection, cap 8, relative-path rejection and no-rescan. They read classified local files from `MLXC_CONTRACT_LORA_DIR`. The retired hidden-LoRA probe was removed with the feature. The chat probes use the local language model named by `MLXC_CONTRACT_LLM_ID`, an ORG/NAME folder under `MLXC_CONTRACT_MODEL_DIR`; without it they report a missing prerequisite and no complete-run result is written.

@@ -18,13 +18,17 @@ public struct ReviewVerdict: Sendable, Equatable {
 public enum AgentReview {
     /// The check request: the authored system text, the user's request and the made picture as a JPEG, with a schema
     /// that limits the reply to `{"match", "issue"}`.
-    public static func request(userRequest: String, jpeg: Data, agentModelID: String) -> ChatRequest {
-        ChatRequest(
+    public static func request(userRequest: String, jpeg: Data, agentModelID: String, onePicturePerRequest: Bool = false) -> ChatRequest {
+        let requestText =
+            onePicturePerRequest
+            ? "The user asked for: \(userRequest)\n[This app makes one picture per request, so judge this one picture against the request and do not count asking for several pictures as a miss.]"
+            : "The user asked for: \(userRequest)"
+        return ChatRequest(
             model: agentModelID,
             messages: [
                 ChatMessage(role: .system, content: systemText),
                 ChatMessage(
-                    role: .user, content: "The user asked for: \(userRequest)",
+                    role: .user, content: requestText,
                     images: [ChatImage(jpeg: jpeg)]),
             ],
             temperature: temperature, topP: topP, maxTokens: maxTokens,

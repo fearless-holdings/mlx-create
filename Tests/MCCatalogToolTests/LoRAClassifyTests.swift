@@ -74,8 +74,8 @@ import Testing
         #expect(!fit.reason.isEmpty)
     }
 
-    /// The Krea 2 refusal-reduction file's `diffusion_model.txtfusion.layerwise_blocks.*` layout must produce a
-    /// definite answer, never an error, whether or not a fingerprint accepts it.
+    /// A Krea 2 full-rank file's `diffusion_model.txtfusion.layerwise_blocks.*` layout must produce a definite
+    /// answer, never an error, whether or not a fingerprint accepts it.
     @Test func textFusionFullRankHeaderReturnsADefiniteResult() throws {
         let url = try safetensors(
             [

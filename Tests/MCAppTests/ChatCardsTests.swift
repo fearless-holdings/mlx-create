@@ -431,7 +431,7 @@ private func cardBody(_ chat: ChatModel, id: Int64? = nil) -> ChatDownload? {
         let pinned = try await harness.saveImage(prompt: "a sitting fox")
         let chat = harness.model.chat!
 
-        // A pinned send — the shape retryAdult and Fix it use — whose plan parks the turn on a card.
+        // A pinned send — the shape Fix it uses — whose plan parks the turn on a card.
         await chat.send(
             text: "a fox in snow, in the snowstyle", referentImageID: pinned.id,
             agentNote: "[a pinned send's note]")
