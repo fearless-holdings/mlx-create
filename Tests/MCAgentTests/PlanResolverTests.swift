@@ -192,7 +192,8 @@ struct PlanResolverTests {
         #expect(resolved.draft.seedPolicy == .random)
     }
 
-    @Test func seedKeepFixesSingleAndIncrementsBatch() throws {
+    /// D69: `keep` fixes the referent's seed whatever the count; an edition making several images sequences from it.
+    @Test func seedKeepFixesTheReferentSeedForAnyCount() throws {
         let referent = AgentReferent(settings: AgentFixture.settings(seed: 1234), jpeg: nil, isExplicit: false)
         let single = try #require(
             generation(
@@ -201,7 +202,7 @@ struct PlanResolverTests {
         let batch = try #require(
             generation(
                 PlanResolver.resolve(plan(seed: .keep, count: 3), context: context(referent: referent))))
-        #expect(batch.draft.seedPolicy == .increment(base: 1234))
+        #expect(batch.draft.seedPolicy == .fixed(1234))
     }
 
     @Test func outOfRangeKeepSeedFallsBackToRandom() throws {
@@ -228,19 +229,19 @@ struct PlanResolverTests {
         for (count, expected) in [(0, 1), (1, 1), (4, 4), (9, 4)] {
             let resolved = try #require(
                 generation(PlanResolver.resolve(plan(count: count), context: context())))
-            #expect(resolved.draft.batchCount == expected)
+            #expect(resolved.imageCount == expected)
         }
         let community = try #require(
             generation(PlanResolver.resolve(plan(count: 3), context: context(maxCount: 1))))
-        #expect(community.draft.batchCount == 1)
+        #expect(community.imageCount == 1)
         #expect(community.requestedCount == 3)
         let cappedAtFour = try #require(
             generation(PlanResolver.resolve(plan(count: 9), context: context(maxCount: 1))))
-        #expect(cappedAtFour.draft.batchCount == 1)
+        #expect(cappedAtFour.imageCount == 1)
         #expect(cappedAtFour.requestedCount == 4)
         let pro = try #require(
             generation(PlanResolver.resolve(plan(count: 3), context: context(maxCount: 4))))
-        #expect(pro.draft.batchCount == 3)
+        #expect(pro.imageCount == 3)
         #expect(pro.requestedCount == 3)
     }
 

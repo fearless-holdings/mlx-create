@@ -6,7 +6,6 @@ import MCLibrary
 public enum GenerationError: Error, Equatable {
     case emptyPrompt
     case modelUnavailable(reason: String)
-    case invalidBatchCount(Int)
 }
 
 /// Why a LoRA stack cannot be frozen into a job.
@@ -38,7 +37,6 @@ public struct GenerationDraft: Sendable, Equatable {
     /// `nil` when the user did not change steps; the engine default applies.
     public var steps: Int?
     public var guidance: Double?
-    public var batchCount: Int
     public var seedPolicy: SeedPolicy
     /// The frozen LoRA stack, from ``GenerationComposer/freezeLoRAs(_:)``. `nil` or empty means no LoRAs.
     public var loras: [LoRAStackEntry]?
@@ -52,7 +50,6 @@ public struct GenerationDraft: Sendable, Equatable {
         size: ImageSize,
         steps: Int? = nil,
         guidance: Double? = nil,
-        batchCount: Int = 1,
         seedPolicy: SeedPolicy = .random,
         loras: [LoRAStackEntry]? = nil,
         originalPrompt: String? = nil
@@ -63,7 +60,6 @@ public struct GenerationDraft: Sendable, Equatable {
         self.size = size
         self.steps = steps
         self.guidance = guidance
-        self.batchCount = batchCount
         self.seedPolicy = seedPolicy
         self.loras = loras
         self.originalPrompt = originalPrompt
@@ -91,12 +87,17 @@ public struct GenerationComposer: Sendable {
         return kept
     }
 
+    /// Queues `draft` as a one-image job (D69). The library's `batch_count` column is written as 1.
     public func enqueue(_ draft: GenerationDraft, collectionID: UUID) async throws -> Job {
+        try await store.enqueueJob(
+            collectionID: collectionID, request: request(for: draft), batchCount: 1, seedPolicy: draft.seedPolicy.encoded)
+    }
+
+    /// Validates `draft` and freezes it into the request a job carries: the size normalized for the family, steps clamped
+    /// or dropped, and fields the family ignores removed. An edition that queues its own way builds its request here.
+    public func request(for draft: GenerationDraft) throws -> JobRequest {
         guard !draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw GenerationError.emptyPrompt
-        }
-        guard draft.batchCount >= 1 else {
-            throw GenerationError.invalidBatchCount(draft.batchCount)
         }
         let family: ModelFamily
         switch draft.model.availability {
@@ -110,7 +111,7 @@ public struct GenerationComposer: Sendable {
         }
 
         let size = registry.normalize(draft.size, for: family)
-        let request = JobRequest(
+        return JobRequest(
             modelID: draft.model.id,
             family: family.id,
             prompt: draft.prompt,
@@ -121,10 +122,6 @@ public struct GenerationComposer: Sendable {
             guidance: family.guidance == nil ? nil : draft.guidance,
             loras: draft.loras?.isEmpty == false ? draft.loras : nil,
             originalPrompt: draft.originalPrompt)
-
-        return try await store.enqueueJob(
-            collectionID: collectionID, request: request, batchCount: draft.batchCount,
-            seedPolicy: draft.seedPolicy.encoded)
     }
 
     /// The ⌘R draft: the image's prompt, sizes and steps, with its seed pinned so the result repeats.
@@ -136,7 +133,6 @@ public struct GenerationComposer: Sendable {
             size: ImageSize(width: settings.requestedWidth, height: settings.requestedHeight),
             steps: model.family?.stepsAreFixed == true ? nil : settings.requestedSteps,
             guidance: settings.guidance,
-            batchCount: 1,
             seedPolicy: .fixed(UInt32(truncatingIfNeeded: settings.seed)),
             originalPrompt: settings.originalPrompt)
     }

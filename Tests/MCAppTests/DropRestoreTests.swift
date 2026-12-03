@@ -247,16 +247,16 @@ private func readyDropModel(_ harness: AppHarness) async -> AppModel {
     @Test func unusableSeedLeavesThePolicyAndSaysSoUsableBoundaryApplies() async throws {
         let harness = try await AppHarness.make(models: dropModels, registry: dropRegistry())
         let model = await readyDropModel(harness)
-        model.seedChoice = .increment
+        model.seedChoice = .other("step")
         model.seedText = "7"
 
         model.applyDroppedImage(foreignData(model: dropGuidedModel, seed: 4_294_967_296))
-        #expect(model.seedChoice == .increment)
+        #expect(model.seedChoice == .other("step"))
         #expect(model.seedText == "7")
         #expect(model.dropNotice?.message.contains("seed") == true)
 
         model.applyDroppedImage(foreignData(model: dropGuidedModel, seed: -1))
-        #expect(model.seedChoice == .increment)
+        #expect(model.seedChoice == .other("step"))
         #expect(model.seedText == "7")
         #expect(model.dropNotice?.message.contains("seed") == true)
 

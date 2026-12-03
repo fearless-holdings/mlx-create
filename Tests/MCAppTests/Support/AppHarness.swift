@@ -184,11 +184,11 @@ struct AppHarness {
         root: URL? = nil,
         chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         memoryTier: MemoryTier = .current,
-        edition: Edition = Edition(maxBatchCount: 4),
+        edition: Edition = .community,
         holdLoads: Set<String> = [],
         holdUnloads: Set<String> = [],
         engineVersion: String? = nil,
-        referenceTimings: [String: ReferenceTiming] = [:]
+        generation: GenerationHooks? = nil
     ) async throws -> AppHarness {
         let libraryRoot = root ?? FileManager.default.temporaryDirectory.appendingPathComponent("app-\(UUID().uuidString)")
         let store = try LibraryStore(libraryRoot: libraryRoot, modelsRoot: libraryRoot.appending(path: "Models"))
@@ -197,7 +197,7 @@ struct AppHarness {
             initialState: initialState, defaults: defaults ?? UserDefaults(suiteName: UUID().uuidString)!,
             supervisor: supervisor, script: script, chat: chat,
             memoryTier: memoryTier, edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion,
-            referenceTimings: referenceTimings)
+            generation: generation)
     }
 
     /// Builds a new `AppModel` over this harness's library and defaults with a fresh engine, as a relaunch would.
@@ -205,13 +205,12 @@ struct AppHarness {
         models: [(id: String, architecture: String)] = [(kreaModel, "krea2_turbo")],
         initialState: ((EngineEndpoint) -> EngineState)? = nil,
         script: @escaping FakeEngine.Script = AppHarness.idleEngine,
-        engineVersion: String? = nil,
-        referenceTimings: [String: ReferenceTiming] = [:]
+        engineVersion: String? = nil
     ) async throws -> AppHarness {
         try await Self.assemble(
             root: root, store: store, models: models, loaded: [], registry: nil,
             initialState: initialState, defaults: defaults, supervisor: nil, script: script,
-            engineVersion: engineVersion, referenceTimings: referenceTimings)
+            engineVersion: engineVersion)
     }
 
     private static func assemble(
@@ -226,11 +225,11 @@ struct AppHarness {
         script: @escaping FakeEngine.Script,
         chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         memoryTier: MemoryTier = .current,
-        edition: Edition = Edition(maxBatchCount: 4),
+        edition: Edition = .community,
         holdLoads: Set<String> = [],
         holdUnloads: Set<String> = [],
         engineVersion: String? = nil,
-        referenceTimings: [String: ReferenceTiming] = [:]
+        generation: GenerationHooks? = nil
     ) async throws -> AppHarness {
         let engine = FakeEngine(
             loaded: loaded, models: models, script: script, chat: chat, holdLoads: holdLoads,
@@ -252,10 +251,8 @@ struct AppHarness {
             libraryPaths: LibraryPaths(root: root, modelsRoot: root.appending(path: "Models")),
             supervisor: supervisor, engineVersion: engineVersion,
             edition: edition, defaults: defaults, memoryTier: memoryTier)
-        if !referenceTimings.isEmpty {
-            // An edition's reviewed timings (D69): the calibration and estimate tests drive the core through this hook.
-            model.extensions.models.referenceTiming = { referenceTimings[$0] }
-        }
+        // Edition hooks go in before `start()`, as `AppModel.live(edition:)` sets them (D69).
+        if let generation { model.extensions.generation = generation }
         let collection = try await store.defaultCollection()
         return AppHarness(
             model: model, store: store, endpoint: endpoint, states: continuation, collectionID: collection.id,

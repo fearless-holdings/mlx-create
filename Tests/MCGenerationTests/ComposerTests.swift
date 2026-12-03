@@ -38,12 +38,11 @@ private func draft(
     size: ImageSize = ImageSize(width: 1000, height: 500),
     steps: Int? = nil,
     guidance: Double? = nil,
-    batchCount: Int = 2,
     seedPolicy: SeedPolicy = .random
 ) -> GenerationDraft {
     GenerationDraft(
         model: model, prompt: prompt, negativePrompt: negativePrompt, size: size, steps: steps,
-        guidance: guidance, batchCount: batchCount, seedPolicy: seedPolicy)
+        guidance: guidance, seedPolicy: seedPolicy)
 }
 
 @Suite("GenerationComposer")
@@ -57,17 +56,18 @@ struct GenerationComposerTests {
         let job = try await composer.enqueue(
             draft(
                 model: try kreaModel(registry), size: ImageSize(width: 1000, height: 500),
-                seedPolicy: .increment(base: 9)), collectionID: collection)
+                seedPolicy: .fixed(9)), collectionID: collection)
 
         #expect(job.status == .queued)
-        #expect(job.batchCount == 2)
+        // D69: the core queues one image per job.
+        #expect(job.batchCount == 1)
         #expect(job.request.modelID == kreaID)
         #expect(job.request.family == "krea-2-turbo")
         #expect(job.request.prompt == "a red fox in snow")
         // Krea grid is multiples of 16 within 256...2048: 1000 -> 1008, 500 -> 512.
         #expect(job.request.width == 1008)
         #expect(job.request.height == 512)
-        #expect(SeedPolicy(encoded: job.seedPolicy) == .increment(base: 9))
+        #expect(SeedPolicy(encoded: job.seedPolicy) == .fixed(9))
 
         let queued = try await store.jobs(status: .queued)
         #expect(queued.map(\.id) == [job.id])
@@ -138,22 +138,6 @@ struct GenerationComposerTests {
         #expect(try await store.jobs(status: .queued).isEmpty)
     }
 
-    @Test func batchBelowOneIsRejected() async throws {
-        let registry = try FamilyRegistry.bundled()
-        let store = try makeStore()
-        let composer = GenerationComposer(registry: registry, store: store)
-        let collection = try await store.defaultCollection().id
-        let model = try kreaModel(registry)
-
-        await #expect(throws: GenerationError.invalidBatchCount(0)) {
-            try await composer.enqueue(draft(model: model, batchCount: 0), collectionID: collection)
-        }
-        await #expect(throws: GenerationError.invalidBatchCount(-3)) {
-            try await composer.enqueue(draft(model: model, batchCount: -3), collectionID: collection)
-        }
-        #expect(try await store.jobs(status: .queued).isEmpty)
-    }
-
     @Test func reuseDraftCarriesImageSeedSizeAndSteps() throws {
         let registry = try FamilyRegistry.bundled()
         let composer = GenerationComposer(registry: registry, store: try makeStore())
@@ -170,7 +154,6 @@ struct GenerationComposerTests {
         #expect(reuse.size == ImageSize(width: 768, height: 1024))
         #expect(reuse.steps == 6)
         #expect(reuse.guidance == nil)
-        #expect(reuse.batchCount == 1)
         #expect(reuse.seedPolicy == .fixed(4_000_000_123))
     }
 

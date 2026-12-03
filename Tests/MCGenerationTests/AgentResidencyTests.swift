@@ -42,7 +42,7 @@ private let refusedFirstImage: @Sendable (Int, EngineStubProtocol.Recorded) -> E
 
         // The flag is already released: a model switch and a queued job run without waiting.
         try await harness.executor.selectModel(otherModel)
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         try await harness.executor.drain()
         #expect(try harness.generationSeeds() == [100])
         // The job's model is Krea, so the run switches back off the selected FLUX.2 klein.
@@ -163,7 +163,7 @@ private let refusedFirstImage: @Sendable (Int, EngineStubProtocol.Recorded) -> E
             loaded: [enhancerModel], known: [kreaModel, enhancerModel],
             memoryTier: twentyFourGiBOrMore, script: refusedFirstImage)
         await harness.executor.setKeptResidentModels([enhancerModel])
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         try await harness.executor.drain()
         #expect(try harness.generationSeeds() == [100, 100])
         #expect(
@@ -179,7 +179,7 @@ private let refusedFirstImage: @Sendable (Int, EngineStubProtocol.Recorded) -> E
             memoryTier: twentyFourGiBOrMore, script: refusedFirstImage)
         // The kept set names a model that is not resident, so there is nothing to evict for a retry.
         await harness.executor.setKeptResidentModels([enhancerModel])
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         try await harness.executor.drain()
         #expect(try harness.generationSeeds() == [100])
         #expect(harness.engineCalls() == ["generate 100", "unload \(kreaModel)"])

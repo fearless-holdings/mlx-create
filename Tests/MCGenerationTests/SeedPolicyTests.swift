@@ -20,33 +20,19 @@ struct SeedPolicyTests {
     @Test func randomDrawsVaryAcrossGenerations() {
         var rng = SplitMix64(state: 7)
         let policy = SeedPolicy.random
-        let draws = (0..<32).map { policy.seed(savedCount: $0, using: &rng) }
+        let draws = (0..<32).map { _ in policy.seed(using: &rng) }
         #expect(Set(draws).count > 1)
     }
 
-    @Test func fixedIgnoresSavedCountAndGenerator() {
+    @Test func fixedIgnoresTheGenerator() {
         var rng = SplitMix64(state: 1)
         let policy = SeedPolicy.fixed(12345)
-        #expect(policy.seed(savedCount: 0, using: &rng) == 12345)
-        #expect(policy.seed(savedCount: 9, using: &rng) == 12345)
-    }
-
-    @Test func incrementAddsSavedCount() {
-        var rng = SplitMix64(state: 1)
-        let policy = SeedPolicy.increment(base: 100)
-        #expect(policy.seed(savedCount: 0, using: &rng) == 100)
-        #expect(policy.seed(savedCount: 3, using: &rng) == 103)
-    }
-
-    @Test func incrementWrapsWithin32Bits() {
-        var rng = SplitMix64(state: 1)
-        let policy = SeedPolicy.increment(base: UInt32.max)
-        #expect(policy.seed(savedCount: 1, using: &rng) == 0)
-        #expect(policy.seed(savedCount: 2, using: &rng) == 1)
+        #expect(policy.seed(using: &rng) == 12345)
+        #expect(policy.seed(using: &rng) == 12345)
     }
 
     @Test func encodingRoundTrips() {
-        for policy in [SeedPolicy.random, .fixed(0), .fixed(UInt32.max), .increment(base: 42)] {
+        for policy in [SeedPolicy.random, .fixed(0), .fixed(UInt32.max)] {
             #expect(SeedPolicy(encoded: policy.encoded) == policy)
         }
     }
@@ -57,6 +43,13 @@ struct SeedPolicyTests {
         #expect(SeedPolicy(encoded: "fixed:") == nil)
         #expect(SeedPolicy(encoded: "fixed:abc") == nil)
         #expect(SeedPolicy(encoded: "fixed:4294967296") == nil)
-        #expect(SeedPolicy(encoded: "increment:-1") == nil)
+    }
+
+    /// D69: the multi-image policy is not a core policy; only its base stays readable for old single-image rows.
+    @Test func anIncrementRowIsNotACorePolicyButKeepsItsBase() {
+        #expect(SeedPolicy(encoded: "increment:42") == nil)
+        #expect(SeedPolicy.legacyIncrementBase("increment:42") == 42)
+        #expect(SeedPolicy.legacyIncrementBase("increment:-1") == nil)
+        #expect(SeedPolicy.legacyIncrementBase("fixed:42") == nil)
     }
 }

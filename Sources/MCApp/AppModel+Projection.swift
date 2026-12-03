@@ -18,8 +18,8 @@ extension AppModel {
                 await reload()
             }
         case .imageSaved(let jobID, let imageID):
-            // The next image of a batch starts its own clock and step count here. Until its first sample arrives
-            // the tile counts down only the per-image estimate; it never inherits the finished image's progress.
+            // A job's next image starts its own clock and step count here. Until its first sample arrives the tile
+            // counts down only the per-image estimate; it never inherits the finished image's progress.
             runningStartedAt[jobID] = Date()
             runningStepObservedAt.removeValue(forKey: jobID)
             if runningProgress?.jobID == jobID { runningProgress = nil }
@@ -30,10 +30,8 @@ extension AppModel {
             await prependImage(jobID: jobID, id: imageID)
             await reloadQueue()
             await refreshCollections()
-            Task { await refreshEstimates() }
-        case .calibrationChanged(let running):
-            isCalibrating = running
-            if !running { Task { await refreshEstimates() } }
+        case .maintenanceChanged(let running):
+            isMaintaining = running
             await reloadQueue()
         case .jobChanged:
             await reload()
@@ -60,6 +58,11 @@ extension AppModel {
             runningEstimatedSeconds.removeValue(forKey: id)
             runningEstimateAttempts.remove(id)
         }
+    }
+
+    /// The edition's status text while its idle work runs, nil otherwise (D69).
+    var maintenanceStatus: String? {
+        isMaintaining ? extensions.generation.maintenanceStatus : nil
     }
 
     /// Rebuilds the queue strip, the queue header and the gallery from the library.
@@ -118,7 +121,7 @@ extension AppModel {
                 }
                 queueHeader = QueuePresentation.header(
                     isRunning: snapshot.running != nil, pauseRequested: snapshot.isPauseRequested,
-                    isCalibrating: isCalibrating)
+                    maintenanceStatus: maintenanceStatus)
                 if runningProgress?.jobID != running?.id {
                     runningProgress = nil
                 }
@@ -245,14 +248,14 @@ extension AppModel {
         // running state lets both go, so a retry that runs again times and estimates afresh.
         if job.status == .running {
             if runningStartedAt[job.id] == nil { runningStartedAt[job.id] = Date() }
-            // The estimate is attempted once per run (W2): without a reference timing the result is nil, and
-            // re-awaiting it on every projection would redo the pass on every progress event and suspend the
-            // projection itself. The attempt lands the value when it finishes; the tile reads it on the next tick.
-            if !runningEstimateAttempts.contains(job.id) {
+            // The edition's estimate is attempted once per run (W2, D69): it may be nil, and re-awaiting it on every
+            // projection would redo it on every progress event and suspend the projection itself. The attempt lands
+            // the value when it finishes; the tile reads it on the next tick. The core has none: step progress only.
+            if let runningEstimate = extensions.generation.runningEstimate, !runningEstimateAttempts.contains(job.id) {
                 runningEstimateAttempts.insert(job.id)
                 let jobID = job.id
                 Task {
-                    let estimate = await self.runningEstimate(for: job)
+                    let estimate = await runningEstimate(job)
                     if let estimate, self.runningEstimateAttempts.contains(jobID) {
                         self.runningEstimatedSeconds[jobID] = estimate
                     }

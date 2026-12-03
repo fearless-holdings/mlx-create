@@ -4,7 +4,7 @@ import MCLibrary
 /// One placeholder tile in the Chat-mode gallery (R6, KTD10): an image a queued or running job still has to make. It
 /// carries the running job's live step so the tile can show progress.
 struct PendingTile: Identifiable, Equatable, Sendable {
-    /// Stable per (job, image): the job's UUID with the image's absolute index in the batch folded into the last two
+    /// Stable per (job, image): the job's UUID with the image's absolute index in the job folded into the last two
     /// bytes, so the gallery's diffable snapshot keeps a tile's identity across progress updates and a saved image
     /// takes the finished tile's slot.
     let id: UUID
@@ -38,7 +38,7 @@ struct PendingTile: Identifiable, Equatable, Sendable {
         self.estimatedSeconds = estimatedSeconds
     }
 
-    /// `id` as the diffable data source keys it: `jobID`'s bytes, last two replaced by the image's index in the batch.
+    /// `id` as the diffable data source keys it: `jobID`'s bytes, last two replaced by the image's index in the job.
     static func id(jobID: UUID, index: Int) -> UUID {
         var bytes = jobID.uuid
         bytes.14 = UInt8((index >> 8) & 0xff)
@@ -50,7 +50,7 @@ struct PendingTile: Identifiable, Equatable, Sendable {
 extension AppModel {
     /// The tiles still to make, newest first in the Chat-mode grid (KTD10): the reverse of run order, so the job
     /// that runs last leads and the running job's live tile is last, directly before the images. One tile per image a
-    /// running, queued or paused job has not saved yet, indexed by the image's absolute number in the batch, so a
+    /// running, queued or paused job has not saved yet, indexed by the image's absolute number in the job, so a
     /// finished image takes its tile's slot and the other tiles keep their ids. Only the running job's current tile
     /// carries its step. Canvas and Gallery mode show no placeholders (D33).
     var pendingTiles: [PendingTile] {

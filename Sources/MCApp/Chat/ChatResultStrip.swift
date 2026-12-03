@@ -1,8 +1,8 @@
 import MCLibrary
 import SwiftUI
 
-/// The row of result thumbnails under a `.result` message's sentence (W1, D62): the job's images in batch order at
-/// their own aspect, at most four and then a "+N" chip that opens the fifth large. Images the job has not saved yet
+/// The row of result thumbnails under a `.result` message's sentence (W1, D62): the job's images in the order they were
+/// made, at their own aspect. An edition may cap the row and end it with its own chip (D69). Images the job has not saved yet
 /// are `MakingPlaceholder`s at the requested aspect while it runs; a deleted image drops out, and a failed or stopped
 /// job shows only what it saved. Nothing here names the prompt, the model or a size (D56a).
 struct ChatResultStrip: View {
@@ -19,13 +19,15 @@ struct ChatResultStrip: View {
         let job = chat.resultJobs[jobID]
         let isLive = job.map { [.queued, .running, .paused].contains($0.status) } ?? false
         let unsaved = isLive ? max(0, (job?.batchCount ?? images.count) - images.count) : 0
+        let overflow = model.extensions.generation.resultStripOverflow
+        let visible = overflow.map { max($0.visibleCount, 0) } ?? images.count
         if !images.isEmpty || unsaved > 0 {
             HStack(spacing: MCSpacing.regular) {
-                ForEach(Array(images.prefix(4).enumerated()), id: \.element.id) { index, image in
+                ForEach(Array(images.prefix(visible).enumerated()), id: \.element.id) { index, image in
                     thumbButton(image: image, index: index, total: images.count)
                 }
-                if images.count > 4 {
-                    moreChip(images: images)
+                if let overflow, images.count > visible {
+                    overflowChip(overflow, hidden: Array(images.dropFirst(visible)))
                 }
                 if unsaved > 0, let job {
                     placeholders(job: job, count: unsaved)
@@ -68,35 +70,22 @@ struct ChatResultStrip: View {
         .onDisappear { model.chat.stripFrames[image.id] = nil }
     }
 
-    /// The "+N" chip past the fourth image; it opens the fifth large, the first the row hides (D62).
-    private func moreChip(images: [LibraryImage]) -> some View {
-        Button {
-            if images.count > 4 {
-                let fifth = images[4]
-                model.selectGalleryImage(fifth.id, click: .plain)
-                model.chat.openLarge(
-                    fifth.id, rect: model.chat.stripFrames[fifth.id] ?? model.chat.stripOverflowFrames[jobID])
-            }
-        } label: {
-            Text("+\(images.count - 4)")
-                .font(.mcBadge)
-                .foregroundStyle(.primary)
-                .frame(width: MCSize.chatResultOverflowWidth, height: MCSize.chatResultThumbHeight)
-                .background(MCTone.cardFill, in: RoundedRectangle(cornerRadius: MCRadius.card))
-                .contentShape(RoundedRectangle(cornerRadius: MCRadius.card))
+    /// The edition's chip past the visible thumbnails; it opens the first hidden image large (D62, D69). Its frame is the
+    /// zoom's source rect while that image has no measured thumbnail.
+    private func overflowChip(_ overflow: ResultStripOverflow, hidden: [LibraryImage]) -> some View {
+        overflow.chip(hidden) {
+            guard let first = hidden.first else { return }
+            model.selectGalleryImage(first.id, click: .plain)
+            model.chat.openLarge(first.id, rect: model.chat.stripFrames[first.id] ?? model.chat.stripOverflowFrames[jobID])
         }
-        .buttonStyle(.plain)
-        .frame(minWidth: MCSize.minHitTarget, minHeight: MCSize.minHitTarget)
-        .accessibilityLabel("\(images.count - 4) more images")
-        .accessibilityHint("Opens the next one large")
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(ChatModeSpace.coordinateSpace)) }) { frame in
             model.chat.stripOverflowFrames[jobID] = frame
         }
         .onDisappear { model.chat.stripOverflowFrames[jobID] = nil }
     }
 
-    /// The placeholders of the images still to make, batch order left to right. `pendingTiles` is newest-first for
-    /// the grid, so per job it is reversed back into batch order; the live tile carries the ring and time left.
+    /// The placeholders of the images still to make, in making order left to right. `pendingTiles` is newest-first for
+    /// the grid, so per job it is reversed back into making order; the live tile carries the ring and time left.
     @ViewBuilder
     private func placeholders(job: Job, count: Int) -> some View {
         let tiles = model.pendingTiles.filter { $0.jobID == job.id }.reversed()

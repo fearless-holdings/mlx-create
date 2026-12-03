@@ -10,7 +10,8 @@ extension AppModel {
         switch seedChoice {
         case .random: break
         case .fixed: parts.append(seed.isEmpty ? "Fixed seed" : "Seed \(seed)")
-        case .increment: parts.append(seed.isEmpty ? "Increasing seed" : "Seeds from \(seed)")
+        case .other(let id):
+            if let option = extensions.generation.extraSeedChoices.first(where: { $0.id == id }) { parts.append(option.summary(seed)) }
         }
         if let steps { parts.append("\(steps) steps") }
         if let guidance { parts.append("CFG \(guidance.formatted(.number.precision(.fractionLength(1))))") }

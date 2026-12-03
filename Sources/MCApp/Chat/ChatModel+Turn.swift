@@ -176,14 +176,15 @@ extension ChatModel {
     /// Queues the resolved generation, records the `.result` message and hands the job to the follower.
     private func queue(_ generation: ResolvedGeneration, collectionID: UUID, viewSnapshot: SendViewSnapshot?) async {
         do {
-            let job = try await app.composer.enqueue(generation.draft, collectionID: collectionID)
+            let job = try await app.queueJob(
+                QueueJobRequest(draft: generation.draft, collectionID: collectionID, origin: .chat(images: generation.imageCount)))
             do {
                 // A Stop that lands between the write and the drain cancels the job before it can start; a drain
                 // already running can claim it meanwhile, so this does not wait for `startDraining`. A `.result`
                 // already written when Stop lands shows the job as stopped.
                 try Task.checkCancellation()
                 let note =
-                    generation.requestedCount > generation.draft.batchCount ? ChatCopy.onePicturePerRequest : nil
+                    generation.requestedCount > generation.imageCount ? ChatCopy.onePicturePerRequest : nil
                 await append(
                     .result(ChatResult(text: generation.text, jobID: job.id, note: note)), collectionID: collectionID)
                 try Task.checkCancellation()

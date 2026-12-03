@@ -18,8 +18,8 @@ enum ChatStatus: Equatable, Sendable {
     case thinking
     /// The job is queued behind other work.
     case waitingInQueue
-    /// The turn is waiting on the on-device speed measurement (D48), which runs once per engine version.
-    case measuringSpeed
+    /// The turn is waiting on the edition's idle work; the text is its maintenance status (D69).
+    case maintenance(String)
     /// The job is rendering; `image` and `of` are 1-based.
     case rendering(step: Int?, total: Int?, image: Int, of: Int)
     case queuePaused
@@ -342,11 +342,11 @@ extension ChatModel {
         if let index = messages.firstIndex(where: { $0.id == record.id }) { messages[index] = record }
     }
 
-    /// The turn entered its planning phase. While the once-per-version speed measurement runs, that is what the
-    /// status says instead of "Thinking…" (D48); the `.calibrationChanged` event switches it back.
+    /// The turn entered its planning phase. While the edition's idle work runs, its maintenance status is what the status
+    /// says instead of "Thinking…" (D69); the `.maintenanceChanged` event switches it back.
     func beginThinking() {
         phase = .thinking
-        status = app.isCalibrating ? .measuringSpeed : .thinking
+        status = app.maintenanceStatus.map { .maintenance($0) } ?? .thinking
         streamingText = ""
     }
 

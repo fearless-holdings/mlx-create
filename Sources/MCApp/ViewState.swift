@@ -108,17 +108,24 @@ public struct JobItem: Equatable, Sendable, Identifiable {
     public var isDismissible: Bool { status == .failed || status == .cancelled }
 }
 
-/// Queue header state (U8 step 4). `calibrating` is the on-device speed measurement (R8): no Pause or Resume, and no job runs.
+/// Queue header state (U8 step 4). `maintenance` is the edition's idle work with its status text (D69): no Pause or Resume,
+/// and no job runs.
 public enum QueueHeader: Equatable, Sendable {
     case idle
     case running
     case pausing
     case paused
-    case calibrating
+    case maintenance(String)
 
-    /// Only a running queue offers Pause; a pausing or calibrating header never does.
+    /// Only a running queue offers Pause; a pausing or maintenance header never does.
     public var offersPause: Bool { self == .running }
 
     /// Only a paused queue offers Resume.
     public var offersResume: Bool { self == .paused }
+
+    /// Whether the edition's idle work owns the header.
+    public var isMaintenance: Bool {
+        if case .maintenance = self { return true }
+        return false
+    }
 }

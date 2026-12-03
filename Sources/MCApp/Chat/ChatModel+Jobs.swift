@@ -6,7 +6,7 @@ import MCLibrary
 /// reads a cache the events and reloads refresh (docs/lld/agent.md §8).
 extension ChatModel {
     /// A chat image landed: a large view that still shows the image it showed when the job was queued follows to the
-    /// new image — and keeps following through a batch — so the newest result is what is open and what the next
+    /// new image — and keeps following through the job's images — so the newest result is what is open and what the next
     /// message is about. A close or a different large image since the queue ends the follow (D54/F2).
     func imageLanded(jobID: UUID, imageID: UUID) {
         autoOpenFire(jobID: jobID, imageID: imageID)
@@ -15,26 +15,23 @@ extension ChatModel {
         largeFollow = (jobID, imageID)
     }
 
-    /// D63: the first image of an armed job opens itself large when the view never moved since the send — a batch
-    /// instead asks the grid to scroll back to the top, so the request's group is in view. The arm is spent either
-    /// way, and the checks all read the live view: the epoch, the mode, the collection, nothing open large.
+    /// D63: the first image of an armed job opens itself large when the view never moved since the send, unless the
+    /// edition handles the landing itself (D69). The arm is spent either way, and the checks all read the live view:
+    /// the epoch, the mode, the collection, nothing open large.
     private func autoOpenFire(jobID: UUID, imageID: UUID) {
         guard let arm = autoOpenArm, arm.jobID == jobID else { return }
         autoOpenArm = nil
         guard arm.epoch == viewEpoch, app.windowMode == .chat,
             app.currentCollection.id == arm.collectionID, largeImageID == nil
         else { return }
-        let batch = resultJobs[jobID]?.batchCount ?? app.queueJobs.first(where: { $0.id == jobID })?.batchCount ?? 1
-        if batch <= 1 {
-            let savedRect = app.galleryTileFrame?(imageID)
-            let images = resultImages[jobID] ?? []
-            let imageIndex = images.firstIndex(where: { $0.id == imageID }) ?? max(0, (resultCounts[jobID] ?? 1) - 1)
-            let pendingRect = app.galleryTileFrame?(PendingTile.id(jobID: jobID, index: imageIndex))
-            openLarge(imageID, rect: savedRect ?? pendingRect)
-            largeOpenedAutomatically = true
-        } else {
-            app.galleryScrollToTopRequest += 1
-        }
+        let planned = resultJobs[jobID]?.batchCount ?? app.queueJobs.first(where: { $0.id == jobID })?.batchCount ?? 1
+        if app.extensions.generation.handlesLanding?(jobID, planned) == true { return }
+        let savedRect = app.galleryTileFrame?(imageID)
+        let images = resultImages[jobID] ?? []
+        let imageIndex = images.firstIndex(where: { $0.id == imageID }) ?? max(0, (resultCounts[jobID] ?? 1) - 1)
+        let pendingRect = app.galleryTileFrame?(PendingTile.id(jobID: jobID, index: imageIndex))
+        openLarge(imageID, rect: savedRect ?? pendingRect)
+        largeOpenedAutomatically = true
     }
 
     /// One executor event, forwarded by `AppModel.handle(_:)` after its own projections.
@@ -53,11 +50,11 @@ extension ChatModel {
             // and it is the retry that makes its terminal count and auto-open reliable.
             await refreshJobCache(jobID: jobID, refreshImages: true)
             await updateFollowing()
-        case .calibrationChanged:
-            // A thinking or still-queued turn waits on the measurement: the status names it while it runs.
+        case .maintenanceChanged:
+            // A thinking or still-queued turn waits on the edition's idle work: the status names it while it runs.
             switch phase {
             case .thinking:
-                publishStatus(app.isCalibrating ? .measuringSpeed : .thinking)
+                publishStatus(app.maintenanceStatus.map { .maintenance($0) } ?? .thinking)
             case .generating:
                 await updateFollowing()
             default:
@@ -91,8 +88,8 @@ extension ChatModel {
         }
     }
 
-    /// Re-reads one result job after one of its events. A save refreshes that job's batch-ordered images; a status
-    /// change leaves the other jobs — and this job's image rows — alone, so a batch does not decode the whole
+    /// Re-reads one result job after one of its events. A save refreshes that job's images in making order; a status
+    /// change leaves the other jobs — and this job's image rows — alone, so a multi-image job does not decode the whole
     /// conversation again for every landed image.
     func refreshJobCache(jobID: UUID, refreshImages: Bool) async {
         guard isConversationResult(jobID) || resultJobs[jobID] != nil || phase == .generating(jobID: jobID) else { return }
@@ -120,7 +117,7 @@ extension ChatModel {
         }
     }
 
-    /// The job rows, saved-image counts and batch-ordered images of every `.result` in `records`, read without
+    /// The job rows, saved-image counts and images in making order of every `.result` in `records`, read without
     /// publishing them. The images come from one `IN` query over every result job (D62); the counts are the same
     /// rows' lengths, which is what `savedImageCount` counts — rows keyed by job, no other filter either way.
     func readJobCache(for records: [ChatMessageRecord]) async -> (jobs: [UUID: Job], counts: [UUID: Int], images: [UUID: [LibraryImage]]) {
@@ -135,7 +132,7 @@ extension ChatModel {
         var images = ((try? await app.store.images(jobIDs: resultIDs)) ?? [:])
         for id in resultIDs { counts[id] = images[id]?.count ?? 0 }
         // The followed job can sit in another collection after a switch mid-render; the conversation's `.result`
-        // rows alone would then miss it and the pending status would reset to the batch's first image.
+        // rows alone would then miss it and the pending status would reset to the job's first image.
         if case .generating(let jobID) = phase, jobs[jobID] == nil {
             if let job = try? await app.store.job(id: jobID) { jobs[jobID] = job }
             let followedImages = (try? await app.store.images(jobID: jobID)) ?? []
@@ -203,7 +200,7 @@ extension ChatModel {
         case .queued:
             let paused = await app.queue.isPauseRequested
             guard case .generating(jobID) = phase else { return }
-            publishStatus(app.isCalibrating ? .measuringSpeed : paused ? .queuePaused : .waitingInQueue)
+            publishStatus(app.maintenanceStatus.map { .maintenance($0) } ?? (paused ? .queuePaused : .waitingInQueue))
         case .paused:
             let paused = await app.queue.isPauseRequested
             guard case .generating(jobID) = phase else { return }

@@ -12,10 +12,10 @@ enum QueuePresentation {
         return String(collapsed.prefix(promptSnippetLength)) + "…"
     }
 
-    /// Calibration never overlaps a job, so a running job keeps its header. Otherwise calibration takes precedence over
-    /// idle and paused, and the queue's own state returns when it ends.
-    static func header(isRunning: Bool, pauseRequested: Bool, isCalibrating: Bool = false) -> QueueHeader {
-        if isCalibrating, !isRunning { return .calibrating }
+    /// Idle work never overlaps a job, so a running job keeps its header. Otherwise the edition's maintenance status takes
+    /// precedence over idle and paused, and the queue's own state returns when it ends (D69).
+    static func header(isRunning: Bool, pauseRequested: Bool, maintenanceStatus: String?) -> QueueHeader {
+        if let maintenanceStatus, !isRunning { return .maintenance(maintenanceStatus) }
         return header(isRunning: isRunning, pauseRequested: pauseRequested)
     }
 

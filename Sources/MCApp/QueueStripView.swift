@@ -24,8 +24,8 @@ struct QueueStripView: View {
     }
 }
 
-/// Queue header: Running with Pause, Pausing… while the current generation finishes, Paused with Resume, and
-/// Measuring this Mac's speed… during calibration (no controls). Failed and cancelled cells left on the strip are Clearable.
+/// Queue header: Running with Pause, Pausing… while the current generation finishes, Paused with Resume, and the
+/// edition's maintenance status while its idle work runs (no controls, D69). Failed and cancelled cells left on the strip are Clearable.
 struct QueueHeaderView: View {
     let model: AppModel
 
@@ -62,10 +62,10 @@ struct QueueHeaderView: View {
                     Text("Pausing…")
                 case .paused:
                     Label("Paused", systemImage: "pause.circle")
-                case .calibrating:
+                case .maintenance(let status):
                     ProgressView()
                         .controlSize(.small)
-                    Text("Measuring this Mac's speed…")
+                    Text(status)
                 }
             }
             if model.queueHeader.offersPause && !model.engineFailed {
@@ -228,15 +228,14 @@ struct JobCell: View {
         .font(.mcSupporting)
     }
 
-    /// A running job with steps shows the bar; every other cell says how many images of its batch it has saved. A
-    /// single-image job that is not running has nothing to add.
+    /// A running job with steps shows the bar; any other cell shows the edition's detail line when it supplies one (D69).
     @ViewBuilder
     private var progressLine: some View {
         if job.status == .running, let step = job.step, let total = job.total {
             ProgressView(value: Double(step), total: Double(max(total, 1)))
                 .progressViewStyle(.linear)
-        } else if job.batchCount > 1 || job.status == .running {
-            Text(verbatim: "\(job.savedCount) of \(job.batchCount) saved")
+        } else if let detail = model.extensions.generation.queueJobDetail?(job) {
+            Text(verbatim: detail)
                 .font(.mcMetadata)
                 .foregroundStyle(.secondary)
         }

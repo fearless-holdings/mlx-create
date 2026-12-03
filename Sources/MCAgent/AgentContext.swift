@@ -105,7 +105,7 @@ public struct AgentContext: Sendable, Equatable {
     public var loras: [AgentLoRAOption]
     /// Whether a follow-up question is allowed right now (false after the agent already asked once).
     public var mayAsk: Bool
-    /// The most images one plan may make, capped by the edition and the agent's own four-image ceiling (D68).
+    /// The most images one plan may make: the edition's cap (one in the core, D69) within the agent's own four-image ceiling.
     public var maxCount: Int
 
     public init(

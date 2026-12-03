@@ -3,17 +3,18 @@ import MCGeneration
 import SwiftUI
 
 /// The left panel of the three-panel layout (HLD §10): the prompt card (the multi-line editor with its own bottom bar
-/// holding recent prompts and Enhance), the settings right under it, and a pinned bottom row with the Images control,
-/// Generate (⌘↩) and the error line. Settings show only the controls ``AppModel/controls`` allows for the selected
+/// holding recent prompts and Enhance), the settings right under it, and a pinned bottom row with the edition's
+/// accessory, Generate (⌘↩) and the error line. Settings show only the controls ``AppModel/controls`` allows for the selected
 /// family (R7).
 struct GenerationPanel: View {
     @Bindable var model: AppModel
     @State private var isLoRADropTargeted = false
-    @State private var estimate: SpeedEstimate?
+    /// The edition's estimate text for the composer's current inputs (D69); always nil in the core.
+    @State private var estimate: String?
     /// The panel's height, so the prompt card's growth cap follows it.
     @State private var panelHeight: CGFloat = 0
 
-    /// Changes whenever the composer's estimate may change, so `.task` recomputes it.
+    /// Changes whenever the edition's composer estimate may change, so `.task` recomputes it.
     private var estimateTaskID: String {
         "\(model.estimateRevision) \(model.size.width)x\(model.size.height) \(model.steps ?? 0) \(model.selectedModelID ?? "") \(model.loraStack.map(\.isUsed))"
     }
@@ -25,9 +26,6 @@ struct GenerationPanel: View {
     private var promptMaxHeight: CGFloat {
         max(Self.promptMinHeight, panelHeight * Self.promptMaxFraction)
     }
-
-    private var batchCap: Int { max(1, min(16, model.edition.maxBatchCount)) }
-    private var batchChoices: [Int] { [1, 2, 4].filter { $0 <= batchCap } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -192,11 +190,13 @@ struct GenerationPanel: View {
 
     // MARK: Bottom row
 
-    /// The batch count, the block reason on its own full-width line, and the full-width Generate with the estimate
-    /// and ⌘↩ hint under it (P03). The estimate task reruns whenever the composer's inputs change.
+    /// The edition's accessory, the block reason on its own full-width line, and the full-width Generate with the ⌘↩
+    /// hint (and the edition's estimate) under it (P03). The estimate task reruns whenever the composer's inputs change.
     private var bottomRow: some View {
         VStack(alignment: .leading, spacing: MCSpacing.compact) {
-            imagesControl
+            if let accessory = model.extensions.generation.composerAccessory {
+                accessory()
+            }
 
             if let reason = model.generateBlockReason {
                 Text(reason)
@@ -230,46 +230,15 @@ struct GenerationPanel: View {
         }
         .padding(MCSpacing.group)
         .task(id: estimateTaskID) {
-            estimate = await model.composerEstimate()
+            estimate = await model.extensions.generation.composerEstimate?()
         }
     }
 
-    /// The secondary line under Generate: the per-batch estimate when one exists, and the ⌘↩ hint always.
+    /// The secondary line under Generate: the edition's estimate when it has one, and the ⌘↩ hint always.
     private var estimateLine: String {
         let hint = "⌘↩"
         guard let estimate else { return hint }
-        return "\(SpeedEstimate.scaled(estimate, by: model.batchCount).label) · \(hint)"
-    }
-
-    /// Batch count as the common counts in a compact segmented control plus a numeric field for the rest of the
-    /// range (P03). The field keeps the accessibility label "Batch count".
-    @ViewBuilder
-    private var imagesControl: some View {
-        if model.edition.maxBatchCount > 1 {
-            HStack(spacing: MCSpacing.regular) {
-                Text("Images")
-                Picker("Images", selection: $model.batchCount) {
-                    ForEach(batchChoices, id: \.self) { count in
-                        Text(verbatim: "\(count)").tag(count)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                TextField(
-                    "Batch count",
-                    value: Binding(
-                        get: { model.batchCount },
-                        set: { model.batchCount = min(max($0, 1), batchCap) }
-                    ),
-                    format: .number
-                )
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 34)
-                .accessibilityLabel("Batch count")
-                .accessibilityValue("\(model.batchCount)")
-            }
-        }
+        return "\(estimate) · \(hint)"
     }
 }
 

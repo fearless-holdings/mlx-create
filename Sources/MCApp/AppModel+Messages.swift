@@ -16,7 +16,6 @@ extension AppModel {
         case let engine as EngineError: engine.userMessage(loraTerms)
         case GenerationError.emptyPrompt: "Type a prompt before generating."
         case GenerationError.modelUnavailable(let reason): reason
-        case GenerationError.invalidBatchCount: "Batch count must be at least 1."
         case JobQueueError.notFailed: "Only failed jobs can be retried."
         case LibraryError.notQueued: "Only queued jobs can be moved."
         case LibraryError.loraUnavailable(let name):

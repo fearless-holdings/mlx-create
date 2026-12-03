@@ -90,8 +90,8 @@ struct ModelChip: View {
                             if let detail = hooks.modelDetail {
                                 detail(installed)
                             }
-                            if let estimate = model.modelEstimates[installed.id] {
-                                Text(estimate.chipLabel)
+                            if let estimate = model.extensions.generation.modelEstimate?(installed.id) {
+                                Text(estimate)
                                     .font(.mcMetadata)
                                     .foregroundStyle(.secondary)
                             }

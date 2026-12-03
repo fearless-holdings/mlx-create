@@ -1,4 +1,6 @@
-/// Which seed the next job uses. `fixed` and `increment` read ``AppModel/seedText``.
-public enum SeedChoice: Sendable, Equatable, CaseIterable {
-    case random, fixed, increment
+/// Which seed the next job uses. `fixed` reads ``AppModel/seedText``; `other` is a ``SeedChoiceOption`` the edition adds
+/// (D69), named by its id.
+public enum SeedChoice: Sendable, Hashable {
+    case random, fixed
+    case other(String)
 }

@@ -18,12 +18,8 @@ public struct ModelManagementHooks {
     public var started: (@MainActor () async -> Void)?
 
     /// Runs after every successful `AppModel.refreshModels()` with every entry the engine lists (image and language
-    /// models), before the selection, the speed estimates and Chat's readiness are recomputed. Core: nil.
+    /// models), before the selection and Chat's readiness are recomputed. Core: nil.
     public var modelsRefreshed: (@MainActor ([ModelEntry]) async -> Void)?
-
-    /// The reviewed reference timing of an installed model, by engine id, which the on-device calibration and the speed
-    /// estimates scale (D48). Core: nil, so nothing calibrates and no estimate shows.
-    public var referenceTiming: (@MainActor (_ modelID: String) -> ReferenceTiming?)?
 
     // MARK: Models window
 

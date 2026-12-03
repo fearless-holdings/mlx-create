@@ -16,12 +16,12 @@ struct ComposerSettings: View {
             moreOptionsToggle
             if model.showsMoreOptions {
                 row("Seed") { seedPolicyPicker }
-                if model.seedChoice != .random {
+                if let label = seedFieldLabel {
                     GridRow {
                         // no token: an empty label cell, so the seed field sits in the controls column. Zero-sized:
                         // a bare Color is greedy and the grid would size the label column to it (P01).
                         Color.clear.frame(width: 0, height: 0)
-                        seedField
+                        seedField(label)
                     }
                 }
                 stepsRow
@@ -105,7 +105,10 @@ struct ComposerSettings: View {
         Picker("Seed policy", selection: $model.seedChoice) {
             Text("Random").tag(SeedChoice.random)
             Text("Fixed").tag(SeedChoice.fixed)
-            Text("Increment").tag(SeedChoice.increment)
+            // The edition's extra choices (D69); none in the core.
+            ForEach(model.extensions.generation.extraSeedChoices) { option in
+                Text(option.title).tag(SeedChoice.other(option.id))
+            }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -113,15 +116,21 @@ struct ComposerSettings: View {
         // label column leaves it less room (P01).
     }
 
-    private var seedField: some View {
-        TextField(
-            model.seedChoice == .fixed ? "Seed" : "Base seed",
-            text: $model.seedText
-        )
-        .monospacedDigit()
-        .accessibilityLabel(model.seedChoice == .fixed ? "Seed" : "Base seed")
-        .textFieldStyle(.roundedBorder)
-        .frame(maxWidth: 160, alignment: .leading)
+    /// The seed field's label for the current choice, nil when the choice has no field.
+    private var seedFieldLabel: String? {
+        switch model.seedChoice {
+        case .random: nil
+        case .fixed: "Seed"
+        case .other(let id): model.extensions.generation.extraSeedChoices.first { $0.id == id }?.fieldLabel
+        }
+    }
+
+    private func seedField(_ label: String) -> some View {
+        TextField(label, text: $model.seedText)
+            .monospacedDigit()
+            .accessibilityLabel(label)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 160, alignment: .leading)
     }
 
     @ViewBuilder

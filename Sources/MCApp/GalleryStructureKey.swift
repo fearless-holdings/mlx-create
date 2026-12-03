@@ -14,7 +14,7 @@ extension GalleryCollection.Coordinator {
     struct JobStructureKey: Equatable {
         var id: UUID
         var prompt: String
-        var batchCount: Int
+        var plannedImages: Int
     }
 
     struct StructureKey: Equatable {

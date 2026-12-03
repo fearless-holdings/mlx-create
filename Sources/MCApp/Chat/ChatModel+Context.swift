@@ -15,14 +15,15 @@ extension ChatModel {
         let referent = await referentImage()
         // Replayed turns look their model and LoRA keys up in these options, so the probe carries them already.
         let probe = AgentContext(
-            turns: [], referent: referent, models: models, loras: loras, mayAsk: false, maxCount: min(4, app.edition.maxBatchCount))
+            turns: [], referent: referent, models: models, loras: loras, mayAsk: false,
+            maxCount: min(4, app.extensions.generation.agentImageLimit))
         var turns = await agentTurns(history: history, newUserText: newUserText, context: probe)
         if let note = turnAgentNote, let index = turns.lastIndex(where: { $0.speaker == .user }) {
             turns[index] = AgentTurn(speaker: .user, text: turns[index].text + "\n\n" + note)
         }
         return AgentContext(
             turns: turns, referent: referent, models: models, loras: loras,
-            mayAsk: mayAsk(history: history), maxCount: min(4, app.edition.maxBatchCount))
+            mayAsk: mayAsk(history: history), maxCount: min(4, app.extensions.generation.agentImageLimit))
     }
 
     /// The image models the agent may choose, keyed `m1`, `m2`, …: installed models in picker order, then the options
