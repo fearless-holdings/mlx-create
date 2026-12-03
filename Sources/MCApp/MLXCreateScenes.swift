@@ -7,28 +7,8 @@ import SwiftUI
 public struct MLXCreateScenes: Scene {
     private let launch: LaunchState
 
-    public init(edition: Edition) {
-        Self.enforceSingleInstance()
-        let state = LaunchState(edition: edition)
-        launch = state
-        Task { await state.open() }
-    }
-
-    /// D28: the first instance holds `Engine/app.lock` for its whole life. A second instance brings the running app
-    /// forward and quits before it opens the library or touches the engine.
-    private static func enforceSingleInstance() {
-        do {
-            let support = try EnginePaths.defaultAppSupport()
-            try InstanceLock.acquire(at: EnginePaths.appLockURL(appSupport: support))
-        } catch InstanceLock.Failure.heldByAnotherInstance {
-            let me = ProcessInfo.processInfo.processIdentifier
-            NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-                .first { $0.processIdentifier != me }?
-                .activate()
-            exit(0)
-        } catch {
-            NSLog("mlx-create: single-instance lock unavailable: %@", error.localizedDescription)
-        }
+    public init(launch: LaunchState) {
+        self.launch = launch
     }
 
     public var body: some Scene {
@@ -73,6 +53,32 @@ public final class LaunchState {
 
     public init(edition: Edition) {
         self.edition = edition
+    }
+
+    /// The app target's one launch owner. The lock and the open must not live in a Scene initializer, which SwiftUI
+    /// may evaluate again: a repeated flock from this process would look like another instance and quit the app.
+    public static func start(edition: Edition) -> LaunchState {
+        enforceSingleInstance()
+        let state = LaunchState(edition: edition)
+        Task { await state.open() }
+        return state
+    }
+
+    /// D28: the first instance holds `Engine/app.lock` for its whole life. A second instance brings the running app
+    /// forward and quits before it opens the library or touches the engine.
+    private static func enforceSingleInstance() {
+        do {
+            let support = try EnginePaths.defaultAppSupport()
+            try InstanceLock.acquire(at: EnginePaths.appLockURL(appSupport: support))
+        } catch InstanceLock.Failure.heldByAnotherInstance {
+            let me = ProcessInfo.processInfo.processIdentifier
+            NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+                .first { $0.processIdentifier != me }?
+                .activate()
+            exit(0)
+        } catch {
+            NSLog("mlx-create: single-instance lock unavailable: %@", error.localizedDescription)
+        }
     }
 
     public func open() async {
