@@ -179,7 +179,7 @@ public enum AgentPrompt {
     static func countLine(maxCount: Int) -> String {
         maxCount > 1
             ? "\"count\": how many pictures, 1 to \(maxCount). Use 1 unless the user asks for several options or variations."
-            : "\"count\": always 1."
+            : "\"count\": always 1. This app makes one picture per request: when the user asks for several, make the single best one, and in \"text\" talk about one picture."
     }
 
     /// The authored system text, verbatim. Placeholders are the only changes.

@@ -14,6 +14,11 @@ enum ContractEnvironment {
     /// Directory of model folders, the engine's `--model-dir` layout.
     static var modelDirectory: URL { URL(fileURLWithPath: values["MLXC_CONTRACT_MODEL_DIR"] ?? "/nonexistent", isDirectory: true) }
 
+    /// The ORG/NAME id of the language model the chat probes use. Nil when unset.
+    static var languageModelID: String? {
+        values["MLXC_CONTRACT_LLM_ID"]
+    }
+
     /// `<family id>/*.safetensors`, the layout the app writes under `Models/LoRAs`. Nil when unset.
     static var loraDirectory: URL? {
         values["MLXC_CONTRACT_LORA_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
