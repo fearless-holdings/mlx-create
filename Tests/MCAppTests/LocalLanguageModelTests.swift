@@ -48,4 +48,22 @@ import Testing
         #expect(harness.model.enhancer?.engineModelID == nil)
         #expect(harness.model.agent?.engineModelID == nil)
     }
+    @Test func changingTheChoiceUpdatesTheAgentAndChatReadiness() async throws {
+        let harness = try await harness(
+            models: [(kreaModel, "krea2_turbo"), ("org/a-gemma", "gemma4")], choice: "none")
+        #expect(harness.model.agent?.engineModelID == nil)
+        #expect(harness.model.chat.messages.isEmpty)
+
+        harness.model.localLanguageModelID = "org/a-gemma"
+
+        #expect(harness.model.agent?.engineModelID == "org/a-gemma")
+        #expect(harness.model.chat.chatReady)
+        try await eventually {
+            harness.model.chat.messages.contains { message in
+                if case .agentText = message.body { return true }
+                return false
+            }
+        }
+        #expect(harness.model.defaults.string(forKey: AppModel.localLanguageModelDefaultsKey) == "org/a-gemma")
+    }
 }

@@ -31,15 +31,12 @@ private struct LanguageModelSettingsView: View {
             Picker(
                 "Language model",
                 selection: Binding(
-                    get: {
-                        model.defaults.string(forKey: AppModel.localLanguageModelDefaultsKey) ?? model.localLanguageModel(
-                            requiresVision: false)?.id ?? "none"
-                    },
-                    set: { model.defaults.set($0, forKey: AppModel.localLanguageModelDefaultsKey) })
+                    get: { model.localLanguageModelID ?? model.localLanguageModel(requiresVision: false)?.id ?? "none" },
+                    set: { model.localLanguageModelID = $0 })
             ) {
                 Text("None").tag("none")
                 ForEach(model.localLanguageModels, id: \.id) { entry in
-                    Text(entry.id).tag(entry.id)
+                    Text(verbatim: entry.id).tag(entry.id)
                 }
             }
             Text("Used by Chat and Enhance. Chat needs a model that can see pictures.")
