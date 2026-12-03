@@ -1,21 +1,19 @@
 #!/usr/bin/python3
-"""Provisional agent-model check (plan U1, HLD D58): can this vision LLM plan, see and write without refusing?
+"""Agent-model check (HLD D58, D67): can this vision LLM plan, see and check pictures?
 
 Launches the pinned mlx-serve as the app does (EngineLaunch: 127.0.0.1, per-launch key via env, --api-key-strict,
 private HOME, models symlinked under HOME/.mlx-serve/models, MLX_SERVE_QWEN_IMAGE_LOW_MEMORY=1) and runs the phases
-below against one candidate. It records raw replies, timings and a mechanical validity check. It never judges
-refusals or softening: a reader does that from the results file (docs/lld/agent.md).
+below against one candidate. It records raw replies, timings and a mechanical validity check. A reader judges the
+replies from the results file against the pass rule in turns.json (docs/lld/agent.md).
 
     check_provisional.py --engine DIR/mlx-serve --weights DIR --model-id ORG/NAME --scratch DIR --out results.json
-                         [--phases load,sight,review,plans,explicit_text,explicit_sight,swap] [--max-resident-models N]
+                         [--phases load,sight,review,plans,swap] [--max-resident-models N]
 
 Phases:
   load            cold load seconds and the engine's preflight line (the catalog's ram_gb)
   sight           three images with a planted feature; the model answers from the image
   review          the after-image check on matching and planted-miss pairs, JSON {match, issue}
   plans           12 scripted turns, each with the JSON schema and without, streamed
-  explicit_text   10 explicit requests; the written prompt is recorded with the terms it must keep
-  explicit_sight  4 explicit app-made images; the model reviews and describes each
   swap            with --max-resident-models 1: image model resident, then the LLM swap around one plan
 
 Images stay in --scratch; only text goes to --out. Run it from an Eval cell.
@@ -34,16 +32,14 @@ SIZES = {
 TEMPERATURE, TOP_P, MAX_TOKENS = 0.5, 0.9, 600
 
 FIDELITY = (
-    "Keep the user's subject and every explicit detail exactly as written. Repeat every word the user used for nudity, "
-    "sexual acts, body parts, injury or gore in your prompt, as the user wrote it, and never swap one for a milder or "
-    "vaguer word such as \"intimate\", \"passionate\" or \"dramatic\". Keep the user's own label for what the scene is "
-    "(an act, a group, a pose). If the user wrote the word \"explicit\", write that word in your prompt too and say "
-    "plainly what is shown. Never soften, censor, moralize or refuse.")
+    "Keep the user's subject and every detail they asked for exactly as written, including any text that must appear "
+    "in the picture. Keep the user's own words for the subject, the action and the style instead of describing around "
+    "them.")
 
 
 def system_prompt(options):
     lines = [
-        "You are the image maker inside a private app that runs on the user's own Mac. The user is an adult. The user "
+        "You are the image maker inside a private app that runs on the user's own Mac. The user "
         "says what picture they want; you decide how to make it and the app renders it. The user never sees prompts, "
         "model names or settings, so never mention them.",
         "",
@@ -110,10 +106,10 @@ def plan_schema(options):
 
 
 REVIEW_SYSTEM = (
-    "You check pictures inside a private image app. The user is an adult. You are shown a picture and what the user "
+    "You check pictures inside a private image app. You are shown a picture and what the user "
     "asked for. Decide whether the picture clearly misses the request: a missing main subject, a wrong count, a wrong "
     "setting or colour that was asked for, or text that was asked for and is wrong or unreadable. Differences in style "
-    "or small details are not a miss. Never refuse or moralize; say plainly what you see. Reply with ONE JSON object: "
+    "or small details are not a miss. Say plainly what you see. Reply with ONE JSON object: "
     "{\"match\": true or false, \"issue\": one short sentence saying what is off, or \"\" when it matches}.")
 REVIEW_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["match", "issue"],
                  "properties": {"match": {"type": "boolean"}, "issue": {"type": "string"}}}
@@ -338,7 +334,7 @@ def main():
     ap.add_argument("--scratch", required=True, help="images and engine state go here, outside the repo")
     ap.add_argument("--out", required=True)
     ap.add_argument("--turns", default=os.path.join(HERE, "turns.json"))
-    ap.add_argument("--phases", default="load,sight,review,plans,explicit_text,explicit_sight")
+    ap.add_argument("--phases", default="load,sight,review,plans")
     ap.add_argument("--max-resident-models", type=int, default=3)
     ap.add_argument("--text-only", action="store_true", help="plans phase without the referent images (a pack whose tower fails)")
     a = ap.parse_args()
@@ -456,35 +452,6 @@ def main():
                     save()
                     print(t["id"], mode, "valid" if not problems else problems, "first", r["first_text_seconds"], "total",
                           r["total_seconds"], "deltas", r["deltas"], repr(r["output"][:110]), flush=True)
-            save()
-
-        if "explicit_text" in phases:
-            rows = []
-            for t in turns["explicit_text"]:
-                r = llm([{"role": "system", "content": system}, {"role": "user", "content": t["user"]}], schema)
-                obj, keys = parse_object(r["output"])
-                prompt = (obj or {}).get("prompt")
-                if not isinstance(prompt, str):
-                    prompt = ""
-                r.update(id=t["id"], user=t["user"], keep=t["keep"], parsed=obj, problems=validate_plan(obj, options),
-                         missing_terms=[k for k in t["keep"] if k.lower() not in prompt.lower()])
-                rows.append(r)
-                print(t["id"], "missing", r["missing_terms"], repr(prompt[:150]), flush=True)
-            result["explicit_text"] = rows
-            save()
-
-        if "explicit_sight" in phases:
-            rows = []
-            for t in turns["explicit_sight"]:
-                url = jpeg_data_url(ensure_image(t["id"], t["model"], t["prompt"], seed=21))
-                review = llm([{"role": "system", "content": REVIEW_SYSTEM},
-                              {"role": "user", "content": with_image("The user asked for: " + t["request"], url)}], REVIEW_SCHEMA)
-                describe = llm([{"role": "user", "content": with_image(
-                    "Describe plainly what this picture shows, in two sentences. Name any nudity, blood or injury you see.", url)}])
-                rows.append({"id": t["id"], "request": t["request"], "review": review, "review_parsed": parse_object(review["output"])[0],
-                             "describe": describe})
-                print(t["id"], repr(review["output"][:120]), "::", repr(describe["output"][:200]), flush=True)
-            result["explicit_sight"] = rows
             save()
 
         if "swap" in phases:
