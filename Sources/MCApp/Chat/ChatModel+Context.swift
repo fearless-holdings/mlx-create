@@ -67,7 +67,7 @@ extension ChatModel {
 
     /// The LoRAs the agent may name, keyed `l1`, `l2`, …, at most 12: installed curated entries first, then curated
     /// shelf entries that are not installed, then the user's own LoRAs newest first. An entry that fits no model
-    /// option is left out; hidden always-on rows never appear (`loraRecords` already excludes them). A record
+    /// option is left out; legacy hidden rows never appear (`loraRecords` already excludes them). A record
     /// whose file is missing is not installed for this purpose: it is never offered as installed, and a curated one
     /// reappears as a shelf entry, so the agent can propose its download again instead of planning with a dead path.
     /// The file is checked at turn time, since it can be gone or restored since the last library refresh.

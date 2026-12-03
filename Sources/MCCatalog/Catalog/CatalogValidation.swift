@@ -73,7 +73,7 @@ extension Catalog {
     }
 
     /// Shelf entries are usable only for a family that accepts LoRAs: a family without `loraFingerprints` cannot
-    /// classify a file, so it cannot vouch for one. One entry per family and role, except always-on entries.
+    /// classify a file, so it cannot vouch for one. One entry per family and role.
     private func validateShelf(loraFamilies: FamilyRegistry?) throws {
         var roles = Set<String>()
         var hashes = Set<String>()

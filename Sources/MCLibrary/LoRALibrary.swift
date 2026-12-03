@@ -186,7 +186,7 @@ extension LibraryStore {
             return try await dbQueue.write { (db: Database) throws -> LoRAImportOutcome in
                 let fm = FileManager.default
                 if let existing = try LoRARecord.filter(Column("sha256") == commit.sha256).fetchOne(db) {
-                    // D67 compatibility: an explicit import of content a legacy hidden always-on row names makes
+                    // D67 compatibility: an explicit import of content a legacy hidden row names makes
                     // that row an ordinary user row before the normal duplicate/restored outcome continues.
                     if try Bool.fetchOne(
                         db, sql: "SELECT always_on_scale IS NOT NULL FROM lora WHERE id = ?", arguments: [existing.id]) == true
@@ -381,7 +381,7 @@ extension LibraryStore {
         }
     }
 
-    /// The user-visible `lora` row with this SHA-256, or nil. Always-on rows never match.
+    /// The user-visible `lora` row with this SHA-256, or nil. Legacy hidden rows never match.
     public func loraRecord(sha256: String) throws -> LoRARecord? {
         try dbQueue.read { (db: Database) throws -> LoRARecord? in
             try LoRARecord.filter(Column("sha256") == sha256).filter(sql: Self.userLoRAFilter).fetchOne(db)

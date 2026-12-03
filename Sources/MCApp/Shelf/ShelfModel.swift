@@ -40,7 +40,6 @@ final class ShelfModel {
     @ObservationIgnored private let store: LibraryStore
     @ObservationIgnored private let registry: FamilyRegistry
     @ObservationIgnored private let now: @Sendable () -> Date
-    /// Installs the always-on entries quietly (D44); they never reach `entries` or `rows`.
     /// Called with the library id of an installed shelf LoRA and the scale it was tested at, so the app can put it on the stack.
     @ObservationIgnored private var attach: (String, Double) async -> Void = { _, _ in }
 

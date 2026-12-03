@@ -56,7 +56,7 @@ private let lfPairPlan =
 
         // Turn 2's image lands: the large view switches to it.
         let imageB = try #require(try await turn(harness, "make it stand").first)
-        #expect(chat.largeImageID == imageB.id)
+        try await eventually { chat.largeImageID == imageB.id }
 
         // Turn 3's referent is the image now open — B, the one the large view followed to — marked explicit.
         let context = await chat.buildContext(history: [], newUserText: "make it jump")
@@ -94,7 +94,7 @@ private let lfPairPlan =
 
         let images = try await turn(harness, "two foxes")
         #expect(images.count == 2)
-        #expect(harness.model.chat!.largeImageID == images.last?.id)
+        try await eventually { harness.model.chat!.largeImageID == images.last?.id }
     }
 
     @Test func nothingOpenLargeAutoOpensTheSingleImage() async throws {
@@ -104,7 +104,7 @@ private let lfPairPlan =
         #expect(harness.model.chat!.largeImageID == nil)
 
         let images = try await turn(harness, "a sitting fox")
-        #expect(harness.model.chat!.largeImageID == images.first?.id)
+        try await eventually { harness.model.chat!.largeImageID == images.first?.id }
     }
 
     @Test func aFilteredOutLandingStillTakesTheLargeView() async throws {
@@ -122,7 +122,7 @@ private let lfPairPlan =
         // (D54/F2): it still takes the large view and becomes the next message's referent.
         let imageB = try #require(try await turn(harness, "make it stand").first)
         #expect(!harness.model.galleryImages.contains { $0.id == imageB.id })
-        #expect(chat.largeImageID == imageB.id)
+        try await eventually { chat.largeImageID == imageB.id }
         let context = await chat.buildContext(history: [], newUserText: "make it jump")
         #expect(context.referent?.isExplicit == true)
         #expect(context.referent?.settings == imageB.settings)

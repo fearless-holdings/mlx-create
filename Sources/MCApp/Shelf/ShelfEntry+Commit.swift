@@ -3,7 +3,7 @@ import MCCatalog
 import MCLibrary
 import MCModels
 
-/// What the shelf and the always-on provisioner share when a fetched entry reaches the library.
+/// What the shelf install paths share when a fetched entry reaches the library.
 extension LoRAShelfEntry {
     /// The file name without its extension, which is what the library shows for the LoRA.
     var displayName: String {

@@ -2,7 +2,7 @@ import MCCatalog
 import SwiftUI
 
 /// Settings ▸ Licenses: every installed catalog model's license — name and version, the commercial-use line,
-/// the summary, the full-license link and the always-on notices — the same terms the install sheet and the
+/// the summary and the full-license link — the same terms the install sheet and the
 /// Chat download card show (D20, KTD15). Only catalog rows that are installed appear; stray `Weights/`
 /// folders the catalog does not list are skipped.
 struct LicensesSettingsView: View {

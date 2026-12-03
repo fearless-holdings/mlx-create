@@ -240,7 +240,7 @@ public struct CatalogLicense: Sendable, Codable, Equatable {
 public struct LoRAShelfEntry: Sendable, Codable, Equatable {
     /// Matches a `FamilyRegistry` record id whose record has at least one `loraFingerprints` entry.
     public let family: String
-    /// The job the entry fills, e.g. `anatomy`. One entry per family and role; always-on entries are exempt.
+    /// The job the entry fills, e.g. `realism`. One entry per family and role.
     public let role: String
     public let source: LoRAShelfSource
     public let filename: String
