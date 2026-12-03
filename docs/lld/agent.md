@@ -22,24 +22,24 @@ A language model is a non-image engine entry that lists `chat`. Chat additionall
 
 The enhancer resolves in this order:
 
-1. a model the edition's enhancer status provider supplies (model-management hooks, HLD §6), when one is installed;
+1. a model the edition's `ModelManagementHooks.enhancerStatus` supplies (HLD §6, Extension points), when one is installed;
 2. the selected local language model, requiring only `chat`.
 
 The chat agent resolves in this order:
 
 1. a debug model override in DEBUG builds;
-2. a model the edition's agent status provider supplies, when one is installed;
+2. a model the edition's `ModelManagementHooks.agentStatus` supplies, when one is installed (a non-nil status also hides the Settings Language tab);
 3. the selected local language model, requiring `chat` and `vision`.
 
-The community edition installs no provider. The pro edition supplies its catalog enhancer and agent there (mlx-create-pro: docs/lld/agent.md §2).
+The community edition sets neither. The pro edition supplies its catalog enhancer and agent there (mlx-create-pro: docs/lld/agent.md §2).
 
 The community Settings picker writes `localLanguageModelID`. An absent key means automatic selection of the first suitable engine entry, sorted by id; `none` means no local language model. A stale or missing selection falls back to automatic selection. Changing the value reapplies Chat readiness and the engine's kept-resident model set.
 
-Community has no catalog, so there is no Chat setup download or download proposal. Chat is ready when a vision-capable local language model is available and at least one image model can be offered from the user's installed models; until then Chat shows the community setup copy with Show Models Folder. An edition can replace that content through the Chat setup hook; the pro edition's catalog setup and download cards (D60) are designed in mlx-create-pro: docs/lld/agent.md.
+Community has no catalog, so there is no Chat setup download or download proposal. Chat is ready when a vision-capable local language model is available and at least one image model can be offered from the user's installed models; until then Chat shows the community setup copy with Show Models Folder. An edition can replace that screen through `ModelManagementHooks.chatSetup` and the not-ready texts through `chatNotReadyText` (`ChatNotReadyReason.noAgentModel`, `.noImageModel`; the core's are `ChatCopy.notReady` and `ChatCopy.noImageModel`); the pro edition's catalog setup and download cards (D60) are designed in mlx-create-pro: docs/lld/agent.md.
 
 ## 3. Turn flow
 
-`ChatModel` (`@MainActor @Observable`, owned by `AppModel`) runs one turn at a time and talks to `AppModel` through the same store, executor, composer and browser the manual UI uses.
+`ChatModel` (`@MainActor @Observable`, owned by `AppModel`) runs one turn at a time and talks to `AppModel` through the same store, executor and composer the manual UI uses. It queues through `AppModel.queueJob(_:)` with origin `.chat(images:)`, which an edition can take over with `GenerationHooks.queueJob`. When a job lands, a single image opens large (D63) unless the edition's `GenerationHooks.handlesLanding` takes it (the pro edition scrolls the grid to the top for several images). After a turn and on readiness and reload, `ModelManagementHooks.reconcileChatMessages` and `resumeHeldChatRequests` run when set; the edition replays a held request through `ChatModel.replayHeldRequest(_:prepare:)` (`Sources/MCApp/Chat/ChatModel+Editions.swift`).
 
 ```mermaid
 sequenceDiagram
@@ -82,7 +82,7 @@ Phases: idle, thinking, waiting for a download (only with an edition that offers
 - **Opaque keys, not names.** Models are `m1…`, LoRAs `l1…`. A LoRA the library lists is described by its name and trigger words; an option an edition adds can be described by role and trigger words instead (the pro shelf).
 - **Size words:** `square`, `landscape`, `portrait`, `wide`, `tall`, mapped to the chosen family's `sizePresets` by aspect.
 - **Family guidance** is bundled in `Sources/MCAgent/Resources/Guides.json`: one line per family (the curated realism role line is used only when an edition offers that role). The prompt style comes from the enhancer's packs; the fidelity rule is the enhancer's shared sentence.
-- **Model offers.** Installed image models are offered first. An edition can add more options through the model-management hooks (the pro edition adds fitting catalog models as download offers). In community only installed models appear.
+- **Model offers.** Installed image models are offered first. An edition can append options through `ModelManagementHooks.agentModelOptions` (the core re-keys them `m<n>` after the installed ones; the pro edition adds fitting catalog models as download offers) and replace the LoRA list through `agentLoRAOptions` (the core keeps the first 12 and keys them `l<n>`). Both receive an `AgentOptionsContext` (messages, model options, visible LoRA records with a file, guides, and `modelKeys(family:variant:)` for fit). In community only installed models and the LoRAs the library lists appear, newest first.
 - **The referent** (D57): the image the user means is, in order, the one shown large, else a single gallery selection, else the newest image the conversation made. Its stored settings go in the context, and the image goes as a JPEG, longest side 768 px, in a `data:` URL inside an `image_url` part. A user-chosen referent is labelled as open; the newest-image fallback is labelled as the last picture the agent made, because treating it as the subject made fresh requests repeat the previous picture.
 - A result message is rendered for the LLM with the prompt and the keys it used; the user never sees that rendering.
 
@@ -123,10 +123,10 @@ The pinned engine enforces `properties` + `required` + `additionalProperties: fa
 | `count` | clamped to at least 1 and at most `AgentContext.maxCount` |
 | `seed: keep` | the referent's seed, fixed for one image (incremented for several, pro only); `new` when there is no referent |
 | kept LoRAs' trigger words | re-inserted with the enhancer's `TriggerWordMatcher` |
-| a model or LoRA option an edition added | resolved by that edition's hook; the core never resolves one itself (the pro edition turns it into a download proposal, mlx-create-pro: docs/lld/agent.md) |
+| a model or LoRA option an edition added | handed to `ModelManagementHooks.agentProposal` as an `AgentProposal`; a returned message body is recorded (rendered by `chatOfferMessage`), and with no hook the turn runs the plan without the offered LoRAs if it can, else records nothing (the pro edition turns it into a download proposal, mlx-create-pro: docs/lld/agent.md) |
 | `ask` when `mayAsk` is false | invalid |
 
-`AgentContext.maxCount` is the agent image cap from the generation hooks: 1 in community (the pro edition uses `min(4, its cap)`). The prompt is identical in every edition and offers a count from 1 to 4; the resolver clamps even when the cap is lower. A community job makes exactly one image end to end (D69). Capped plans skip the check and show the note `This edition makes one picture per request.` (`ChatCopy.onePicturePerRequest`).
+`AgentContext.maxCount` is `min(4, GenerationHooks.agentImageLimit)`: 1 in community (the pro edition sets 4). The prompt is identical in every edition and offers a count from 1 to 4; the resolver clamps even when the cap is lower. A community job makes exactly one image end to end (D69). Capped plans skip the check and show the note `This edition makes one picture per request.` (`ChatCopy.onePicturePerRequest`).
 
 ## 7. The check
 
@@ -153,7 +153,7 @@ Current kinds:
 | `agentText` | the agent's sentence |
 | `question` | text, suggestions, chosen |
 | `result` | sentence, job id, optional note |
-| `download` | text, items, state, pending request (written only by an edition that offers downloads; the core decodes it and shows it only when the edition installs a renderer, otherwise it is skipped, D69) |
+| `download` | text, items, state, pending request (written only by an edition that offers downloads; the core decodes it and shows it only when `ModelManagementHooks.chatOfferMessage` returns a view for it, otherwise it is skipped, D69) |
 | `error` | text, retry |
 
 Rows with an unknown kind or an undecodable body are skipped when a conversation loads. That is the D67 compatibility path for rows written by pre-split builds.

@@ -8,10 +8,10 @@ The pre-split enhancer evaluation and candidate history are archived privately i
 
 The community edition ships no catalog: Enhance uses the local language model chosen in Settings. Resolution is:
 
-1. a model the edition's enhancer status provider supplies (model-management hooks, HLD §6), when one is installed;
+1. a model the edition's `ModelManagementHooks.enhancerStatus` supplies (an `LLMStatus`, HLD §6, Extension points), when one is installed;
 2. the chosen local non-image engine model that lists `chat`.
 
-The community edition installs no provider; the pro edition supplies its catalog enhancer or agent there (mlx-create-pro: docs/lld/enhancer.md). Chat has the stricter requirement that the local model also lists `vision`; Enhance does not. Choosing `none` in Settings disables the local fallback. The choice is stored in `localLanguageModelID`; an absent key means automatic selection of the first suitable engine entry.
+The community edition sets no `enhancerStatus`; the pro edition supplies its catalog enhancer or agent there (mlx-create-pro: docs/lld/enhancer.md). Chat has the stricter requirement that the local model also lists `vision`; Enhance does not. Choosing `none` in Settings disables the local fallback. The choice is stored in `localLanguageModelID`; an absent key means automatic selection of the first suitable engine entry.
 
 A Gemma 4 pack must be uniformly quantized: every layer at the pack's global group size and bits. A mixed pack can load and list `vision` while every request fails, so a candidate must be run, never trusted from its model-list entry (see `docs/lld/agent.md` §1.1).
 
@@ -23,11 +23,12 @@ The enhancer gate (`scripts/enhancer-gate/`: load, complete rewrites, trigger wo
 
 Verified against `Sources/MCGeneration/EnhancerLease.swift`, `Sources/MCEngine/EngineClient.swift`, `Sources/MCEngine/ChatStream.swift`, `Sources/MCEngine/MemoryTier.swift` and `Sources/MCApp/AppModel+Enhance.swift`.
 
-- **Lease.** `JobExecutor.withEnhancerLease` sets its flag first, so the queue claims no new job and model switches wait. It waits for the running image to finish, and queued jobs keep their order. `body` runs the chat call. Release runs even when `body` throws or the caller is cancelled.
+- **Lease.** `JobExecutor.withEnhancerLease` sets its flag first, so the queue claims no new job and model switches wait. It waits for the running image to finish, and queued jobs keep their order. `body` runs the chat call. Release runs even when `body` throws or the caller is cancelled, and then asks the executor to run the edition's idle work if it is due (`kickIfIdleWorkDue()`; the core has none).
 - **Residency.** `MemoryTier.maxResidentModels` is 1 below 24 GiB, 2 below 48 GiB, and 3 otherwise. Below 24 GiB the lease unloads each resident model except the enhancer, then loads the enhancer. Release unloads the enhancer and re-warms the image model only when the queue is empty and no model switch is waiting. At 24 GiB and above, the enhancer loads only if it is not already resident, no model is unloaded, and release leaves the enhancer resident.
 - **Engine calls.** `EngineClient` calls `POST v1/load-model` and `POST v1/unload-model` with the model id, and `GET v1/models` for loaded state. The chat call is `POST v1/chat/completions` through `ChatRequest`, which sends `stream: true`, `enable_thinking: false`, `temperature` 0.7, `top_p` 0.9 and `max_tokens` 400 by default.
 - **Memory failure.** When the enhancer load throws `EngineError.outOfMemory`, the lease clears `enhancerLoaded`, unloads the resident models and throws `EngineError.enhancerOutOfMemory`. A chat call that the engine reports as out of memory maps to the same error.
-- **UI.** `enhanceWillReloadImageModel` is true below 24 GiB and drives the one-time note that the image model will reload. With no enhancer at all, as in community without a suitable local model, the Enhance button is disabled. An edition whose provider names a model that is not installed can keep the button enabled and take the press for its install flow (the pro install sheet).
+- **UI.** `enhanceWillReloadImageModel` is true below 24 GiB and drives the one-time note that the image model will reload. With no enhancer at all, as in community without a suitable local model, the Enhance button is disabled. An edition whose `enhancerStatus` names a model that is not installed keeps the button enabled; the press then runs `ModelManagementHooks.enhancerMissing`, which can present its own sheet through `AppModel.extensionSheet` (the pro install sheet). With no hook the press does nothing.
+- **LoRA context.** `AppModel.enhancementLoRAs()` sends each active LoRA's name and trigger words. Example prompts come from the edition's `LoRAHooks.examplePrompts`; the core has none (the pro edition reads them from `lora_source`).
 - **Packs.** `MCEnhancer` loads `Resources/Packs/<familyID>.json` for each family that ships one. Pack examples are SFW. `PromptEnhancer.fidelityRule` is shared with the Chat agent: keep the user's subject and every requested detail, including text that must appear in the picture, without changing what was asked.
 - **Reply handling.** The reply is handed back as soon as the enhancer is unloaded; the image model re-warm runs afterwards in its own task, and the lease flag stays set until it ends. A stream ending with `finish_reason: "length"` fails with `chatOutputTruncated` and never becomes a card.
 
