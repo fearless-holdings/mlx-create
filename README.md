@@ -1,8 +1,14 @@
 # mlx-create
 
-Native macOS app (26.2+, Apple Silicon, 16 GB min) for local image and video generation: uncensored, a one-time purchase, and nothing to learn (see `STRATEGY.md`). The app drives a bundled, pinned, stock upstream [mlx-serve](https://github.com/ddalcu/mlx-serve) binary over localhost HTTP/SSE. No inference runs in the app process.
+Native macOS app (26.2+, Apple Silicon, 16 GB minimum) for local, safe-for-work image and video generation. The community edition is built from source, uses models you supply, and keeps the expertise baked in so there is nothing to learn (see `STRATEGY.md`). The app drives a bundled, pinned, stock upstream [mlx-serve](https://github.com/ddalcu/mlx-serve) binary over localhost HTTP/SSE. No inference runs in the app process.
 
 Currently: the text-to-image slice only. Source of truth is `docs/HLD.md` (decisions `D*`). Rules and gotchas are in `AGENTS.md`.
+
+## Editions
+
+This repository is the open core and builds the community edition (D68): free to build yourself, no signed binaries or releases, no curated catalog, one image per request. You bring your own models.
+
+The paid pro edition lives in the private `mlx-create-pro` repository, pins this repository as its core, and adds the signed, notarized binary, curated catalog, recommendations, one-click installs and batch generation. See `STRATEGY.md` and D68 in `docs/HLD.md`.
 
 ## Stack
 
@@ -23,16 +29,17 @@ open build/Build/Products/Debug/mlx-create.app
 
 The build embeds the engine automatically (post-compile script). You can also open `MLXCreate.xcodeproj` in Xcode and press Run.
 
-You need at least one model installed. The smallest for smoke tests is FLUX.2-klein 4B 4-bit (about 5 GB).
+Models live under `~/Library/Application Support/mlx-create/Models/Weights/` as folders named `<org>/<model>`. Image models must belong to a family in `families.json`. A non-image model that the engine lists with the `chat` capability can be chosen in Settings for Enhance; Chat also requires its `vision` capability. The smallest image model for smoke tests is FLUX.2-klein 4B 4-bit (about 5 GB).
 
 ## Tests and catalog
 
 ```sh
-swift test                                                    # library tests
-swift run mc-catalog verify Sources/MCCatalog/Resources/catalog.json
+swift test
 ```
 
 `MLXC_ENGINE_BIN` enables the real-engine tests.
+
+`mc-catalog` is the tool that builds, signs and verifies an edition's signed catalog. This repository ships the tool and catalog code, not catalog content or production keys; the pro repository owns those.
 
 ## File size budget
 
@@ -50,6 +57,6 @@ A clone needs `npm install` once, which installs the hook (Node 18.3+).
 
 mlx-create is open source under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). Copyright (C) 2026 Fearless Holdings.
 
-You can build and run it from source for free. Signed, notarized builds with updates are sold as a one-time purchase (D40). Third-party attributions are in [`NOTICE`](NOTICE). See D53 in `docs/HLD.md`.
+You can build and run the community edition from source for free. Signed, notarized builds with a curated catalog are sold as the paid edition (D68). Third-party attributions are in [`NOTICE`](NOTICE). See D53 and D68 in `docs/HLD.md`.
 
 Outside contributions aren't accepted for now. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
