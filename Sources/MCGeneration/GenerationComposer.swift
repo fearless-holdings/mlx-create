@@ -75,12 +75,6 @@ public struct GenerationComposer: Sendable {
     /// The most LoRAs one request may carry: the engine's own cap (`lora_paths`, max 8).
     public static let engineLoRAMax = 8
 
-    /// The most user LoRAs one image on a family may use: the engine's cap minus the family's always-on LoRAs, which the
-    /// engine counts but the stack does not show (R10). Never negative.
-    public static func maxLoRAs(alwaysOnCount: Int) -> Int {
-        max(engineLoRAMax - alwaysOnCount, 0)
-    }
-
     public let registry: FamilyRegistry
     public let store: LibraryStore
 
