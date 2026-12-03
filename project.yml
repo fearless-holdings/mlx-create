@@ -59,16 +59,6 @@ targets:
           - $(SRCROOT)/engine.lock
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/MacOS/mlx-serve
-    preBuildScripts:
-      - name: Verify catalog release gate
-        script: |
-          if [ "${CONFIGURATION}" = "Release" ]; then
-            cd "${SRCROOT}" && swift run mc-catalog verify --release --catalog-url "${MLXC_CATALOG_URL}" Sources/MCCatalog/Resources/catalog.json
-          fi
-        inputFiles:
-          - $(SRCROOT)/Sources/MCCatalog/Resources/catalog.json
-          - $(SRCROOT)/Sources/MCCatalog/Resources/catalog.json.sig
-          - $(SRCROOT)/Sources/MCCatalog/Catalog/PinnedKeys.swift
   MLXCreateUITests:
     type: bundle.ui-testing
     platform: macOS

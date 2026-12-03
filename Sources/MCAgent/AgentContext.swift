@@ -50,20 +50,17 @@ public struct AgentLoRAOption: Sendable, Equatable {
     public let about: String
     public let triggerWords: [String]
     public let usualScale: Double
-    /// The shelf entry's `nsfw` flag; gated by `AgentContext.adultOptIn`.
-    public let isCuratedAdult: Bool
     public let source: Source
 
     public init(
         key: String, modelKeys: [String], about: String, triggerWords: [String], usualScale: Double,
-        isCuratedAdult: Bool, source: Source
+        source: Source
     ) {
         self.key = key
         self.modelKeys = modelKeys
         self.about = about
         self.triggerWords = triggerWords
         self.usualScale = usualScale
-        self.isCuratedAdult = isCuratedAdult
         self.source = source
     }
 }
@@ -108,18 +105,18 @@ public struct AgentContext: Sendable, Equatable {
     public var loras: [AgentLoRAOption]
     /// Whether a follow-up question is allowed right now (false after the agent already asked once).
     public var mayAsk: Bool
-    /// Whether the user opted in to curated adult LoRAs (D61).
-    public var adultOptIn: Bool
+    /// The most images one plan may make, capped by the edition and the agent's own four-image ceiling (D68).
+    public var maxCount: Int
 
     public init(
         turns: [AgentTurn], referent: AgentReferent?, models: [AgentModelOption], loras: [AgentLoRAOption],
-        mayAsk: Bool, adultOptIn: Bool
+        mayAsk: Bool, maxCount: Int = 4
     ) {
         self.turns = turns
         self.referent = referent
         self.models = models
         self.loras = loras
         self.mayAsk = mayAsk
-        self.adultOptIn = adultOptIn
+        self.maxCount = maxCount
     }
 }

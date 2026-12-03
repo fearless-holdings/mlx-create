@@ -9,7 +9,7 @@ public struct Catalog: Sendable, Codable, Equatable {
     public let sequence: Int
     public let issuedAt: Date
     public let models: [CatalogModel]
-    /// The vouched LoRA shelf (D43, D44). Optional on the wire: absent means no shelf, so a catalog signed before the
+    /// The vouched LoRA shelf (D43). Optional on the wire: absent means no shelf, so a catalog signed before the
     /// shelf existed decodes unchanged.
     public let loraShelf: [LoRAShelfEntry]
 
@@ -213,15 +213,13 @@ public struct CatalogLicense: Sendable, Codable, Equatable {
     }
 }
 
-/// One vouched LoRA on a family's shelf (D43, D44). The catalog carries no weights: `source` names where the file
+/// One vouched LoRA on a family's shelf (D43). The catalog carries no weights: `source` names where the file
 /// comes from and `sha256` pins what must arrive (R18, R19).
 public struct LoRAShelfEntry: Sendable, Codable, Equatable {
     /// Matches a `FamilyRegistry` record id whose record has at least one `loraFingerprints` entry.
     public let family: String
     /// The job the entry fills, e.g. `anatomy`. One entry per family and role; always-on entries are exempt.
     public let role: String
-    /// An explicit role is offered only while the NSFW opt-in is on (D43).
-    public let nsfw: Bool
     public let source: LoRAShelfSource
     public let filename: String
     /// The SHA-256 of the file as downloaded.
@@ -236,17 +234,14 @@ public struct LoRAShelfEntry: Sendable, Codable, Equatable {
     public let communityRating: Double?
     /// The engine version the entry was vouched on (KTD10). An engine bump re-runs the harness before this changes.
     public let testedEngine: String
-    /// `true` when the app applies the entry invisibly to every generation of its family (D44).
-    public let alwaysOn: Bool
 
     public init(
-        family: String, role: String, nsfw: Bool, source: LoRAShelfSource, filename: String, sha256: String,
+        family: String, role: String, source: LoRAShelfSource, filename: String, sha256: String,
         sizeBytes: Int64, license: String, triggerWords: [String], testedScale: Double,
-        communityRating: Double? = nil, testedEngine: String, alwaysOn: Bool
+        communityRating: Double? = nil, testedEngine: String
     ) {
         self.family = family
         self.role = role
-        self.nsfw = nsfw
         self.source = source
         self.filename = filename
         self.sha256 = sha256
@@ -256,17 +251,15 @@ public struct LoRAShelfEntry: Sendable, Codable, Equatable {
         self.testedScale = testedScale
         self.communityRating = communityRating
         self.testedEngine = testedEngine
-        self.alwaysOn = alwaysOn
     }
 
     enum CodingKeys: String, CodingKey {
-        case family, role, nsfw, source, filename, sha256, license
+        case family, role, source, filename, sha256, license
         case sizeBytes = "size_bytes"
         case triggerWords = "trigger_words"
         case testedScale = "tested_scale"
         case communityRating = "community_rating"
         case testedEngine = "tested_engine"
-        case alwaysOn = "always_on"
     }
 }
 

@@ -212,15 +212,12 @@ enum CatalogDiff {
         "\(timing.width)x\(timing.height), \(timing.steps) steps, \(timing.seconds) s"
     }
 
-    /// An entry is identified by family, role and whether it is always-on, so flipping `always_on` reads as a removal plus an
-    /// addition rather than a silent edit. A family may carry several always-on entries under one role, so their hash is
-    /// part of the identity: changing or dropping one then reads as its own removal and addition, never as another's edit.
     private static func shelfKey(_ entry: LoRAShelfEntry) -> String {
-        "\(entry.family)\u{0}\(entry.role)\u{0}\(entry.alwaysOn)" + (entry.alwaysOn ? "\u{0}\(entry.sha256)" : "")
+        "\(entry.family)\u{0}\(entry.role)"
     }
 
     private static func shelfName(_ entry: LoRAShelfEntry) -> String {
-        "shelf \(entry.family)/\(entry.role)" + (entry.alwaysOn ? " (always-on)" : "")
+        "shelf \(entry.family)/\(entry.role)"
     }
 
     private static func shelfLines(previous: Catalog?, next: Catalog) -> [String] {
@@ -244,7 +241,6 @@ enum CatalogDiff {
                 old.source != entry.source || old.filename != entry.filename || old.sizeBytes != entry.sizeBytes
                 || old.license != entry.license || old.triggerWords != entry.triggerWords
                 || old.communityRating != entry.communityRating || old.testedEngine != entry.testedEngine
-                || old.nsfw != entry.nsfw
             if detailsChanged { lines.append("~ \(name) details changed") }
         }
         for entry in previous?.loraShelf ?? [] where !nextKeys.contains(shelfKey(entry)) {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The catalog compiled into the app (`Resources/catalog.json` and `catalog.json.sig`).
+/// A signed catalog embedded by an edition (D68). The core ships no catalog bytes.
 public struct BundledCatalog: Sendable {
     public let bytes: Data
     public let signature: Data
@@ -8,17 +8,6 @@ public struct BundledCatalog: Sendable {
     public init(bytes: Data, signature: Data) {
         self.bytes = bytes
         self.signature = signature
-    }
-
-    public static func fromBundle() throws -> BundledCatalog {
-        let bundle = Bundle.module
-        guard
-            let json = bundle.url(forResource: "catalog", withExtension: "json"),
-            let sig = bundle.url(forResource: "catalog.json", withExtension: "sig")
-        else {
-            throw CatalogError.noValidCatalog
-        }
-        return BundledCatalog(bytes: try Data(contentsOf: json), signature: try Data(contentsOf: sig))
     }
 }
 

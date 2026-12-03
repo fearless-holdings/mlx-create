@@ -23,11 +23,20 @@ struct EmptyModelsView: View {
                 .frame(maxWidth: MCSize.emptyStateMaxWidth)
                 .background(MCTone.cardFill.opacity(0.5), in: RoundedRectangle(cornerRadius: MCRadius.card))
             } else {
-                Text("Download a model to start")
+                Text(model.browser.hasCatalog ? "Download a model to start" : "Add a model to start")
                     .font(.mcSheetTitle)
-                Text("MLX Create makes images on this Mac. It needs one image model first.")
-                    .font(.mcBody)
-                    .multilineTextAlignment(.center)
+                Text(
+                    model.browser.hasCatalog
+                        ? "MLX Create makes images on this Mac. It needs one image model first."
+                        : "Add your own models: put each model's MLX folder in the Models folder. MLX Create lists every model it can run."
+                )
+                .font(.mcBody)
+                .multilineTextAlignment(.center)
+                if !model.browser.hasCatalog {
+                    Button("Show Models Folder") { model.showModelsFolder() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                }
                 if let recommended = model.browser.recommendedRow {
                     RecommendedInstallCard(row: recommended, browser: model.browser)
                     Button("Choose a Different Model…") {

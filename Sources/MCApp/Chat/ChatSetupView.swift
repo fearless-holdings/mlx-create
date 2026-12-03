@@ -164,7 +164,9 @@ struct ChatSetupView: View {
             Text("Make pictures by describing them")
                 .font(.mcSheetTitle)
             Text(
-                "Chat uses a language model that runs on this Mac to turn what you write into the right model, prompt and settings. It's a one-time download, and Chat works offline after that. What you write never leaves this Mac."
+                model.usesCatalogAgent
+                    ? "Chat uses a language model that runs on this Mac to turn what you write into the right model, prompt and settings. It's a one-time download, and Chat works offline after that. What you write never leaves this Mac."
+                    : "Chat uses a language model that runs on this Mac to turn what you write into the right model, prompt and settings. What you write never leaves this Mac."
             )
             .font(.mcBody)
             .multilineTextAlignment(.center)
@@ -235,11 +237,24 @@ struct ChatSetupView: View {
     private var stateContent: some View {
         switch phase {
         case .unavailable:
-            Text(unavailableText)
-                .font(.mcBody)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if !model.usesCatalogAgent {
+                VStack(spacing: MCSpacing.group) {
+                    Text(
+                        "Chat needs a language model that can see pictures, such as Gemma 4 in MLX format. Put its folder in the Models folder, then choose it in Settings."
+                    )
+                    .font(.mcBody)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Button("Show Models Folder") { model.showModelsFolder() }
+                }
+            } else {
+                Text(unavailableText)
+                    .font(.mcBody)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         case .unverified(let path):
             unverifiedContent(path: path)
         case .ready:
@@ -267,11 +282,10 @@ struct ChatSetupView: View {
 
     /// The plain-language reason there is nothing to download, for the states that offer no action.
     private var unavailableText: String {
-        if model.installs == nil {
-            return "The model catalog could not be verified, so Chat can't be set up right now."
-        }
         if agent == nil {
-            return "This version of MLX Create has no Chat model to install."
+            return model.installs == nil
+                ? "The model catalog could not be verified, so Chat can't be set up right now."
+                : "This version of MLX Create has no Chat model to install."
         }
         return "Chat can't be set up right now."
     }

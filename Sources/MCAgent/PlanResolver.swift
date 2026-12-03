@@ -9,13 +9,9 @@ public struct ResolvedGeneration: Sendable, Equatable {
     /// The sentence the agent says alongside the generation.
     public var text: String
     public var draft: GenerationDraft
-    /// Whether curated adult LoRAs were dropped because the user has not opted in (D61 notice follows).
-    public var droppedAdultLoRAs: Bool
-
-    public init(text: String, draft: GenerationDraft, droppedAdultLoRAs: Bool) {
+    public init(text: String, draft: GenerationDraft) {
         self.text = text
         self.draft = draft
-        self.droppedAdultLoRAs = droppedAdultLoRAs
     }
 }
 
@@ -36,11 +32,8 @@ public enum ResolvedPlan: Sendable, Equatable {
 /// Checks an ``AgentPlan`` against the context and freezes it into a ``GenerationDraft`` (D56, `docs/lld/agent.md` §5). Pure:
 /// nothing runs here.
 public enum PlanResolver {
-    /// Resolves `plan` against `context`. `alwaysOnCount` reports how many always-on LoRAs the chosen family burns of
-    /// the engine's cap, so the agent's own cap stays inside `GenerationComposer.maxLoRAs`.
-    public static func resolve(
-        _ plan: AgentPlan, context: AgentContext, alwaysOnCount: (String) -> Int = { _ in 0 }
-    ) -> ResolvedPlan {
+    /// Resolves `plan` against `context`.
+    public static func resolve(_ plan: AgentPlan, context: AgentContext) -> ResolvedPlan {
         switch plan {
         case .say(let text):
             return .say(text: text)
@@ -52,13 +45,11 @@ public enum PlanResolver {
                 .filter { !$0.isEmpty }
             return .ask(text: text, suggestions: Array(cleaned.prefix(4)))
         case .generate(let generate):
-            return resolve(generate, context: context, alwaysOnCount: alwaysOnCount)
+            return resolve(generate, context: context)
         }
     }
 
-    private static func resolve(
-        _ plan: GeneratePlan, context: AgentContext, alwaysOnCount: (String) -> Int
-    ) -> ResolvedPlan {
+    private static func resolve(_ plan: GeneratePlan, context: AgentContext) -> ResolvedPlan {
         guard let option = context.models.first(where: { $0.key == plan.model }) else {
             return .invalid(reason: "unknown model")
         }
@@ -67,12 +58,11 @@ public enum PlanResolver {
         }
 
         let size = resolvedSize(for: plan, option: option, referent: context.referent)
-        let batchCount = min(max(plan.count, 1), 4)
+        let batchCount = min(max(plan.count, 1), max(context.maxCount, 1))
         let seedPolicy = resolvedSeed(for: plan, batchCount: batchCount, referent: context.referent)
 
         // LoRAs: unknown keys, duplicates (first wins), options that do not fit the chosen model and scale 0 all
         // drop out; the rest are clamped and capped in plan order.
-        var droppedAdultLoRAs = false
         var seen: Set<String> = []
         var kept: [(option: AgentLoRAOption, scale: Double)] = []
         for planned in plan.loras {
@@ -80,13 +70,9 @@ public enum PlanResolver {
             guard seen.insert(planned.key).inserted else { continue }
             guard loraOption.modelKeys.contains(option.key), planned.scale != 0 else { continue }
             let scale = min(max(planned.scale, -2), 2)
-            if loraOption.isCuratedAdult && !context.adultOptIn {
-                droppedAdultLoRAs = true
-                continue
-            }
             kept.append((loraOption, scale))
         }
-        let cap = min(2, GenerationComposer.maxLoRAs(alwaysOnCount: alwaysOnCount(option.family.id)))
+        let cap = min(2, GenerationComposer.engineLoRAMax)
         kept = Array(kept.prefix(cap))
 
         let installed = kept.compactMap { item -> (option: AgentLoRAOption, entry: LoRAStackEntry, scale: Double)? in
@@ -106,7 +92,7 @@ public enum PlanResolver {
         }
         let generation = makeGeneration(
             text: plan.text, plan: plan, model: installedModel, option: option, installed: installed,
-            size: size, batchCount: batchCount, seedPolicy: seedPolicy, droppedAdultLoRAs: droppedAdultLoRAs)
+            size: size, batchCount: batchCount, seedPolicy: seedPolicy)
         if !shelf.isEmpty {
             return .proposeDownload(text: plan.text, loras: shelf, models: [], without: generation)
         }
@@ -144,7 +130,7 @@ public enum PlanResolver {
     private static func makeGeneration(
         text: String, plan: GeneratePlan, model: InstalledModel, option: AgentModelOption,
         installed: [(option: AgentLoRAOption, entry: LoRAStackEntry, scale: Double)],
-        size: ImageSize, batchCount: Int, seedPolicy: SeedPolicy, droppedAdultLoRAs: Bool
+        size: ImageSize, batchCount: Int, seedPolicy: SeedPolicy
     ) -> ResolvedGeneration {
         let triggerWords = installed.flatMap(\.option.triggerWords)
         let prompt = TriggerWordMatcher.ensuring(triggerWords, in: plan.prompt)
@@ -158,7 +144,6 @@ public enum PlanResolver {
             draft: GenerationDraft(
                 model: model, prompt: prompt, negativePrompt: nil, size: size,
                 steps: nil, guidance: nil, batchCount: batchCount, seedPolicy: seedPolicy,
-                loras: loras.isEmpty ? nil : loras, originalPrompt: nil),
-            droppedAdultLoRAs: droppedAdultLoRAs)
+                loras: loras.isEmpty ? nil : loras, originalPrompt: nil))
     }
 }
