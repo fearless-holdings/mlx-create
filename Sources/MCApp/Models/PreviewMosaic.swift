@@ -18,11 +18,10 @@ struct PreviewMosaic: View {
     @State private var slots: [Int] = []
     @State private var rotation = PreviewMosaicSelection.Rotation()
 
-    /// The eligible distinct preview descriptors in catalog order. The adult-content preference applies before a
-    /// shelf preview ever reaches the cache lookup, and keying the task to this value replaces a mounted mosaic
-    /// when the signed catalog changes.
+    /// The distinct preview descriptors in catalog order. Keying the task to this value replaces a mounted mosaic when
+    /// the signed catalog changes.
     private var previews: [PreviewImage] {
-        PreviewMosaicSelection.deduplicated(model.browser.catalogPreviews(includeNSFW: model.civitai.includeNSFW))
+        PreviewMosaicSelection.deduplicated(model.browser.catalogPreviews())
     }
 
     var body: some View {
