@@ -1,6 +1,8 @@
 # LLD: Catalog, signing and model install
 
-Modules: `MCCatalog` (catalog schema, signature, loader), `MCCatalogTool` (`mc-catalog`: keygen, build, sign, verify), `MCModels` (downloader and installer, U4 and U5). Implements HLD §8.5, §8.7 and §9 under D20, D26 and D27. Decisions KTD1 to KTD10 and KTD21 of `docs/plans/2026-10-16-1710-feat-model-install-and-hardening-plan.md` are the source for the rules below.
+Modules: `MCCatalog` (catalog schema, signature, loader), `MCCatalogTool` (`mc-catalog`: keygen, build, sign, verify), `MCModels` (downloader and installer, U4 and U5). Implements HLD §8.5, §8.7 and §9 under D20, D26, D27 and D68.
+
+The open core ships the catalog mechanism and tool but no catalog content, production keys or catalog URL. An edition that has one supplies a `CatalogConfiguration`: embedded catalog bytes and signature, the public keys to trust, and an optional remote URL (D68). The pro repository holds its catalog source and release keys. The community edition passes no configuration, so catalog-dependent installs, recommendations, shelves and setup are absent. Decisions KTD1 to KTD10 and KTD21 of `docs/plans/2026-10-16-1710-feat-model-install-and-hardening-plan.md` are the source for the rules below.
 
 ## 1. Scope
 
@@ -13,30 +15,30 @@ Modules: `MCCatalog` (catalog schema, signature, loader), `MCCatalogTool` (`mc-c
 
 ## 2. Catalog file
 
-`Catalog/catalog.json` (cached) and the bundled `Resources/catalog.json` share one format. The signature file sits beside it (§4).
+`Catalog/catalog.json` (cached) and the edition-embedded catalog bytes share one format. The signature file or byte string sits beside the catalog it signs (§4).
 
 ```json
 {
   "schema_version": 1,
   "sequence": 1,
-  "issued_at": "2026-10-16T00:00:00Z",
+  "issued_at": "2026-12-02T00:00:00Z",
   "models": [
     {
-      "id": "krea-2-turbo-mixed-4-8",
-      "family": "krea-2-turbo",
-      "name": "Krea 2 Turbo",
-      "quantization": "mixed 4/8-bit",
-      "repo": "ddalcu/Krea-2-Turbo-MLX-Serve-mixed-4-8",
-      "revision": "db7840abe3c7f7c5c5ef4de049f334d16852d19f",
+      "id": "flux2-klein-4b-4bit",
+      "family": "flux2-klein",
+      "name": "FLUX.2 klein 4B",
+      "quantization": "4-bit",
+      "repo": "example-org/FLUX.2-klein-4B-MLX-4bit",
+      "revision": "40 lowercase hex characters",
       "download_bytes": 0,
-      "ram_gb": 17.6,
+      "ram_gb": 8,
       "license": {
-        "id": "krea-2-community-license",
-        "name": "Krea 2 Community License Agreement",
-        "url": "https://krea.ai/krea-2-licensing",
+        "id": "apache-2.0",
+        "name": "Apache License 2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
         "commercial_use": true,
-        "version": "1 (June 22, 2026)",
-        "summary": "Commercial use is allowed only while your company's total revenue, including affiliates, is under US$1,000,000 on a trailing twelve-month basis (section 2.3). Above that you need an enterprise license from Krea before any commercial use. Any deployment must run reasonable and appropriate content filtering to detect and mitigate harmful content (section 4.2). mlx-create applies no content filter of its own, so the filter is your responsibility."
+        "version": "2.0",
+        "summary": "Permissive license; redistribution of weights is not included with the app."
       },
       "files": [
         { "path": "config.json", "size": 28, "sha256": "64 lowercase hex characters" }
@@ -49,14 +51,14 @@ Modules: `MCCatalog` (catalog schema, signature, loader), `MCCatalogTool` (`mc-c
 Field rules:
 
 - `schema_version` must be `1`. Any other value rejects the whole catalog.
-- `sequence` is a monotonic integer. `mc-catalog build` sets it to the previous bundled value plus one.
+- `sequence` is a monotonic integer. `mc-catalog build` sets it to the previous edition catalog value plus one.
 - `repo` is `org/name`, and each segment starts with an ASCII letter or digit, then `[A-Za-z0-9._-]*`. A leading `.`, `-` or `_`, `..`, `a/b/c` and absolute forms are rejected.
 - `revision` is a 40-character lowercase hex Hugging Face commit. Nothing else is fetched by branch name.
 - `files[].path` is a relative `/`-separated path with no leading `/`, no empty segment and no `..` segment. Every path must pass `WeightFilePolicy.check` (KTD21). Duplicate paths within a model are rejected.
 - `files[].sha256` is 64 lowercase hex characters. For LFS files it is the tree API's `lfs.oid`. For small non-LFS files it is computed by `mc-catalog build` from a download of the file at the pinned commit (KTD1).
 - `download_bytes` equals the sum of `files[].size`. Every `files[].size` must be greater than 0: a zero-byte file is not a legitimate weight file, so the catalog is rejected.
-- `ram_gb` is the engine's measured preflight need for Krea (17.6, `docs/lld/engine.md` §5.9). For klein 4B it is the HLD figure of 8, to be measured in U7. For Qwen-Image 2.1 Turbo it is 14.3: the engine's staged peak (11.81 GiB, read from its `[preflight]` log with `MLX_SERVE_QWEN_IMAGE_LOW_MEMORY=1`) plus its load headroom, `min(peak/8, 6 GiB) + 1 GiB`. The pack ships an edit tower, so the engine bills the larger edit transient. The app launches the engine with that variable (D32), so the staged need is the real need on every Mac; without it a Mac with a working set above about 18.4 GiB would need about 18.8 GB.
-- `license.commercial_use` is a boolean. `license.summary` is the text the license sheet shows (KTD10). For Krea it names the content-filter clause (§4.2) and the USD 1M trailing-revenue cap (§2.3), per D26.
+- `ram_gb` is the engine's measured preflight or residency need for the entry, measured on the pinned engine before the entry ships.
+- `license.commercial_use` is a boolean. `license.summary` is the text the license sheet shows (KTD10). D67's curated lineup is limited to entries whose license and content are suitable for the paid edition.
 - `family` must match a `FamilyRegistry` record id (`families.json`). A catalog entry for an unknown family is ignored by the app, not rejected by the loader (HLD §8.4).
 - Installed-model family detection (app side, not catalog): an installed folder matches a family by the engine's architecture from `/v1/models`. A family may also require a checkpoint trait. Qwen-Image 2.1 Turbo requires a non-empty `sample_sigmas` list, read from `Weights/<model id>/model_index.json`. A missing, unreadable or malformed file counts as trait absent, and the folder stays unavailable with the "not supported by this app yet" reason. Only architectures that declare a trait are probed (D31).
 - Model `id` values are unique within a catalog.
@@ -77,25 +79,25 @@ Only a candidate that passes all five steps counts as valid.
 
 - Algorithm: Ed25519 via CryptoKit, no new dependency. The Sparkle key is not reused.
 - Key id: `ed25519-` followed by the first 16 hex characters of the SHA-256 of the raw 32-byte public key.
-- Pinned list: `Sources/MCCatalog/Catalog/PinnedKeys.swift` holds public keys with their ids and an `isDevelopment` flag. Tests supply their own keys through the verification API, so the production list is only read by the app and by `mc-catalog verify`.
+- Pinned list: `Sources/MCCatalog/Catalog/PinnedKeys.swift` holds public keys with their ids and an `isDevelopment` flag. Tests supply their own keys through the verification API. The core carries only the development key; the pro edition supplies the public keys its catalog trusts through `CatalogConfiguration` and uses the tool's pinned-key release gate while producing it.
 - Private keys never enter the repository. The development key lives at `~/.config/mlx-create/dev-catalog.key` with mode `0600`.
 - `mc-catalog sign` refuses a key whose public half is not in the pinned list, so a catalog that the app cannot verify is never produced.
 
 **Rotation.** Ship a release that pins the successor key first. Only after that release is in users' hands, sign catalogs with the successor. Keep the predecessor pinned until its last catalog is superseded.
 
-**Compromise.** Ship a release that drops the compromised key from the pinned list and pins a fresh key. Re-sign the bundled catalog with the fresh key and raise `sequence`. Remote catalogs signed by the compromised key remain valid to older builds until a new sequence supersedes them, so the compromised key is also rotated at the CDN. Revoking a key that was never used to sign a shipped catalog needs only the release.
+**Compromise.** Ship a release that drops the compromised key from the pinned list and pins a fresh key. Re-sign the edition catalog with the fresh key and raise `sequence`. Remote catalogs signed by the compromised key remain valid to older builds until a new sequence supersedes them, so the compromised key is also rotated at the CDN. Revoking a key that was never used to sign a shipped catalog needs only the release.
 
 **Release gate.** A Release build may pin the development key only while no catalog URL is configured. `mc-catalog verify --release --catalog-url <url>` fails when the pinned list contains a development key and the URL is non-empty. `MLXC_CATALOG_URL` is empty by default in `project.yml` (KTD4).
 
 ## 5. Loader and freshness (KTD3, KTD4, R8, R9)
 
-Sources, in precedence order for equal validity: cached, then bundled.
+Sources, in precedence order for equal validity: cached, then edition-embedded.
 
-1. **Bundled.** `Resources/catalog.json` and `.sig`, read through `Bundle.module`. It must verify, or the loader throws. This is the only case where the loader reports a failure to the caller.
+1. **Edition-embedded.** The bytes and signature in the edition's `CatalogConfiguration`. They must verify, or the loader throws. This is the only case where the loader reports a failure to the caller.
 2. **Cached.** `~/Library/Application Support/mlx-create/Catalog/catalog.json` and `.sig`, plus `refresh.json` (`{"etag": "...", "checked_at": "<ISO 8601>"}`).
 3. **Remote.** `<catalog URL>/catalog.json` and `.sig`. Used only when a URL is configured.
 
-`current()` returns the valid candidate with the highest `sequence`. On equal sequence the cache wins, because it is the most recent fetch. An invalid candidate is ignored silently, so a missing, malformed or wrongly signed cache falls back to the bundle.
+`current()` returns the valid candidate with the highest `sequence`. On equal sequence the cache wins, because it is the most recent fetch. An invalid candidate is ignored silently, so a missing, malformed or wrongly signed cache falls back to the edition-embedded catalog.
 
 **Refresh rules.**
 
@@ -106,7 +108,7 @@ Sources, in precedence order for equal validity: cached, then bundled.
 - `200`: fetch `catalog.json.sig`, verify the pair, then apply the rollback rule.
   - Invalid signature or schema: the cache stays byte-identical.
   - `sequence` lower than the cached `sequence`: rejected as rollback, cache unchanged.
-  - `sequence` equal or higher: replace the cache. Each file is written to a temporary name in `Catalog/` and renamed over the old one. The order is `catalog.json` then `.sig`. A crash between the two renames leaves a mismatched pair, which fails verification and falls back to the bundle.
+  - `sequence` equal or higher: replace the cache. Each file is written to a temporary name in `Catalog/` and renamed over the old one. The order is `catalog.json` then `.sig`. A crash between the two renames leaves a mismatched pair, which fails verification and falls back to the edition-embedded catalog.
 - Network error or timeout: nothing changes, and nothing is thrown to the caller. The refresh runs off the UI path (KTD3).
 
 The refresh outcome is a value (`skippedFresh`, `skippedNoURL`, `notModified`, `replaced(sequence)`, `rejected(reason)`, `failed`) so tests can assert it. The public API never throws from refresh.
@@ -189,7 +191,7 @@ The engine scans `Weights/` for any folder that holds a model. Folders placed th
 ## 11. Verification
 
 - `swift test --filter MCCatalogTests` covers signature, loader precedence, rollback, refresh and validation.
-- `mc-catalog build --source catalog/models.src.json --out Sources/MCCatalog/Resources/catalog.json` resolves each entry's `ref` to a commit, reads the tree, and hashes files (LFS `oid`, or a download of small non-LFS files up to 1 MiB). It prints the diff against the previous catalog and the files `WeightFilePolicy` dropped. It downloads no weights.
+- `mc-catalog build --source <edition>/models.src.json --out <edition>/catalog.json` resolves each entry's `ref` to a commit, reads the tree, and hashes files (LFS `oid`, or a download of small non-LFS files up to 1 MiB). It prints the diff against the previous catalog and the files `WeightFilePolicy` dropped. It downloads no weights. The pro repository runs this for its catalog.
 - `mc-catalog sign <catalog.json> --acknowledge-diff` signs with `~/.config/mlx-create/dev-catalog.key` and refuses unless the key is pinned and the diff was reviewed.
-- `mc-catalog verify <catalog.json> [--release --catalog-url URL]` checks the signature against `PinnedKeys` and validates the schema. With `--release` and a non-empty URL it fails when a development key is pinned. Project.yml runs this gate before every Release build.
-- `swift test --filter MCCatalogToolTests` covers the builder, signing, the release gate and the bundled catalog.
+- `mc-catalog verify <catalog.json> [--release --catalog-url URL]` checks the signature against `PinnedKeys` and validates the schema. With `--release` and a non-empty URL it fails when a development key is pinned. The pro project runs this gate before a release build.
+- `swift test --filter MCCatalogToolTests` covers the builder, signing, the release gate and edition-supplied catalog bytes.
