@@ -31,12 +31,4 @@ import Testing
         #expect(object["kind"] as? String == "agent")
     }
 
-    /// The bundled catalog verifies and lists exactly one agent: the Chat-mode model (D58, KTD19).
-    @Test func theBundledCatalogListsExactlyOneAgent() throws {
-        let bundled = try BundledCatalog.fromBundle()
-        _ = try CatalogSignature.verify(
-            catalogBytes: bundled.bytes, signatureBytes: bundled.signature, keys: PinnedKeys.keys)
-        let catalog = try Catalog.decodeValidated(bundled.bytes)
-        #expect(catalog.models.filter { $0.kind == .agent }.map(\.id) == ["gemma-4-e4b-heretic-vision-5bit"])
-    }
 }

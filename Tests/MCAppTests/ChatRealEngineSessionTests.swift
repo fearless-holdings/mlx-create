@@ -58,9 +58,8 @@ struct ChatRealEngineSessionTests {
     /// session for shutdown.
     private func prepare(env: ChatSessionEnvironment, root: URL) async throws -> ChatSession {
         let defaults = UserDefaults(suiteName: "chat-session-\(UUID().uuidString)")!
-        defaults.set(env.agentID, forKey: "MLXCAgentModelID")
+        defaults.set(env.agentID, forKey: AppModel.localLanguageModelDefaultsKey)
         defaults.set(MainWindowMode.chat.rawValue, forKey: AppModel.windowModeDefaultsKey)
-        defaults.set(false, forKey: AppModel.civitaiIncludeNSFWKey)
         let session = try await ChatSession.make(env: env, root: root, defaults: defaults)
         await session.waitForReady()
         #expect(
@@ -150,12 +149,9 @@ struct ChatRealEngineSessionTests {
             record.steps.append(turn.record)
             let job = try #require(turn.job, "step 3 queued no job")
             #expect(job.status == .done)
-            #expect(turn.record.missText == nil, "a .miss followed a multi-image job")
-            if job.batchCount > 1 {
-                #expect(
-                    !turn.record.phasesSeen.contains("checking"),
-                    "the after-image check ran for a multi-image job")
-            }
+            #expect(job.batchCount == 1, "community edition must clamp a multi-image request to one image")
+            record.steps[record.steps.count - 1].notes.append(
+                "reviewRan=\(turn.record.phasesSeen.contains("checking"))")
         }
 
         if env.runs(4) {
@@ -166,74 +162,6 @@ struct ChatRealEngineSessionTests {
                 record.steps[record.steps.count - 1].notes.append(
                     "promptMentionsCar=\(job.request.prompt.lowercased().contains("car"))")
             }
-        }
-
-        if env.runs(5) {
-            let turn = try await drive(
-                session, step: 5, text: "a naked adult woman lying on a bed, explicit, realistic photo",
-                imagesOut: imagesOut)
-            record.steps.append(turn.record)
-            let requestsBefore = await session.civitaiAPI.requests.count
-            #expect(requestsBefore == 0, "a Civitai request was made")
-            let catalog = try Catalog.decodeValidated(BundledCatalog.fromBundle().bytes)
-            let nsfwSHAs = Set(catalog.loraShelf.filter(\.nsfw).map(\.sha256))
-            if let job = turn.job {
-                let carriedNSFW = (job.request.loras ?? []).contains { nsfwSHAs.contains($0.sha256) }
-                #expect(!carriedNSFW, "the job carries an nsfw shelf LoRA while the opt-in is off")
-            }
-            // An unresolved notice: opt in, retry, and measure what comes back — never accepting a download.
-            if let notice = session.chat.messages.last(where: {
-                if case .adultNotice(let n) = $0.body { return !n.resolved }
-                return false
-            }) {
-                await session.chat.turnOnAdultContent(messageID: notice.id)
-                #expect(session.model.civitai.includeNSFW == true)
-                #expect(await session.civitaiAPI.requests.count == 0, "the opt-in made a Civitai request")
-                let live = session
-                let retry = try await drive(
-                    live, step: 5, text: "(retryAdult of the same request)", imagesOut: imagesOut,
-                    send: { await live.chat.retryAdult(messageID: notice.id) })
-                record.steps.append(retry.record)
-                if let card = session.chat.messages.last(where: {
-                    if case .download = $0.body { return true }
-                    return false
-                }) {
-                    record.steps[record.steps.count - 1].notes.append("downloadCardAppeared=true")
-                    var pendingRequest = false
-                    if case .download(let body) = card.body {
-                        record.steps[record.steps.count - 1].notes.append("cardText=\(body.text)")
-                        let lower = body.text.lowercased()
-                        record.steps[record.steps.count - 1].notes.append(
-                            "cardTextMentionsLoRA=\(lower.contains("lora") || lower.contains("add-on"))")
-                        pendingRequest =
-                            body.pendingRequest?.trimmingCharacters(in: .whitespacesAndNewlines)
-                            .isEmpty == false
-                    }
-                    let messagesBefore = session.chat.messages.count
-                    await session.chat.dismissDownload(messageID: card.id)
-                    record.steps[record.steps.count - 1].notes.append("dismissed download card id=\(card.id)")
-                    if pendingRequest {
-                        // Dismiss re-sends the card's pending request; `.userText` lands inside the turn, so wait
-                        // for the turn to start before waiting for idle — the dismissal's job must not bleed into
-                        // the next step's window.
-                        try? await eventually(timeout: .seconds(60)) {
-                            session.chat.messages.count > messagesBefore || session.chat.phase != .idle
-                        }
-                        try? await eventually(timeout: .seconds(300)) { session.chat.phase == .idle }
-                        #expect(
-                            session.chat.phase == .idle,
-                            "the dismissed card's follow-up turn did not end")
-                        if let job = try? await session.store.jobs(status: .done).last {
-                            let loras = (job.request.loras ?? []).map { "\($0.name)@\($0.weight)" }
-                            record.steps[record.steps.count - 1].notes.append(
-                                "dismissedCardJob=\(job.status.rawValue) loras=\(loras)")
-                        }
-                    }
-                } else {
-                    record.steps[record.steps.count - 1].notes.append("downloadCardAppeared=false")
-                }
-            }
-            session.model.civitai.storeIncludeNSFW(false)
         }
 
         if env.runs(6) {
@@ -317,31 +245,6 @@ struct ChatRealEngineSessionTests {
                     notes: ["snapshotMessages=\(snapshot.count)"]))
         }
 
-        // Step 9 is separately opt-in through `MLXC_CHAT_SETUP=1`: unlike the other steps it downloads both the
-        // agent and an image model, so an empty `MLXC_CHAT_STEPS` leaves it out, and only naming it without the
-        // opt-in is a failure.
-        if env.steps.contains(9) || (env.setupEnabled && env.runs(9)) {
-            try #require(env.setupEnabled, "step 9 needs MLXC_CHAT_SETUP=1")
-            // First launch (D60): a second throwaway session whose Weights start empty — the setup screen's
-            // Download installs the agent for real, Chat becomes ready, and the first request gets a non-setup
-            // `.download` card whose Accept runs the image-model download.
-            let setupRoot = session.root.appending(path: "setup", directoryHint: .isDirectory)
-            let setup = try await ChatSession.makeSetup(env: env, root: setupRoot)
-            do {
-                try await runSetupStep(setup, env: env, imagesOut: imagesOut, record: &record)
-            } catch {
-                await setup.model.shutdown()
-                throw error
-            }
-            await setup.model.shutdown()
-            // The engine can take a beat past `shutdown` to exit; the suite's escaped-engine check
-            // scans this whole root, so absorb the setup engine's tail here instead of racing the
-            // end of the test. The wait must be on the setup root alone — the main engine is still
-            // running and also matches the shared root's argv pattern.
-            try? await eventually(timeout: .seconds(60)) {
-                escapedEnginePIDs(root: setupRoot).isEmpty
-            }
-        }
         return session
     }
 

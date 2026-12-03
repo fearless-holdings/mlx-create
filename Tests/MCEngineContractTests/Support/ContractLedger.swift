@@ -23,7 +23,6 @@ enum ContractProbe: String, CaseIterable {
     case imageMissingPrompt400 = "image.missing-prompt-400"
     case loraCapEightNine = "lora.cap-eight-nine"
     case loraRelativePathRejected = "lora.relative-path-rejected"
-    case loraAlwaysOnPlusUser = "lora.always-on-plus-user"
     case loraNoRescanNeeded = "lora.no-rescan-needed"
     case chatStreamShape = "chat.stream-shape"
     case chatNoThinkingText = "chat.no-thinking-text"

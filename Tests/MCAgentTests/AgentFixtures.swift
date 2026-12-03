@@ -53,7 +53,7 @@ enum AgentFixture {
 
     static func loraOption(
         key: String = "l1", modelKeys: [String] = ["m1"], triggerWords: [String] = ["trig"],
-        usualScale: Double = 1.0, adult: Bool = false, shelf: Bool = false
+        usualScale: Double = 1.0, shelf: Bool = false
     ) -> AgentLoRAOption {
         let source: AgentLoRAOption.Source =
             shelf
@@ -64,7 +64,7 @@ enum AgentFixture {
                     relativePath: "loras/\(key).safetensors"))
         return AgentLoRAOption(
             key: key, modelKeys: modelKeys, about: "about \(key)", triggerWords: triggerWords,
-            usualScale: usualScale, isCuratedAdult: adult, source: source)
+            usualScale: usualScale, source: source)
     }
 
     static func settings(
@@ -78,11 +78,11 @@ enum AgentFixture {
 
     static func context(
         turns: [AgentTurn] = [], referent: AgentReferent? = nil, models: [AgentModelOption],
-        loras: [AgentLoRAOption] = [], mayAsk: Bool = true, adultOptIn: Bool = false
+        loras: [AgentLoRAOption] = [], mayAsk: Bool = true, maxCount: Int = 4
     ) -> AgentContext {
         AgentContext(
             turns: turns, referent: referent, models: models, loras: loras,
-            mayAsk: mayAsk, adultOptIn: adultOptIn)
+            mayAsk: mayAsk, maxCount: maxCount)
     }
 
     /// Two models, two LoRAs: the smallest context that exercises every line the prompt builder writes.

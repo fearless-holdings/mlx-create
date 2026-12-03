@@ -14,10 +14,10 @@ struct PlanResolverTests {
 
     private func context(
         referent: AgentReferent? = nil, loras: [AgentLoRAOption] = [],
-        mayAsk: Bool = true, adultOptIn: Bool = false
+        mayAsk: Bool = true, maxCount: Int = 4
     ) -> AgentContext {
         AgentFixture.context(
-            referent: referent, models: [model], loras: loras, mayAsk: mayAsk, adultOptIn: adultOptIn)
+            referent: referent, models: [model], loras: loras, mayAsk: mayAsk, maxCount: maxCount)
     }
 
     private func plan(
@@ -138,25 +138,6 @@ struct PlanResolverTests {
         #expect(resolved.draft.loras?.map(\.weight) == [2, -2])
     }
 
-    @Test func curatedAdultLoRADropsWithoutOptInAndStaysWithIt() throws {
-        let adult = AgentFixture.loraOption(key: "la", adult: true)
-        let plain = AgentFixture.loraOption(key: "lb")
-        let planned = [PlanLoRA(key: "la", scale: 1), PlanLoRA(key: "lb", scale: 1)]
-
-        let optOut = try #require(
-            generation(
-                PlanResolver.resolve(plan(loras: planned), context: context(loras: [adult, plain]))))
-        #expect(optOut.droppedAdultLoRAs)
-        #expect(optOut.draft.loras?.map(\.id) == ["id-lb"])
-
-        let optIn = try #require(
-            generation(
-                PlanResolver.resolve(
-                    plan(loras: planned), context: context(loras: [adult, plain], adultOptIn: true))))
-        #expect(!optIn.droppedAdultLoRAs)
-        #expect(optIn.draft.loras?.map(\.id) == ["id-la", "id-lb"])
-    }
-
     @Test func atMostTwoLoRAsAreKept() throws {
         let loras = ["l1", "l2", "l3"].map { AgentFixture.loraOption(key: $0) }
         let resolved = try #require(
@@ -165,16 +146,6 @@ struct PlanResolverTests {
                     plan(loras: loras.map { PlanLoRA(key: $0.key, scale: 1) }),
                     context: context(loras: loras))))
         #expect(resolved.draft.loras?.map(\.id) == ["id-l1", "id-l2"])
-    }
-
-    @Test func alwaysOnLoRAsReduceTheCap() throws {
-        let loras = ["l1", "l2"].map { AgentFixture.loraOption(key: $0) }
-        let resolved = try #require(
-            generation(
-                PlanResolver.resolve(
-                    plan(loras: loras.map { PlanLoRA(key: $0.key, scale: 1) }),
-                    context: context(loras: loras), alwaysOnCount: { _ in 7 })))
-        #expect(resolved.draft.loras?.map(\.id) == ["id-l1"])
     }
 
     @Test func shelfLoRATurnsThePlanIntoADownloadProposal() throws {
@@ -253,12 +224,18 @@ struct PlanResolverTests {
         #expect(resolved.draft.prompt == "an sks fox, neon")
     }
 
-    @Test func countClampsToOneThroughFour() throws {
+    @Test func countClampsToContextMaximum() throws {
         for (count, expected) in [(0, 1), (1, 1), (4, 4), (9, 4)] {
             let resolved = try #require(
                 generation(PlanResolver.resolve(plan(count: count), context: context())))
             #expect(resolved.draft.batchCount == expected)
         }
+        let community = try #require(
+            generation(PlanResolver.resolve(plan(count: 4), context: context(maxCount: 1))))
+        #expect(community.draft.batchCount == 1)
+        let pro = try #require(
+            generation(PlanResolver.resolve(plan(count: 3), context: context(maxCount: 4))))
+        #expect(pro.draft.batchCount == 3)
     }
 
     /// Unwraps `.generate` or fails the test.

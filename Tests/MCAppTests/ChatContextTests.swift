@@ -50,8 +50,8 @@ import Testing
                 BrowserFixture.alpha, Self.oversized, BrowserFixture.enhancer, BrowserFixture.agent,
             ],
             loraShelf: [
-                shelfEntry(sha256: Self.curatedSHA, role: "realism", scale: 0.8, nsfw: true),
-                shelfEntry(sha256: Self.shelfSHA, role: "body", scale: 1.1),
+                shelfEntry(sha256: Self.curatedSHA, role: "realism", scale: 0.8),
+                shelfEntry(sha256: Self.shelfSHA, role: "realism", scale: 1.1),
             ])
         let harness = try await chatHarness(
             models: [
@@ -83,7 +83,6 @@ import Testing
         let curated = try #require(context.loras.first { $0.key == "l1" })
         #expect(curated.about == AgentGuides.bundled().loraRole("realism"))
         #expect(curated.usualScale == 0.8)
-        #expect(curated.isCuratedAdult)
         // An offered model fits the same as an installed one of its family — its variant is simply unknown.
         #expect(curated.modelKeys == ["m1", "m3"])
         guard case .installed = curated.source else {
@@ -96,13 +95,13 @@ import Testing
                 if case .shelf = $0.source { return true }
                 return false
             })
-        #expect(shelf.about == AgentGuides.bundled().loraRole("body"))
+        #expect(shelf.about == AgentGuides.bundled().loraRole("realism"))
         #expect(shelf.usualScale == 1.1)
         guard case .shelf(let sha256, _, let sizeBytes) = shelf.source else { return }
         #expect(sha256 == Self.shelfSHA && sizeBytes == 1_000)
 
         let user = try #require(context.loras.first { $0.about == "My LoRA" })
-        #expect(user.usualScale == 1.0 && !user.isCuratedAdult && user.modelKeys == ["m1", "m3"])
+        #expect(user.usualScale == 1.0 && user.modelKeys == ["m1", "m3"])
 
         // The flux LoRA whose variant is not the installed model's is left out (KTD6).
         #expect(context.loras.allSatisfy { $0.about != "Other variant" })

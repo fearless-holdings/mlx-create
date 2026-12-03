@@ -68,7 +68,7 @@ private let testKey = "civitai-test-key-7f3a"
         let client = CivitaiClient(transport: transport)
 
         let page = try await client.search(
-            query: nil, sort: .mostDownloaded, baseModelLabels: ["Flux.2 Klein 4B"], includeNSFW: false, cursor: nil)
+            query: nil, sort: .mostDownloaded, baseModelLabels: ["Flux.2 Klein 4B"], cursor: nil)
 
         #expect(page.items.map(\.id) == [2_416_150, 2_324_991, 2_423_116])
         #expect(page.nextCursor == "2794|119|2233658")
@@ -77,7 +77,7 @@ private let testKey = "civitai-test-key-7f3a"
         #expect(first.creatorName == "NO8D")
         #expect(first.downloadCount == 4631)
         #expect(first.baseModels == ["Flux.2 Klein 4B"])
-        #expect(!first.isNSFW)
+        #expect(!first.isFlagged)
         #expect(first.license.allowNoCredit == false)
         #expect(first.license.allowCommercialUse == ["RentCivit"])
         #expect(first.license.allowDerivatives == false)
@@ -128,38 +128,17 @@ private let testKey = "civitai-test-key-7f3a"
 
     // MARK: civitai.red (D47)
 
-    @Test func aCivitaiRedModelLinkGivesTheSameIdsAndResolvesOnTheAPIHost() async throws {
-        let com = try #require(CivitaiModelLink(urlString: "https://civitai.com/models/2416150?modelVersionId=2797480"))
-        let red = try #require(CivitaiModelLink(urlString: "https://civitai.red/models/2416150?modelVersionId=2797480"))
-        let redWWW = try #require(
-            CivitaiModelLink(urlString: "  https://www.civitai.red/models/2416150?modelVersionId=2797480  "))
-
-        #expect(red == com)
-        #expect(redWWW == com)
-        #expect(com.modelID == 2_416_150)
-        #expect(com.versionID == 2_797_480)
-
-        let transport = CivitaiScriptedTransport([try ok("version-2797480")])
-        let client = CivitaiClient(transport: transport, savedKey: { testKey })
-
-        let version = try await client.versionDetail(id: try #require(red.versionID))
-
-        #expect(version.id == 2_797_480)
-        let request = try #require(transport.requests.first)
-        #expect(request.url?.host == "civitai.com", "the red page resolves through the API host")
-        #expect(request.url?.scheme == "https")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(testKey)")
-    }
-
     @Test func aModelLinkWithoutAVersionOrOffTheCivitaiHostsNamesNoIDs() throws {
-        let bare = try #require(CivitaiModelLink(urlString: "https://civitai.red/models/2416150"))
+        let bare = try #require(CivitaiModelLink(urlString: "https://civitai.com/models/2416150"))
         #expect(bare.modelID == 2_416_150)
         #expect(bare.versionID == nil)
 
         #expect(CivitaiModelLink(urlString: "https://example.com/models/2416150") == nil)
-        #expect(CivitaiModelLink(urlString: "http://civitai.red/models/2416150") == nil)
-        #expect(CivitaiModelLink(urlString: "https://civitai.red:8443/models/2416150") == nil)
-        #expect(CivitaiModelLink(urlString: "https://civitai.red/user/someone") == nil)
+        #expect(CivitaiModelLink(urlString: "https://civitai.red/models/2416150") == nil)
+        #expect(CivitaiModelLink(urlString: "https://www.civitai.red/models/2416150") == nil)
+        #expect(CivitaiModelLink(urlString: "http://civitai.com/models/2416150") == nil)
+        #expect(CivitaiModelLink(urlString: "https://civitai.com:8443/models/2416150") == nil)
+        #expect(CivitaiModelLink(urlString: "https://civitai.com/user/someone") == nil)
     }
 
     // MARK: Synthetic shapes
@@ -193,14 +172,14 @@ private let testKey = "civitai-test-key-7f3a"
         let client = CivitaiClient(transport: transport)
 
         let page = try await client.search(
-            query: nil, sort: .newest, baseModelLabels: [], includeNSFW: false, cursor: nil)
+            query: nil, sort: .newest, baseModelLabels: [], cursor: nil)
 
         #expect(page.items.map(\.id) == [7001, 7002])
         #expect(page.nextCursor == nil)
 
         let bare = page.items[0]
         #expect(bare.name == "Bare LoRA")
-        #expect(bare.isNSFW, "a listing without the NSFW flag counts as NSFW until the user opts in")
+        #expect(bare.isFlagged, "a listing without the content flag counts as flagged")
         #expect(bare.creatorName == nil)
         #expect(bare.downloadCount == nil)
         #expect(bare.baseModels.isEmpty)
@@ -208,7 +187,7 @@ private let testKey = "civitai-test-key-7f3a"
         #expect(bare.versions.isEmpty)
 
         let plain = page.items[1]
-        #expect(!plain.isNSFW)
+        #expect(!plain.isFlagged)
         #expect(plain.license.allowCommercialUse.isEmpty, "a null commercial-use field reads as no permissions listed")
         let version = try #require(plain.versions.first)
         #expect(version.id == 8001)
@@ -227,7 +206,7 @@ private let testKey = "civitai-test-key-7f3a"
 
         _ = try await client.search(
             query: "  skin  ", sort: .highestRated, baseModelLabels: ["Flux.2 Klein 4B", "Flux.2 Klein 9B"],
-            includeNSFW: false, cursor: "2794|119")
+            cursor: "2794|119")
 
         let url = try #require(transport.requests.first?.url)
         #expect(url.host == "civitai.com")
@@ -241,17 +220,17 @@ private let testKey = "civitai-test-key-7f3a"
         #expect(values(items, "cursor") == ["2794|119"])
     }
 
-    @Test func nsfwOptInSendsNoLabelFilterAndTheNSFWFlag() async throws {
+    @Test func searchWithoutLabelsSendsNoLabelFilterAndAlwaysTheSafeFlag() async throws {
         let transport = CivitaiScriptedTransport([try ok("models-search-klein4b")])
         let client = CivitaiClient(transport: transport)
 
-        _ = try await client.search(query: nil, sort: .newest, baseModelLabels: [], includeNSFW: true, cursor: nil)
+        _ = try await client.search(query: nil, sort: .newest, baseModelLabels: [], cursor: nil)
 
         let items = queryItems(transport.requests.first?.url)
         #expect(values(items, "baseModels").isEmpty)
         #expect(values(items, "query").isEmpty)
         #expect(values(items, "cursor").isEmpty)
-        #expect(values(items, "nsfw") == ["true"])
+        #expect(values(items, "nsfw") == ["false"])
     }
 
     @Test func savedKeyTravelsOnlyInTheAuthorizationHeader() async throws {
@@ -259,7 +238,7 @@ private let testKey = "civitai-test-key-7f3a"
         let client = CivitaiClient(transport: transport, savedKey: { testKey })
 
         _ = try await client.search(
-            query: "skin", sort: .mostDownloaded, baseModelLabels: [], includeNSFW: false, cursor: nil)
+            query: "skin", sort: .mostDownloaded, baseModelLabels: [], cursor: nil)
 
         let request = try #require(transport.requests.first)
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(testKey)")
@@ -372,7 +351,7 @@ private let testKey = "civitai-test-key-7f3a"
         let client = CivitaiClient(transport: transport)
 
         let error = await caught {
-            try await client.search(query: nil, sort: .mostDownloaded, baseModelLabels: [], includeNSFW: false, cursor: nil)
+            try await client.search(query: nil, sort: .mostDownloaded, baseModelLabels: [], cursor: nil)
         }
 
         #expect(error as? CivitaiError == .regionLimited)

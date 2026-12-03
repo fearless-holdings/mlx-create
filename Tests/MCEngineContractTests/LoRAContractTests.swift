@@ -19,7 +19,6 @@ struct LoRAContractTests {
             for family in registry.families where family.acceptsLoRAs {
                 try await probeFamily(family, on: engine, installed: installed, loras: loras, baselines: baselines)
             }
-            try await probeAlwaysOn(on: engine, registry: registry, installed: installed, loras: loras, baselines: baselines)
             try await probeNoRescan(on: engine, registry: registry, installed: installed, loras: loras, baselines: baselines)
         }
     }
@@ -129,29 +128,6 @@ struct LoRAContractTests {
             status: raw.status, body: raw.text,
             mapped: EngineError.fromResponse(status: raw.status, body: raw.body),
             saved: FileManager.default.fileExists(atPath: url.path))
-    }
-
-    /// `lora.always-on-plus-user`: the family's always-on file after one user LoRA, the order the executor appends them
-    /// in (D44), still renders.
-    private func probeAlwaysOn(
-        on engine: ContractEngine, registry: FamilyRegistry, installed: [InstalledModelRecord], loras: ContractLoRAs,
-        baselines: ContractLoRABaseline
-    ) async throws {
-        try await runProbe(ContractProbe.loraAlwaysOnPlusUser.rawValue, ledger: ContractRun.ledger) { check in
-            let alwaysOn = try loras.alwaysOn()
-            let family = try ContractLoRARender.family(alwaysOn.family, in: registry)
-            let model = try ContractModels.model(for: family, in: installed)
-            let user = try loras.first(for: family)
-            try await ContractLoRARender.makeResident(model, on: engine)
-            let bare = ContractLoRARender.request(model: model.id, family: family)
-            let withoutLoRAs = try await baselines.png(for: family.id, request: bare, on: engine)
-            let combined = ContractLoRARender.request(
-                model: model.id, family: family, loraPaths: [user.path, alwaysOn.file.path],
-                loraScales: [1, alwaysOn.scale])
-            let png = try await ContractLoRARender.png(of: combined, on: engine)
-            check.expect(ContractLoRARender.isPNG(png), "the always-on plus user LoRA render is not a PNG")
-            check.expect(png != withoutLoRAs, "the always-on file with \(user.fileName) left the render unchanged")
-        }
     }
 
     /// `lora.no-rescan-needed`: a file that appears after launch applies without a rescan. Nothing is written into the

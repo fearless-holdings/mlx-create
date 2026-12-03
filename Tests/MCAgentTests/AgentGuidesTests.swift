@@ -12,7 +12,7 @@ struct AgentGuidesTests {
             #expect(guide != nil)
             #expect(guide?.isEmpty == false)
         }
-        for role in ["realism", "explicit", "body"] {
+        for role in ["realism"] {
             #expect(guides.loraRole(role)?.isEmpty == false)
         }
         #expect(guides.familyGuide("no-such-family") == nil)

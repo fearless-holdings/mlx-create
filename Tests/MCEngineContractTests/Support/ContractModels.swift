@@ -23,16 +23,9 @@ enum ContractModels {
         }
     }
 
-    /// The engine id of the enhancer: the one catalog model of kind `enhancer`, by its repo.
+    /// Community carries no catalog or curated enhancer, so no enhancer contract prerequisite exists.
     static func enhancerID() throws -> String {
-        let bundled = try BundledCatalog.fromBundle()
-        guard
-            let root = try JSONSerialization.jsonObject(with: bundled.bytes) as? [String: Any],
-            let models = root["models"] as? [[String: Any]],
-            let enhancer = models.first(where: { $0["kind"] as? String == "enhancer" }),
-            let repo = enhancer["repo"] as? String
-        else { throw ContractHarnessError.missing("an enhancer entry in the bundled catalog") }
-        return repo
+        throw ContractHarnessError.missing("a curated enhancer in the community edition")
     }
 
     /// The model for `family`, or a thrown prerequisite error naming the family. A missing model makes the run

@@ -324,7 +324,6 @@ private final class WriteGate: @unchecked Sendable {
             loras: [
                 AgentLoRAOption(
                     key: "l1", modelKeys: ["m2"], about: "realism", triggerWords: [], usualScale: 0.8,
-                    isCuratedAdult: false,
                     source: .shelf(sha256: String(repeating: "b", count: 64), name: "Realism", sizeBytes: 99))
             ],
             models: [
@@ -460,10 +459,9 @@ private final class WriteGate: @unchecked Sendable {
     }
 
     @Test func withoutTheAgentInstalledChatAnswersNotReady() async throws {
-        // The catalog carries no agent model, so the first-launch card cannot offer one (D60) and the not-ready
-        // error still answers.
+        // Neither the catalog nor the engine has a language model, so the not-ready error still answers.
         let harness = try await AppHarness.make(
-            models: [(kreaModel, "krea2_turbo"), (BrowserFixture.agent.repo, "gemma4")],
+            models: [(kreaModel, "krea2_turbo")],
             catalog: BrowserFixture.catalog)
         await harness.model.start()
         await harness.model.refreshModels()

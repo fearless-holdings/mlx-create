@@ -16,58 +16,33 @@ struct ContractLoRAFile: Sendable, Equatable {
     var fileName: String { url.lastPathComponent }
 }
 
-/// An always-on shelf entry of the bundled catalog (D44) together with the file it names on disk.
-struct ContractAlwaysOnLoRA: Sendable {
-    let entry: LoRAShelfEntry
-    let file: ContractLoRAFile
-
-    var family: String { entry.family }
-    /// The scale the app applies the file at: the entry's `tested_scale`.
-    var scale: Double { entry.testedScale }
-}
-
 /// Resolves the LoRA files the LoRA probes send (`docs/lld/engine-contract.md` §3, §4). A file is usable only when
 /// its header classifies to exactly one family; a missing prerequisite throws `ContractHarnessError.missing`, so the
 /// run stays incomplete and writes no result (R8).
 struct ContractLoRAs: Sendable {
     private let byFamily: [String: [ContractLoRAFile]]
-    private let alwaysOnEntries: [LoRAShelfEntry]
-    private let resolvedAlwaysOn: [ContractAlwaysOnLoRA]
-    private let alwaysOnPaths: Set<String>
 
     /// The directory `MLXC_CONTRACT_LORA_DIR` names.
     init(registry: FamilyRegistry) throws {
         try self.init(directory: ContractEnvironment.loraDirectory, registry: registry)
     }
 
-    init(directory: URL?, registry: FamilyRegistry, catalog: [LoRAShelfEntry]? = nil) throws {
+    init(directory: URL?, registry: FamilyRegistry) throws {
         guard let directory else {
             throw ContractHarnessError.missing("MLXC_CONTRACT_LORA_DIR, the directory of <family id>/*.safetensors files")
         }
         guard FileManager.default.fileExists(atPath: directory.path) else {
             throw ContractHarnessError.missing("the LoRA directory \(directory.path) (MLXC_CONTRACT_LORA_DIR)")
         }
-        let entries = try catalog ?? Self.shelfEntries()
         let files = Self.classified(in: directory, registry: registry)
-        let alwaysOn = entries.filter(\.alwaysOn)
-        var resolved: [ContractAlwaysOnLoRA] = []
-        for entry in alwaysOn {
-            guard let file = files[entry.family]?.first(where: { Self.names(entry, $0) }) else { continue }
-            resolved.append(ContractAlwaysOnLoRA(entry: entry, file: file))
-        }
         self.byFamily = files
-        self.alwaysOnEntries = alwaysOn
-        self.resolvedAlwaysOn = resolved
-        self.alwaysOnPaths = Set(resolved.map(\.file.path))
     }
 
-    /// Every classified file of `family`, always-on files included: the set the cap probe builds from.
+    /// Every classified file of `family`.
     func files(for family: ModelFamily) -> [ContractLoRAFile] { byFamily[family.id] ?? [] }
 
-    /// The user LoRA files of `family`: the classified files minus the family's always-on files.
-    func userFiles(for family: ModelFamily) -> [ContractLoRAFile] {
-        files(for: family).filter { !alwaysOnPaths.contains($0.path) }
-    }
+    /// The user LoRA files of `family`.
+    func userFiles(for family: ModelFamily) -> [ContractLoRAFile] { files(for: family) }
 
     /// The first user file of `family`, or a thrown prerequisite naming what to add.
     func first(for family: ModelFamily) throws -> ContractLoRAFile {
@@ -76,7 +51,7 @@ struct ContractLoRAs: Sendable {
         guard let file = users.first else {
             throw ContractHarnessError.missing(
                 "a LoRA file for family \(family.id) in MLXC_CONTRACT_LORA_DIR: "
-                    + "found \(candidates.count) classified files, \(candidates.count - users.count) of them always-on")
+                    + "found \(candidates.count) classified files")
         }
         return file
     }
@@ -89,11 +64,10 @@ struct ContractLoRAs: Sendable {
         throw ContractHarnessError.missing("a LoRA file in MLXC_CONTRACT_LORA_DIR whose header matches a shipped family")
     }
 
-    /// `count` distinct files of `family`, or a thrown prerequisite naming how many were found. User files come first:
-    /// an always-on file is the largest one the library holds and need not sit in the engine's memory for a cap probe.
+    /// `count` distinct files of `family`, or a thrown prerequisite naming how many were found.
     func files(for family: ModelFamily, requiring count: Int) throws -> [ContractLoRAFile] {
         let users = userFiles(for: family)
-        let candidates = users.count >= count ? users : files(for: family)
+        let candidates = users
         guard candidates.count >= count else {
             throw ContractHarnessError.missing(
                 "\(count) LoRA files classified as \(family.id) in MLXC_CONTRACT_LORA_DIR (found \(candidates.count))")
@@ -110,30 +84,12 @@ struct ContractLoRAs: Sendable {
     }
 
     /// A file whose header says it belongs to a family other than `family`, so the engine is the one that rejects it.
-    /// A user file is preferred: an always-on file is the largest one the library holds.
     func fileFromAnotherFamily(than family: ModelFamily) throws -> ContractLoRAFile {
         let otherIDs = byFamily.keys.filter { $0 != family.id }.sorted()
-        for id in otherIDs {
-            if let file = byFamily[id]?.first(where: { !alwaysOnPaths.contains($0.path) }) { return file }
-        }
         for id in otherIDs {
             if let file = byFamily[id]?.first { return file }
         }
         throw ContractHarnessError.missing("a LoRA file classified as a family other than \(family.id) in MLXC_CONTRACT_LORA_DIR")
-    }
-
-    /// The always-on LoRAs the bundled catalog ships, each with the file it names on disk.
-    func alwaysOn() throws -> ContractAlwaysOnLoRA {
-        if let first = resolvedAlwaysOn.first { return first }
-        guard let entry = alwaysOnEntries.first else {
-            throw ContractHarnessError.missing("an always-on entry in the bundled catalog's lora_shelf")
-        }
-        // The app stores the file as `<sha256 prefix>-base-<sha256 prefix>.safetensors` under `LoRAs/<family>/`.
-        let sha = entry.sha256
-        let stored = "\(sha.prefix(10))-base-\(sha.prefix(8)).safetensors"
-        throw ContractHarnessError.missing(
-            "the \(entry.family) always-on LoRA \(entry.filename) (\(entry.sizeBytes) bytes) in MLXC_CONTRACT_LORA_DIR, "
-                + "as MLXCreate stores it: \(stored)")
     }
 
     // MARK: - Reading the directory
@@ -164,22 +120,6 @@ struct ContractLoRAs: Sendable {
         return urls.sorted { $0.path < $1.path }
     }
 
-    /// Whether `file` is the file `entry` names: the catalog's own file name, the app's `<sha256 prefix>` file name,
-    /// or its pinned size. Identity, not classification: the family still comes from the header.
-    private static func names(_ entry: LoRAShelfEntry, _ file: ContractLoRAFile) -> Bool {
-        file.fileName == entry.filename || file.fileName.hasPrefix(entry.sha256.prefix(10))
-            || file.sizeBytes == entry.sizeBytes
-    }
-
-    /// The bundled catalog's shelf entries, decoded with the app's own `LoRAShelfEntry`.
-    private static func shelfEntries() throws -> [LoRAShelfEntry] {
-        let bytes = try BundledCatalog.fromBundle().bytes
-        guard let root = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-            let shelf = root["lora_shelf"] as? [Any]
-        else { throw ContractHarnessError.missing("an lora_shelf array in the bundled catalog") }
-        let decoder = JSONDecoder()
-        return try shelf.map { try decoder.decode(LoRAShelfEntry.self, from: JSONSerialization.data(withJSONObject: $0)) }
-    }
 }
 
 /// The no-LoRA render of one family, made once and reused, so `lora.scale-zero` compares against the same bytes
@@ -206,7 +146,7 @@ enum ContractLoRARender {
     /// The family record `id` names, or a thrown prerequisite for a catalog entry no record covers.
     static func family(_ id: String, in registry: FamilyRegistry) throws -> ModelFamily {
         guard let family = registry.families.first(where: { $0.id == id }) else {
-            throw ContractHarnessError.missing("family \(id) in families.json (the bundled catalog names its always-on LoRA)")
+            throw ContractHarnessError.missing("family \(id) in families.json")
         }
         return family
     }

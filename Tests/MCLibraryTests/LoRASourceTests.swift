@@ -136,7 +136,7 @@ import Testing
         #expect(source.licenseText == nil)
         #expect(source.huggingFaceRepo == nil)
         #expect(source.previewRelativePath == "Thumbnails/LoRA/old.heic")
-        #expect(source.previewNSFWLevel == 2)
+        #expect(source.previewContentLevel == 2)
         #expect(source.examplePrompts == ["pixel fox"])
         #expect(source.acceptedAt == acceptedAt)
 

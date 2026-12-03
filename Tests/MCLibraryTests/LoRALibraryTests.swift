@@ -471,7 +471,7 @@ import Testing
             license: CivitaiLicenseFlags(
                 allowNoCredit: true, allowCommercialUse: ["Sell"], allowDerivatives: true, allowDifferentLicense: false),
             acceptedAt: Date(timeIntervalSince1970: 1_700_000_000), previewRelativePath: previewRelativePath,
-            previewNSFWLevel: 1, examplePrompts: ["pixel fox"])
+            previewContentLevel: 1, examplePrompts: ["pixel fox"])
     }
 
     /// Commits a staged alpha LoRA with trigger words and a source, and no preview.

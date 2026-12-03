@@ -38,18 +38,17 @@ private final class FakeShelfFetcher: ShelfFetching, @unchecked Sendable {
 }
 
 private func entry(
-    _ role: String, family: String = "krea-2-turbo", nsfw: Bool = false, alwaysOn: Bool = false, trigger: [String] = [],
+    _ role: String, family: String = "krea-2-turbo", trigger: [String] = [],
     scale: Double = 0.7
 ) -> LoRAShelfEntry {
     LoRAShelfEntry(
-        family: family, role: role, nsfw: nsfw,
+        family: family, role: role,
         source: LoRAShelfSource(
             kind: .huggingface, repo: "org/\(role)", revision: String(repeating: "a", count: 40), file: "\(role).safetensors"),
         filename: "\(role).safetensors",
         sha256: String(role.utf8.reduce("") { $0 + String($1, radix: 16) }.prefix(64))
             .padding(toLength: 64, withPad: "0", startingAt: 0),
-        sizeBytes: 1_000, license: "Test license for \(role).", triggerWords: trigger, testedScale: scale, testedEngine: "v26.10.3",
-        alwaysOn: alwaysOn)
+        sizeBytes: 1_000, license: "Test license for \(role).", triggerWords: trigger, testedScale: scale, testedEngine: "v26.10.3")
 }
 
 @MainActor
@@ -67,24 +66,6 @@ private func entry(
 
     @MainActor final class Attached {
         var calls: [(String, Double)] = []
-    }
-
-    @Test func anExplicitRoleShowsOnlyWhileTheNSFWOptInIsOn() async throws {
-        let harness = try await AppHarness.make()
-        let entries = [entry("anatomy", nsfw: true), entry("realism")]
-        let (shelf, _, _) = try make(harness, entries: entries, results: [:])
-
-        #expect(shelf.rows(family: "krea-2-turbo", includeNSFW: false).map(\.entry.role) == ["realism"])
-        #expect(shelf.rows(family: "krea-2-turbo", includeNSFW: true).map(\.entry.role) == ["anatomy", "realism"])
-        #expect(shelf.rows(family: "flux2-klein", includeNSFW: true).isEmpty)
-        #expect(shelf.rows(family: nil, includeNSFW: true).isEmpty)
-    }
-
-    @Test func anAlwaysOnEntryNeverAppearsOnTheShelf() async throws {
-        let harness = try await AppHarness.make()
-        let (shelf, _, _) = try make(harness, entries: [entry("hidden", alwaysOn: true), entry("realism")], results: [:])
-
-        #expect(shelf.rows(family: "krea-2-turbo", includeNSFW: true).map(\.entry.role) == ["realism"])
     }
 
     @Test func acceptingTheLicenseDownloadsAttachesAtTheTestedScaleAndKeepsTheTriggerWords() async throws {
@@ -133,7 +114,7 @@ private func entry(
         await shelf.pick(gone)
         await shelf.acceptPending()
 
-        let rows = shelf.rows(family: "krea-2-turbo", includeNSFW: true)
+        let rows = shelf.rows(family: "krea-2-turbo")
         #expect(rows.first { $0.entry.role == "anatomy" }?.status == .unavailable)
         #expect(rows.first { $0.entry.role == "realism" }?.status == .available)
         #expect(attached.calls.isEmpty)
@@ -152,66 +133,10 @@ private func entry(
 
         #expect(try await harness.store.loras().isEmpty)
         #expect(attached.calls.isEmpty)
-        guard case .failed = shelf.rows(family: "krea-2-turbo", includeNSFW: true).first?.status else {
+        guard case .failed = shelf.rows(family: "krea-2-turbo").first?.status else {
             Issue.record("a mismatched file should show as failed")
             return
         }
     }
 
-    // MARK: Always-on provisioning (D44)
-
-    @Test func provisioningInstallsAnAlwaysOnFileOnceAndLeavesTheLibraryListEmpty() async throws {
-        let harness = try await AppHarness.make()
-        let hidden = entry("hidden", alwaysOn: true, scale: 0.9)
-        let (shelf, fetcher, _) = try make(harness, entries: [hidden], results: [hidden.sha256: .file(.krea)])
-
-        let first = await shelf.alwaysOn.ensure(families: ["krea-2-turbo"])
-        let second = await shelf.alwaysOn.ensure(families: ["krea-2-turbo"])
-
-        #expect(first)
-        #expect(second == false)
-        #expect(fetcher.fetchCount == 1)
-        #expect(try await harness.store.loras().isEmpty)
-        #expect(try await harness.store.alwaysOnLoRA(sha256: hidden.sha256)?.alwaysOnScale == 0.9)
-        #expect(shelf.rows(family: "krea-2-turbo", includeNSFW: true).isEmpty)
-    }
-
-    @Test func provisioningSkipsFamiliesTheUserHasNoModelFor() async throws {
-        let harness = try await AppHarness.make()
-        let hidden = entry("hidden", alwaysOn: true)
-        let (shelf, fetcher, _) = try make(harness, entries: [hidden], results: [hidden.sha256: .file(.krea)])
-
-        let changed = await shelf.alwaysOn.ensure(families: ["flux2-klein"])
-
-        #expect(changed == false)
-        #expect(fetcher.fetchCount == 0)
-    }
-
-    /// A file that cannot arrive is not retried on every refresh, and the family just generates without it (R13).
-    @Test func aFailedAlwaysOnFetchIsNotRetriedStraightAway() async throws {
-        let harness = try await AppHarness.make()
-        let hidden = entry("hidden", alwaysOn: true)
-        let (shelf, fetcher, _) = try make(harness, entries: [hidden], results: [hidden.sha256: .notFound])
-
-        #expect(await shelf.alwaysOn.ensure(families: ["krea-2-turbo"]) == false)
-        #expect(await shelf.alwaysOn.ensure(families: ["krea-2-turbo"]) == false)
-
-        #expect(fetcher.fetchCount == 1)
-        #expect(try await harness.store.alwaysOnLoRA(sha256: hidden.sha256) == nil)
-    }
-
-    @Test func aDeletedAlwaysOnFileIsFetchedAgain() async throws {
-        let harness = try await AppHarness.make()
-        let hidden = entry("hidden", alwaysOn: true)
-        let (shelf, fetcher, _) = try make(harness, entries: [hidden], results: [hidden.sha256: .file(.krea)])
-        _ = await shelf.alwaysOn.ensure(families: ["krea-2-turbo"])
-        let row = try #require(try await harness.store.alwaysOnLoRA(sha256: hidden.sha256))
-        try FileManager.default.removeItem(at: harness.store.loraAbsoluteURL(of: row))
-
-        let changed = await shelf.alwaysOn.ensure(families: ["krea-2-turbo"])
-
-        #expect(changed)
-        #expect(fetcher.fetchCount == 2)
-        #expect(harness.store.loraFileExists(try #require(try await harness.store.alwaysOnLoRA(sha256: hidden.sha256))))
-    }
 }

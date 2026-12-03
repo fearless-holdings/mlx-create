@@ -11,10 +11,6 @@ import Testing
 /// directory of real model folders, the agent id and an output path are all present — a bare `swift test` runs none
 /// of this. `MLXC_CHAT_TIER_GIB` forces the engine's resident-model tier; `MLXC_CHAT_STEPS` limits the run;
 /// `MLXC_CHAT_IMAGES_DIR` overrides where step images are copied (default: `images/` beside the record).
-/// `MLXC_CHAT_SETUP=1` enables the first-launch step: a second session starts with an empty `Weights` directory,
-/// so the setup screen's Download installs the agent for real and the first request offers an image-model download.
-/// `MLXC_CHAT_SETUP_MODEL_ID` is the catalog id the setup agent install is expected to use; when unset the id is
-/// only recorded. The step is separate because it downloads both models even when `MLXC_CHAT_STEPS` is empty.
 struct ChatSessionEnvironment {
     let engineBinary: URL
     let modelDirectory: URL
@@ -23,8 +19,6 @@ struct ChatSessionEnvironment {
     let tier: MemoryTier
     let steps: Set<Int>
     let imagesOverride: URL?
-    let setupEnabled: Bool
-    let setupModelID: String?
 
     static var current: Self? {
         let env = ProcessInfo.processInfo.environment
@@ -42,9 +36,7 @@ struct ChatSessionEnvironment {
             engineBinary: URL(fileURLWithPath: binary),
             modelDirectory: URL(fileURLWithPath: directory, isDirectory: true),
             agentID: agent, outURL: URL(fileURLWithPath: out), tier: tier, steps: steps,
-            imagesOverride: env["MLXC_CHAT_IMAGES_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) },
-            setupEnabled: ["1", "true", "yes"].contains(env["MLXC_CHAT_SETUP"]?.lowercased()),
-            setupModelID: env["MLXC_CHAT_SETUP_MODEL_ID"])
+            imagesOverride: env["MLXC_CHAT_IMAGES_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) })
     }
 
     /// Where each step's first saved image is copied before the throwaway root goes.
@@ -161,9 +153,7 @@ final class ChatSession {
         let gate = EngineGate()
         let client = EngineClient(endpoint: { try await gate.endpoint() })
         let store = try LibraryStore(libraryRoot: library, modelsRoot: models)
-        // The bundled signed catalog gives the session the curated LoRA shelf; a nil transport leaves installs off,
-        // so nothing is ever downloaded — the setup session's downloader is real.
-        let catalog = try Catalog.decodeValidated(BundledCatalog.fromBundle().bytes)
+        // Community has no bundled catalog. The session's image and language models come from the user's Weights.
         let model = AppModel(
             store: store,
             client: client,
@@ -175,7 +165,7 @@ final class ChatSession {
             supervisor: supervisor,
             engineVersion: "26.10.3",
             defaults: defaults,
-            catalog: catalog,
+            catalog: nil,
             transport: transport,
             catalogStore: nil,
             civitaiTransport: civitaiAPI,
@@ -207,29 +197,6 @@ final class ChatSession {
     func relaunched() async throws -> ChatSession {
         try await Self.assemble(
             env: env, root: root, defaults: defaults, civitaiAPI: civitaiAPI, civitaiFiles: civitaiFiles)
-    }
-
-    /// The first-launch session (step 9): `Weights` starts empty and the transport is the app's real downloader,
-    /// so the setup screen's Download genuinely installs the agent before the first image-model offer. Its defaults
-    /// are a fresh suite made here — never the main session's — so neither the debug agent-id override nor the
-    /// greeting flag can leak into a run that is meant to prove first launch.
-    static func makeSetup(env: ChatSessionEnvironment, root: URL) async throws -> ChatSession {
-        let models = root.appending(path: "Models", directoryHint: .isDirectory)
-        let weights = models.appending(path: "Weights", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: weights, withIntermediateDirectories: true)
-        let defaults = UserDefaults(suiteName: "chat-setup-\(UUID().uuidString)")!
-        defaults.set(MainWindowMode.chat.rawValue, forKey: AppModel.windowModeDefaultsKey)
-        defaults.set(false, forKey: AppModel.civitaiIncludeNSFWKey)
-        let downloader = ModelDownloader(
-            configuration: .init(modelsRoot: models, userAgent: "mlx-create-chat-session"))
-        let api = ScriptedCivitaiAPI { request in
-            Issue.record("a Civitai request was made in the setup session: \(request.url?.absoluteString ?? "?")")
-            return CivitaiResponse(status: 500, body: Data())
-        }
-        let files = ScriptedCivitaiFileHost(payload: Data())
-        return try await assemble(
-            env: env, root: root, defaults: defaults, civitaiAPI: api, civitaiFiles: files,
-            transport: downloader)
     }
 
     /// Waits until Chat is ready to plan: the agent id resolved and at least one selectable image model installed.
@@ -282,7 +249,6 @@ final class ChatSession {
         case .question(let q): text = q.text
         case .result(let r): text = r.text
         case .download(let d): text = d.text
-        case .adultNotice: text = ChatCopy.adultOff
         case .miss(let m): text = m.text
         case .error(let f): text = f.text
         }

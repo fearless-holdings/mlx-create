@@ -32,11 +32,11 @@ private let modelCardCatalog = Catalog(
 /// The catalog fixture's curated entry, fetched from a scripted Civitai so the download path is real.
 private func civitaiEntry(sha256: String, sizeBytes: Int64, role: String = "snowstyle") -> LoRAShelfEntry {
     LoRAShelfEntry(
-        family: "krea-2-turbo", role: role, nsfw: false,
+        family: "krea-2-turbo", role: role,
         source: LoRAShelfSource(kind: .civitai, modelID: 7, versionID: 70),
         filename: "\(role).safetensors", sha256: sha256, sizeBytes: sizeBytes,
         license: "The entry's license.", triggerWords: ["\(role)look"], testedScale: 0.8,
-        testedEngine: "v26.10.3", alwaysOn: false)
+        testedEngine: "v26.10.3")
 }
 
 /// A catalog with the fixture's models plus `entry` on the LoRA shelf.

@@ -27,7 +27,6 @@ import Testing
                             kind: .model, id: "krea-2-turbo-mixed-4-8", name: "Krea 2 Turbo", sizeBytes: 100)
                     ],
                     state: .failed(message: "disk full"), pendingRequest: "paint a fox", isSetup: true)),
-            .adultNotice(ChatAdultNotice(request: "a fox, adult", resolved: true)),
             .miss(ChatMiss(text: "No ears.", fixRequest: "add ears", used: true)),
             .error(ChatFailure(text: "The engine failed.", retryRequest: "paint a fox")),
         ]
@@ -161,7 +160,7 @@ import Testing
         let home = try await store.defaultCollection()
         let jobID = UUID().uuidString
         try await store.dbQueue.write { db in
-            for (kind, body) in [("futureKind", "{}"), ("result", "not json")] {
+            for (kind, body) in [("adultNotice", "{}"), ("futureKind", "{}"), ("result", "not json")] {
                 try db.execute(
                     sql: """
                         INSERT INTO chat_message (collection_id, author, kind, body, job_id, created_at)

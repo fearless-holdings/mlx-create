@@ -28,8 +28,6 @@ import Testing
     @Test func completedGenerationWritesOneSampleKeyedByStreamTotalAndFilesSent() async throws {
         let harness = try await Harness.make(engineVersion: Self.version, script: Self.succeeding)
         let user = try await harness.installLoRA(name: "Pixel art", weight: 0.8)
-        let hidden = try await harness.installLoRA(name: "Hidden one")
-        try await harness.store.setAlwaysOn(id: hidden.id, scale: 0.6)
         let queued = try await harness.insertQueuedJobSkippingChecks(Self.request(loras: [user]))
 
         try await harness.executor.drain()
@@ -37,13 +35,11 @@ import Testing
         #expect(try await harness.store.savedImageCount(jobID: queued.id) == 1)
         let sent = try #require(harness.requests(to: "v1/images/generations").first?.body)
         let object = try #require(try JSONSerialization.jsonObject(with: Data(sent.utf8)) as? [String: Any])
-        #expect((object["lora_paths"] as? [String])?.count == 2)
+        #expect((object["lora_paths"] as? [String])?.count == 1)
 
-        // The request asked for 4 steps but the stream reports 3, so the key carries the stream's total and the
-        // two LoRA files the engine received: the user's and the always-on one.
-        #expect(try await harness.store.recentTimings(key: Self.key(steps: 3, loraCount: 2)).count == 1)
-        #expect(try await harness.store.recentTimings(key: Self.key(steps: 4, loraCount: 2)).isEmpty)
-        #expect(try await harness.store.recentTimings(key: Self.key(steps: 3, loraCount: 1)).isEmpty)
+        #expect(try await harness.store.recentTimings(key: Self.key(steps: 3, loraCount: 1)).count == 1)
+        #expect(try await harness.store.recentTimings(key: Self.key(steps: 4, loraCount: 1)).isEmpty)
+        #expect(try await harness.store.recentTimings(key: Self.key(steps: 3, loraCount: 0)).isEmpty)
     }
 
     @Test func cancelledGenerationWritesNothing() async throws {
@@ -75,35 +71,6 @@ import Testing
 
         #expect(try await harness.store.jobs(status: .failed).count == 1)
         #expect(try await harness.store.recentTimings(key: Self.key(steps: 4, loraCount: 0)).isEmpty)
-    }
-
-    /// The rejected attempt's reply stays open for 1.5 s before the engine answers it, and the retry answers at once.
-    /// A sample that timed the rejected attempt too would read at least 1.5 s. The bound below separates the two.
-    @Test func loraRejectedThenRetriedRecordsOnlyTheRetrysSeconds() async throws {
-        let harness = try await Harness.make(engineVersion: Self.version) { call, recorded in
-            if call == 1 {
-                return .init(
-                    status: 400,
-                    body: Data(#"{"error":{"message":"no modules matching the model"}}"#.utf8), tail: Data())
-            }
-            return Self.succeeding(call, recorded)
-        }
-        let hidden = try await harness.installLoRA(name: "Hidden one")
-        try await harness.store.setAlwaysOn(id: hidden.id, scale: 0.6)
-        let queued = try await harness.insertQueuedJobSkippingChecks(Self.request())
-        let run = Task { try await harness.executor.drain() }
-
-        try await eventually { harness.requests(to: "v1/images/generations").count == 1 }
-        try await Task.sleep(for: .milliseconds(1500))
-        EngineStubProtocol.finishHeld(harness.endpoint)
-        try await run.value
-
-        #expect(harness.requests(to: "v1/images/generations").count == 2)
-        #expect(try await harness.store.savedImageCount(jobID: queued.id) == 1)
-        // The retry sends the user's stack only, which is empty here, so its sample lands under loraCount 0.
-        let samples = try await harness.store.recentTimings(key: Self.key(steps: 3, loraCount: 0))
-        #expect(samples.count == 1)
-        #expect((samples.first ?? .infinity) < 1.0)
     }
 
     @Test func engineVersionNilWritesNothing() async throws {
