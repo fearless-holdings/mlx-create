@@ -49,6 +49,18 @@ public final class AppModel {
     public private(set) var models: [InstalledModel] = []
     /// Non-image engine models that list `chat`, sorted by id (D68).
     public private(set) var localLanguageModels: [ModelEntry] = []
+    /// The chosen local language model id. Nil means automatic; "none" means no local model (D68).
+    var localLanguageModelID: String? {
+        didSet {
+            guard oldValue != localLanguageModelID else { return }
+            if let localLanguageModelID {
+                defaults.set(localLanguageModelID, forKey: Self.localLanguageModelDefaultsKey)
+            } else {
+                defaults.removeObject(forKey: Self.localLanguageModelDefaultsKey)
+            }
+            Task { await self.languageModelChoiceDidChange() }
+        }
+    }
     /// True while an on-device calibration renders (U6). The executor's calibration events set it.
     var isCalibrating = false
     /// The pinned engine's version, nil under tests that do not run an engine. Speed estimates need it (KTD5).
@@ -249,6 +261,7 @@ public final class AppModel {
         self.selectedModelID = defaults.string(forKey: Self.lastUsedModelKey)
         self.showsMoreOptions = defaults.bool(forKey: Self.moreOptionsDefaultsKey)
         self.windowMode = MainWindowMode.stored(in: defaults, key: Self.windowModeDefaultsKey)
+        self.localLanguageModelID = defaults.string(forKey: Self.localLanguageModelDefaultsKey)
         queueHeader = QueuePresentation.header(
             isRunning: false, pauseRequested: defaults.bool(forKey: Self.queuePausedDefaultsKey))
         let civitaiClient = CivitaiClient(
@@ -346,7 +359,7 @@ public final class AppModel {
     /// The local language model the user chose, or the first suitable one the engine lists. Chat requires `vision`;
     /// Enhance needs only `chat` (D68).
     func localLanguageModel(requiresVision: Bool) -> ModelEntry? {
-        if let chosen = defaults.string(forKey: Self.localLanguageModelDefaultsKey) {
+        if let chosen = localLanguageModelID {
             guard chosen != "none" else { return nil }
             if let entry = localLanguageModels.first(where: {
                 $0.id == chosen && (!requiresVision || $0.capabilities.contains("vision"))
@@ -378,6 +391,12 @@ public final class AppModel {
         if let status = browser.agentStatus { return status }
         guard let entry = localLanguageModel(requiresVision: true) else { return nil }
         return LLMStatus(isInstalled: true, engineModelID: entry.id)
+    }
+
+    /// Reapplies the residency and Chat-readiness consequences of a language-model choice (D68).
+    private func languageModelChoiceDidChange() async {
+        await executor.setKeptResidentModels(Set([agent?.engineModelID].compactMap { $0 }))
+        await chat.readinessDidChange()
     }
 
     /// Whether a catalog supplies the agent. The community Settings window shows the language-model picker only then not.
