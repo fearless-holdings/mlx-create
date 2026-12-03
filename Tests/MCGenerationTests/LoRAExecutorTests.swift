@@ -16,7 +16,10 @@ struct LoRAExecutorTests {
         let harness = try await Harness.make(script: Self.fakeImage)
         let lora = try await harness.installLoRA(name: "Pixel art", weight: 0.8)
         let job = try await harness.enqueue(batch: 1, loras: [lora])
-        try await harness.store.renameLoRA(id: lora.id, name: "Renamed")
+        // An edition's rename writes the row in place (D69).
+        try await harness.store.writeDatabase { db in
+            try db.execute(sql: "UPDATE lora SET name = 'Renamed' WHERE id = ?", arguments: [lora.id])
+        }
 
         try await harness.executor.drain()
 
