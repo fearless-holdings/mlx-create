@@ -490,6 +490,12 @@ public final class AppModel {
     }
 
     /// Rescans the models folder and lists the image models the engine reports.
+    /// Asks the executor to run the edition's idle work if it is due, e.g. after the edition changed what that work
+    /// depends on (D69). Does nothing in the core, which has no idle work.
+    public func kickIdleWork() async {
+        await executor.kickIfIdleWorkDue()
+    }
+
     public func refreshModels() async {
         do {
             let installed = InstalledModels(registry: registry, weightsRoot: URL(fileURLWithPath: weightsPath, isDirectory: true))
