@@ -22,10 +22,19 @@ struct ModelBrowserView: View {
             .padding(MCSpacing.section)
             Divider()
             if browser.rows.isEmpty {
-                ContentUnavailableView(
-                    "No models to show",
-                    systemImage: "shippingbox",
-                    description: Text("The model catalog could not be loaded, and no model folders were found."))
+                if browser.hasCatalog {
+                    ContentUnavailableView(
+                        "No models to show",
+                        systemImage: "shippingbox",
+                        description: Text("The model catalog could not be loaded, and no model folders were found."))
+                } else {
+                    ContentUnavailableView(
+                        "No models to show", systemImage: "shippingbox",
+                        description: Text(
+                            "Add your own models: put each model's MLX folder in the Models folder. MLX Create lists every model it can run."
+                        ))
+                    Button("Show Models Folder") { browser.showWeightsFolder() }
+                }
             } else {
                 List {
                     ForEach(browser.rows.filter { $0.model?.kind != .enhancer && $0.model?.kind != .agent }) { row in

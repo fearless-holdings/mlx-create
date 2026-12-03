@@ -34,12 +34,6 @@ enum CivitaiBrowseRules {
         text.count == 64 && text.allSatisfy(\.isHexDigit)
     }
 
-    /// An NSFW preview stays blurred until the user reveals it (AE4, D15). The NSFW opt-in only decides whether NSFW
-    /// results appear at all.
-    static func isBlurred(isNSFW: Bool, revealed: Bool) -> Bool {
-        isNSFW && !revealed
-    }
-
     /// The version a download takes (KTD9): the newest with a downloadable `.safetensors` file whose base model is one of
     /// `labels`, else the newest such version overall. Civitai lists newest first, so ties keep the listing order.
     static func chooseVersion(_ versions: [CivitaiModelVersion], labels: [String]) -> CivitaiModelVersion? {
@@ -111,7 +105,7 @@ struct CivitaiDownloadSpec: Equatable, Sendable {
     let sizeBytes: Int64
     let trainedWords: [String]
     let previewURL: URL?
-    let previewNSFWLevel: Int?
+    let previewContentLevel: Int?
     let examplePrompts: [String]
 
     /// The Civitai page for the model at this version.
@@ -126,7 +120,6 @@ struct CivitaiFoundModel: Equatable, Sendable {
     let name: String
     let creatorName: String?
     let downloadCount: Int?
-    let isNSFW: Bool
     let versionName: String?
     let sizeBytes: Int64?
     let matchesSelectedModel: Bool
@@ -139,8 +132,6 @@ struct CivitaiResultRow: Identifiable, Equatable, Sendable {
     let name: String
     let creatorName: String?
     let downloadCount: Int?
-    /// NSFW results are blurred until the user reveals each preview (see `CivitaiBrowseRules.isBlurred`).
-    let isNSFW: Bool
     let versionName: String?
     let sizeBytes: Int64?
     let previewURL: URL?

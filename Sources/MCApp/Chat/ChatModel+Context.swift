@@ -15,14 +15,14 @@ extension ChatModel {
         let referent = await referentImage()
         // Replayed turns look their model and LoRA keys up in these options, so the probe carries them already.
         let probe = AgentContext(
-            turns: [], referent: referent, models: models, loras: loras, mayAsk: false, adultOptIn: false)
+            turns: [], referent: referent, models: models, loras: loras, mayAsk: false, maxCount: min(4, app.edition.maxBatchCount))
         var turns = await agentTurns(history: history, newUserText: newUserText, context: probe)
         if let note = turnAgentNote, let index = turns.lastIndex(where: { $0.speaker == .user }) {
             turns[index] = AgentTurn(speaker: .user, text: turns[index].text + "\n\n" + note)
         }
         return AgentContext(
             turns: turns, referent: referent, models: models, loras: loras,
-            mayAsk: mayAsk(history: history), adultOptIn: app.civitai.includeNSFW)
+            mayAsk: mayAsk(history: history), maxCount: min(4, app.edition.maxBatchCount))
     }
 
     /// The image models the agent may choose, keyed `m1`, `m2`, …: installed models in picker order, then
@@ -72,7 +72,7 @@ extension ChatModel {
     /// reappears as a shelf entry, so the agent can propose its download again instead of planning with a dead path.
     /// The file is checked at turn time, since it can be gone or restored since the last library refresh.
     private func loraOptions(models: [AgentModelOption], guides: AgentGuides) -> [AgentLoRAOption] {
-        let shelfEntries = app.shelf.entries.filter { !$0.alwaysOn }
+        let shelfEntries = app.shelf.entries
         let records = app.loraRecords.filter { app.store.loraFileExists($0) }
         let installedSHA = Set(records.map(\.sha256))
         let curatedSHA = Set(shelfEntries.map(\.sha256))
@@ -113,7 +113,7 @@ extension ChatModel {
                 AgentLoRAOption(
                     key: "", modelKeys: keys, about: guides.loraRole(entry.role) ?? entry.role,
                     triggerWords: record.triggerWords, usualScale: entry.testedScale,
-                    isCuratedAdult: entry.nsfw, source: installedSource(record)))
+                    source: installedSource(record)))
         }
         for entry in shelfEntries where !installedSHA.contains(entry.sha256) && !dismissedSHA.contains(entry.sha256) {
             let keys = modelKeys(family: entry.family, variant: nil)
@@ -122,7 +122,6 @@ extension ChatModel {
                 AgentLoRAOption(
                     key: "", modelKeys: keys, about: guides.loraRole(entry.role) ?? entry.role,
                     triggerWords: entry.triggerWords, usualScale: entry.testedScale,
-                    isCuratedAdult: entry.nsfw,
                     source: .shelf(sha256: entry.sha256, name: entry.displayName, sizeBytes: entry.sizeBytes)))
         }
         for record in records.sorted(by: { $0.createdAt > $1.createdAt }) where !curatedSHA.contains(record.sha256) {
@@ -131,14 +130,14 @@ extension ChatModel {
             options.append(
                 AgentLoRAOption(
                     key: "", modelKeys: keys, about: record.name,
-                    triggerWords: record.triggerWords, usualScale: 1.0, isCuratedAdult: false,
+                    triggerWords: record.triggerWords, usualScale: 1.0,
                     source: installedSource(record)))
         }
         return options.prefix(12).enumerated().map { index, option in
             AgentLoRAOption(
                 key: "l\(index + 1)", modelKeys: option.modelKeys, about: option.about,
                 triggerWords: option.triggerWords, usualScale: option.usualScale,
-                isCuratedAdult: option.isCuratedAdult, source: option.source)
+                source: option.source)
         }
     }
 
@@ -175,7 +174,7 @@ extension ChatModel {
                     AgentTurn(
                         speaker: .agent,
                         text: AgentPrompt.replayedTurn(text: miss.text, action: "say", job: nil, context: context)))
-            case .download, .adultNotice, .error:
+            case .download, .error:
                 continue
             }
         }
@@ -189,7 +188,7 @@ extension ChatModel {
     private func referentImage() async -> AgentReferent? {
         var image: LibraryImage?
         var explicit = false
-        // A pinned referent (the check's image on Fix it, the adult retry's image) outranks everything (D59).
+        // A pinned referent (the check's image on Fix it) outranks everything (D59).
         if let turnReferentImageID, let pinned = try? await app.store.image(id: turnReferentImageID) {
             image = pinned
             explicit = true

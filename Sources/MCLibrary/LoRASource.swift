@@ -68,13 +68,14 @@ public struct LoRASource: Sendable, Equatable, Codable {
     /// The preview's path relative to the library root. The commit sets it to the file it wrote, or nil when no preview
     /// was stored, so a caller's value is replaced.
     public var previewRelativePath: String?
-    public var previewNSFWLevel: Int?
+    /// Civitai's content level for the stored preview; only level 1 is ever shown (D67).
+    public var previewContentLevel: Int?
     public var examplePrompts: [String]
 
     /// A Civitai source: the model and version the download came from.
     public init(
         civitaiModelID: Int, civitaiVersionID: Int, pageURL: String, license: CivitaiLicenseFlags, acceptedAt: Date,
-        previewRelativePath: String? = nil, previewNSFWLevel: Int? = nil, examplePrompts: [String] = []
+        previewRelativePath: String? = nil, previewContentLevel: Int? = nil, examplePrompts: [String] = []
     ) {
         kind = .civitai
         self.civitaiModelID = civitaiModelID
@@ -87,7 +88,7 @@ public struct LoRASource: Sendable, Equatable, Codable {
         licenseText = nil
         self.acceptedAt = acceptedAt
         self.previewRelativePath = previewRelativePath
-        self.previewNSFWLevel = previewNSFWLevel
+        self.previewContentLevel = previewContentLevel
         self.examplePrompts = examplePrompts
     }
 
@@ -106,7 +107,7 @@ public struct LoRASource: Sendable, Equatable, Codable {
         licenseText = origin.licenseText
         self.acceptedAt = acceptedAt
         self.previewRelativePath = previewRelativePath
-        previewNSFWLevel = nil
+        previewContentLevel = nil
         examplePrompts = []
     }
 }
@@ -134,7 +135,7 @@ struct LoRASourceRow: Codable, FetchableRecord, PersistableRecord {
     var licenseText: String?
     var acceptedAt: Date
     var previewRelativePath: String?
-    var previewNSFWLevel: Int?
+    var previewContentLevel: Int?
     var examplePrompts: String
 
     init(loraID: String, source: LoRASource) throws {
@@ -150,7 +151,7 @@ struct LoRASourceRow: Codable, FetchableRecord, PersistableRecord {
         licenseText = source.licenseText
         acceptedAt = source.acceptedAt
         previewRelativePath = source.previewRelativePath
-        previewNSFWLevel = source.previewNSFWLevel
+        previewContentLevel = source.previewContentLevel
         examplePrompts = try JSONCoding.encode(source.examplePrompts)
     }
 
@@ -169,7 +170,7 @@ struct LoRASourceRow: Codable, FetchableRecord, PersistableRecord {
             }
             return LoRASource(
                 civitaiModelID: civitaiModelID, civitaiVersionID: civitaiVersionID, pageURL: pageURL, license: license,
-                acceptedAt: acceptedAt, previewRelativePath: previewRelativePath, previewNSFWLevel: previewNSFWLevel,
+                acceptedAt: acceptedAt, previewRelativePath: previewRelativePath, previewContentLevel: previewContentLevel,
                 examplePrompts: examplePrompts)
         case .huggingFace:
             guard let huggingFaceRepo, let huggingFaceRevision, let huggingFaceFile, let licenseText else {
@@ -196,7 +197,7 @@ struct LoRASourceRow: Codable, FetchableRecord, PersistableRecord {
         case licenseText = "license_text"
         case acceptedAt = "accepted_at"
         case previewRelativePath = "preview_relative_path"
-        case previewNSFWLevel = "preview_nsfw_level"
+        case previewContentLevel = "preview_nsfw_level"
         case examplePrompts = "example_prompts"
     }
 }

@@ -9,7 +9,7 @@ import MCLibrary
 extension ChatModel {
     /// Called when the followed job finishes; starts the check when it can still matter: the turn ran this session,
     /// the job made exactly one image, the agent model is there, the engine is up, and the result is still the
-    /// conversation's newest message apart from a following `.adultNotice`.
+    /// conversation's newest message.
     func turnDidFinish(jobID: UUID) {
         defer { followedFromCurrentTurn = false }
         guard followedFromCurrentTurn, let job = resultJobs[jobID],
@@ -49,15 +49,9 @@ extension ChatModel {
         await send(text: miss.fixRequest, referentImageID: referentID)
     }
 
-    /// Whether `jobID`'s `.result` is the conversation's newest message, ignoring trailing `.adultNotice` cards.
+    /// Whether `jobID`'s `.result` is the conversation's newest message.
     private func isNewestResult(_ jobID: UUID) -> Bool {
-        guard
-            let record = messages.reversed().first(where: {
-                if case .adultNotice = $0.body { return false }
-                return true
-            }),
-            case .result(let result) = record.body
-        else { return false }
+        guard let record = messages.last, case .result(let result) = record.body else { return false }
         return result.jobID == jobID
     }
 

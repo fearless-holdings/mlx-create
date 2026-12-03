@@ -131,19 +131,19 @@ public enum CivitaiSort: String, CaseIterable, Sendable {
 }
 
 /// A Civitai model link reduced to the ids the API resolves (D47, R20). The page may be on `civitai.com` or
-/// `civitai.red`, with or without `www.`; the model and version are then resolved through the API host, so the key rule
+/// The model and version are then resolved through the API host, so the key rule
 /// is the one the client already keeps.
 public struct CivitaiModelLink: Sendable, Equatable {
-    /// Hosts a model page is published on. Both serve the same database, so the ids mean the same thing.
+    /// Hosts a model page is published on.
     static let pageHosts: Set<String> = [
-        CivitaiClient.apiHost, "www.\(CivitaiClient.apiHost)", "civitai.red", "www.civitai.red",
+        CivitaiClient.apiHost, "www.\(CivitaiClient.apiHost)",
     ]
 
     public let modelID: Int
     /// The `modelVersionId` the link names, or nil when it names only the model.
     public let versionID: Int?
 
-    /// Parses `https://civitai.com/models/<modelID>?modelVersionId=<versionID>` and its `civitai.red` form. Nil for
+    /// Parses `https://civitai.com/models/<modelID>?modelVersionId=<versionID>`. Nil for
     /// another host, a non-https scheme, a port, or a path that names no model.
     public init?(urlString: String) {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -180,19 +180,18 @@ public actor CivitaiClient {
     }
 
     /// Searches LoRAs. `baseModelLabels` filters to Civitai's base-model labels; an empty list applies no label filter.
-    /// `includeNSFW` sends Civitai's `nsfw` flag, so false excludes NSFW results (R7).
+    /// Civitai's `nsfw` wire key is always false: browse is SFW-only (D67).
     public func search(
         query: String?,
         sort: CivitaiSort,
         baseModelLabels: [String],
-        includeNSFW: Bool,
         cursor: String?
     ) async throws -> CivitaiSearchPage {
         var items = [
             URLQueryItem(name: "types", value: "LORA"),
             URLQueryItem(name: "limit", value: String(Self.pageSize)),
             URLQueryItem(name: "sort", value: sort.rawValue),
-            URLQueryItem(name: "nsfw", value: includeNSFW ? "true" : "false"),
+            URLQueryItem(name: "nsfw", value: "false"),
         ]
         if let term = query?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty {
             items.append(URLQueryItem(name: "query", value: term))

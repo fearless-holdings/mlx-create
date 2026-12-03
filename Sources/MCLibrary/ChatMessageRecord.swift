@@ -66,7 +66,7 @@ public struct ChatDownload: Codable, Equatable, Sendable {
     public var items: [ChatDownloadItem]
     public var state: ChatDownloadState
     /// The user's request to run when the download ends (R28), kept with the context a pinned send carried —
-    /// the referent and the agent-only note — so the replay is the same turn the card interrupted (D59, D61).
+    /// the referent and the agent-only note — so the replay is the same turn the card interrupted (D59).
     public var pendingRequest: String?
     public var pendingReferentImageID: UUID?
     public var pendingAgentNote: String?
@@ -98,17 +98,6 @@ public struct ChatDownload: Codable, Equatable, Sendable {
         pendingReferentImageID = try container.decodeIfPresent(UUID.self, forKey: .pendingReferentImageID)
         pendingAgentNote = try container.decodeIfPresent(String.self, forKey: .pendingAgentNote)
         isSetup = try container.decodeIfPresent(Bool.self, forKey: .isSetup) ?? false
-    }
-}
-
-/// The D61 notice. `request` is the text Retry sends again.
-public struct ChatAdultNotice: Codable, Equatable, Sendable {
-    public var request: String
-    public var resolved: Bool
-
-    public init(request: String, resolved: Bool) {
-        self.request = request
-        self.resolved = resolved
     }
 }
 
@@ -145,11 +134,10 @@ public enum ChatMessageBody: Equatable, Sendable {
     case question(ChatQuestion)
     case result(ChatResult)
     case download(ChatDownload)
-    case adultNotice(ChatAdultNotice)
     case miss(ChatMiss)
     case error(ChatFailure)
 
-    /// The `kind` column value: "userText", "agentText", "question", "result", "download", "adultNotice", "miss", "error".
+    /// The `kind` column value: "userText", "agentText", "question", "result", "download", "miss", "error".
     public var kind: String {
         switch self {
         case .userText: "userText"
@@ -157,7 +145,6 @@ public enum ChatMessageBody: Equatable, Sendable {
         case .question: "question"
         case .result: "result"
         case .download: "download"
-        case .adultNotice: "adultNotice"
         case .miss: "miss"
         case .error: "error"
         }
@@ -186,7 +173,6 @@ extension ChatMessageBody {
         case .question(let payload): data = try encoder.encode(payload)
         case .result(let payload): data = try encoder.encode(payload)
         case .download(let payload): data = try encoder.encode(payload)
-        case .adultNotice(let payload): data = try encoder.encode(payload)
         case .miss(let payload): data = try encoder.encode(payload)
         case .error(let payload): data = try encoder.encode(payload)
         }
@@ -205,7 +191,6 @@ extension ChatMessageBody {
             case "question": return .question(try decoder.decode(ChatQuestion.self, from: data))
             case "result": return .result(try decoder.decode(ChatResult.self, from: data))
             case "download": return .download(try decoder.decode(ChatDownload.self, from: data))
-            case "adultNotice": return .adultNotice(try decoder.decode(ChatAdultNotice.self, from: data))
             case "miss": return .miss(try decoder.decode(ChatMiss.self, from: data))
             case "error": return .error(try decoder.decode(ChatFailure.self, from: data))
             default: return nil

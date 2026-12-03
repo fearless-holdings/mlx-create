@@ -46,7 +46,7 @@ struct LoRALibraryView: View {
         // Recommended and Civitai both need a selected model, so with none Your LoRAs is the only tab that works.
         guard let family = model.loraFamily else { return .installed }
         if model.loraLibrary.contains(where: \.fitsSelectedModel) { return .installed }
-        let rows = model.shelf.rows(family: family.id, includeNSFW: model.civitai.includeNSFW)
+        let rows = model.shelf.rows(family: family.id)
         return rows.isEmpty ? .browse : .shelf
     }
 
@@ -213,7 +213,7 @@ struct LoRALibraryView: View {
     }
 
     private var shelfHasRows: Bool {
-        !model.shelf.rows(family: model.loraFamily?.id, includeNSFW: model.civitai.includeNSFW).isEmpty
+        !model.shelf.rows(family: model.loraFamily?.id).isEmpty
     }
 
     private var importButton: some View {
@@ -533,11 +533,6 @@ private struct CivitaiSourceSection: View {
     @Binding var message: String?
 
     @State private var preview: NSImage?
-    @State private var previewRevealed = false
-
-    private var blurred: Bool {
-        CivitaiPreviewRule.isNSFW(level: source.previewNSFWLevel) && !previewRevealed
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MCSpacing.regular) {
@@ -549,20 +544,11 @@ private struct CivitaiSourceSection: View {
                 }
             }
             if let preview {
-                ZStack {
-                    Image(nsImage: preview)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 180, maxHeight: 180)
-                        .blur(radius: blurred ? 20 : 0)
-                    if blurred {
-                        Button("Show preview") {
-                            previewRevealed = true
-                        }
-                        .controlSize(.small)
-                    }
-                }
-                .accessibilityLabel(blurred ? "Hidden NSFW preview" : "Preview")
+                Image(nsImage: preview)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 180, maxHeight: 180)
+                    .accessibilityLabel("Preview")
             }
             if let url = URL(string: source.pageURL) {
                 Link("View on Civitai", destination: url)
@@ -600,7 +586,7 @@ private struct CivitaiSourceSection: View {
     }
 
     private func loadPreview() async -> NSImage? {
-        guard let path = source.previewRelativePath else { return nil }
+        guard CivitaiPreviewRule.shows(level: source.previewContentLevel), let path = source.previewRelativePath else { return nil }
         return NSImage(contentsOf: await model.loraPreviewURL(relativePath: path))
     }
 

@@ -85,7 +85,7 @@ extension ChatModel {
                 working = retrying(context, reason: "not valid JSON")
                 continue
             }
-            switch PlanResolver.resolve(plan, context: context, alwaysOnCount: app.alwaysOnLoRACount) {
+            switch PlanResolver.resolve(plan, context: context) {
             case .say(let said):
                 await append(.agentText(said), collectionID: collectionID)
                 return
@@ -93,9 +93,7 @@ extension ChatModel {
                 await append(.question(ChatQuestion(text: asked, suggestions: suggestions)), collectionID: collectionID)
                 return
             case .generate(let generation):
-                if await queue(generation, collectionID: collectionID) {
-                    await postAdultNotice(request: text, collectionID: collectionID)
-                }
+                await queue(generation, collectionID: collectionID)
                 return
             case .proposeDownload(let proposal, let loras, let models, let without):
                 // The offer becomes a card (D60); the turn's request waits as its pending request (R28),
@@ -105,9 +103,7 @@ extension ChatModel {
                     referentImageID: turnReferentImageID, agentNote: turnAgentNote)
                 if card.items.isEmpty {
                     // Defensive: an option that was not a shelf entry carries no card, so the request still runs.
-                    if let without, await queue(without, collectionID: collectionID) {
-                        await postAdultNotice(request: text, collectionID: collectionID)
-                    }
+                    if let without { await queue(without, collectionID: collectionID) }
                 } else {
                     await append(.download(card), collectionID: collectionID)
                 }
@@ -195,10 +191,8 @@ extension ChatModel {
         return retry
     }
 
-    /// Queues the resolved generation, records the `.result` message and hands the job to the follower. Returns the
-    /// dropped-adult flag so the caller can post the D61 notice.
-    @discardableResult
-    private func queue(_ generation: ResolvedGeneration, collectionID: UUID) async -> Bool {
+    /// Queues the resolved generation, records the `.result` message and hands the job to the follower.
+    private func queue(_ generation: ResolvedGeneration, collectionID: UUID) async {
         do {
             let job = try await app.composer.enqueue(generation.draft, collectionID: collectionID)
             do {
@@ -210,7 +204,7 @@ extension ChatModel {
                 try Task.checkCancellation()
             } catch is CancellationError {
                 try? await app.executor.cancel(job.id)
-                return generation.droppedAdultLoRAs
+                return
             }
             // The finished image becomes the gallery's highlighted first tile through `prependImage` (R7); it does
             // not open large by itself.
@@ -228,7 +222,7 @@ extension ChatModel {
                 .error(ChatFailure(text: app.message(for: error), retryRequest: turnUserText)),
                 collectionID: collectionID)
         }
-        return generation.droppedAdultLoRAs
+        return
     }
 
     /// Chat needs the agent model and at least one image model it can use — installed, or offered for
