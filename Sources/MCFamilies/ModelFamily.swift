@@ -49,17 +49,6 @@ public struct GuidanceCapability: Sendable, Codable, Hashable {
     }
 }
 
-/// One Civitai base-model label (HLD §8.4) and the size variant it names, when it names one.
-public struct CivitaiBaseModel: Sendable, Codable, Hashable {
-    public let label: String
-    public let variant: String?
-
-    public init(label: String, variant: String? = nil) {
-        self.label = label
-        self.variant = variant
-    }
-}
-
 /// One verified model architecture (KTD10, D21). The UI is driven from these records only (R7, R8).
 public struct ModelFamily: Sendable, Codable, Hashable, Identifiable {
     public let id: String
@@ -83,16 +72,13 @@ public struct ModelFamily: Sendable, Codable, Hashable, Identifiable {
     /// Tensor-name, shape and block-count fingerprints for LoRA files (KTD4). A file matches the family
     /// when ANY alternative matches. `nil` or empty means the family accepts no LoRAs.
     public let loraFingerprints: [LoRAFingerprint]?
-    /// Civitai base-model labels this family answers to (KTD7). Empty means Browse never offers the family.
-    public let civitaiBaseModels: [CivitaiBaseModel]
 
     public init(
         id: String, displayName: String, architectures: [String], sizeGrid: SizeGrid,
         sizePresets: [ImageSize], defaultSize: ImageSize, steps: StepsCapability,
         guidance: GuidanceCapability?, supportsNegativePrompt: Bool,
         stepsAreFixed: Bool = false, requiresTrait: String? = nil,
-        loraFingerprints: [LoRAFingerprint]? = nil,
-        civitaiBaseModels: [CivitaiBaseModel] = []
+        loraFingerprints: [LoRAFingerprint]? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -106,7 +92,6 @@ public struct ModelFamily: Sendable, Codable, Hashable, Identifiable {
         self.supportsNegativePrompt = supportsNegativePrompt
         self.requiresTrait = requiresTrait
         self.loraFingerprints = loraFingerprints
-        self.civitaiBaseModels = civitaiBaseModels
     }
 
     /// `true` when at least one LoRA fingerprint exists. A family without one accepts no LoRAs.
@@ -114,11 +99,11 @@ public struct ModelFamily: Sendable, Codable, Hashable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, displayName, architectures, sizeGrid, sizePresets, defaultSize, steps
-        case stepsAreFixed, guidance, supportsNegativePrompt, requiresTrait, loraFingerprints, civitaiBaseModels
+        case stepsAreFixed, guidance, supportsNegativePrompt, requiresTrait, loraFingerprints
     }
 
-    /// `stepsAreFixed`, `requiresTrait` and `civitaiBaseModels` are optional in the JSON; absent means `false`,
-    /// `nil` and `[]`, so records written before they existed decode unchanged.
+    /// `stepsAreFixed` and `requiresTrait` are optional in the JSON; absent means `false` and `nil`, so records written
+    /// before they existed decode unchanged.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -133,8 +118,7 @@ public struct ModelFamily: Sendable, Codable, Hashable, Identifiable {
             supportsNegativePrompt: try container.decode(Bool.self, forKey: .supportsNegativePrompt),
             stepsAreFixed: try container.decodeIfPresent(Bool.self, forKey: .stepsAreFixed) ?? false,
             requiresTrait: try container.decodeIfPresent(String.self, forKey: .requiresTrait),
-            loraFingerprints: try container.decodeIfPresent([LoRAFingerprint].self, forKey: .loraFingerprints),
-            civitaiBaseModels: try container.decodeIfPresent([CivitaiBaseModel].self, forKey: .civitaiBaseModels) ?? [])
+            loraFingerprints: try container.decodeIfPresent([LoRAFingerprint].self, forKey: .loraFingerprints))
     }
 }
 
