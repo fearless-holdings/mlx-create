@@ -141,7 +141,12 @@ struct LoRAExecutorTests {
         #expect(try await harness.store.loraRecord(id: hidden.id) == nil)
         let failed = try #require(try await harness.store.jobs(status: .failed).first)
         #expect(failed.id == job.id)
-        #expect(failed.failure?.message.contains("Legacy Hidden") == true)
+        #expect(
+            failed.failure
+                == JobFailure(
+                    message:
+                        "LoRA \"Legacy Hidden\" is no longer in your LoRA library. Import it again, then press Try Again.",
+                    detail: nil, retryable: true))
         #expect(harness.requests(to: "v1/images/generations").isEmpty)
         #expect(FileManager.default.fileExists(atPath: file.path))
 
