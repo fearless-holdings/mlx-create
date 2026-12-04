@@ -2,17 +2,17 @@ import SwiftUI
 
 /// A status line: a coloured symbol and primary text (V02). The colour is on the symbol only, so the text keeps
 /// full contrast in light, dark and Increase Contrast.
-struct MCStatusText: View {
-    enum Kind { case critical, warning, success }
+public struct MCStatusText: View {
+    public enum Kind { case critical, warning, success }
     let kind: Kind
     let text: String
 
-    init(_ kind: Kind, _ text: String) {
+    public init(_ kind: Kind, _ text: String) {
         self.kind = kind
         self.text = text
     }
 
-    var body: some View {
+    public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: MCSpacing.tight) {
             Image(systemName: symbol)
                 .foregroundStyle(tone)
