@@ -11,10 +11,17 @@ enum CanvasDrop {
         guard let first = fileProviders.first else { return false }
         let extra = fileProviders.count > 1 ? "Only the first file was used." : nil
         Task {
-            let url = await LoRADrop.fileURL(of: first)
+            let url = await fileURL(of: first)
             await model.restoreFromDroppedImage(url: url, extraNote: extra)
         }
         return true
+    }
+
+    /// The file URL a drag item carries, or nil when it carries none.
+    static func fileURL(of provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+        }
     }
 }
 

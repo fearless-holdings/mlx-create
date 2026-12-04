@@ -34,7 +34,11 @@ public enum EngineError: Error, Equatable, Sendable {
     /// The chat reply hit its token limit (`finish_reason: "length"`), so the text is cut off.
     case chatOutputTruncated
 
-    public var userMessage: String {
+    /// The plain-language message in the core's words. ``userMessage(_:)`` takes an edition's words.
+    public var userMessage: String { userMessage(.standard) }
+
+    /// The plain-language message, naming LoRAs with `terms`.
+    public func userMessage(_ terms: LoRATerms) -> String {
         switch self {
         case .unauthorized: "The image engine rejected its access key. Restart the engine and try again."
         case .outOfMemory: OutOfMemoryFailure.message
@@ -46,7 +50,7 @@ public enum EngineError: Error, Equatable, Sendable {
         case .enhancerBadRequest: "The prompt enhancer rejected the request."
         case .noModel: "No model is loaded to generate with. Load a model first."
         case .badRequest: "The image engine rejected the request."
-        case .loraRejected: "The image engine could not use a style with this model. Remove or replace it and try again."
+        case .loraRejected: "The image engine could not use a \(terms.one) with this model. Remove or replace it and try again."
         case .engineFailure: "The image engine failed to generate the image."
         case .connectionLost: "Lost the connection to the image engine."
         case .streamEndedWithoutComplete: "The image engine stopped before the image finished."

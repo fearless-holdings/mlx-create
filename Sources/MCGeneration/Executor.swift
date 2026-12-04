@@ -22,6 +22,8 @@ public actor JobExecutor {
     private let crashKind: @Sendable () async -> EngineCrash?
     let engineVersion: String?
     private var rng = SystemRandomNumberGenerator()
+    /// The words a stored failure names LoRAs with (D69). The app sets the edition's words before the queue drains.
+    private var loraTerms = LoRATerms.standard
     var currentJobID: UUID?
     /// Held by an Enhance lease (KTD5). While it is set, `drain` claims no job and model switches wait for its release.
     var enhancerLeaseHeld = false
@@ -122,7 +124,8 @@ public actor JobExecutor {
             } catch {
                 // A store failure mid-run would leave the job `running` until relaunch, so record it as failed first.
                 if !(error is CancellationError) {
-                    _ = try? await transition(job.id, from: [.running], to: .failed, failure: FailureMapping.failure(for: error))
+                    _ = try? await transition(
+                        job.id, from: [.running], to: .failed, failure: FailureMapping.failure(for: error, terms: loraTerms))
                 }
                 throw error
             }
@@ -346,24 +349,31 @@ public actor JobExecutor {
     }
 
     /// The file a frozen LoRA entry names, checked against the library row it came from (KTD6, R17). A missing file is
-    /// retryable. A file whose size no longer matches the imported size is not, because re-importing cannot restore it.
-    /// Only the recorded size is compared, so no file is hashed when a job starts.
+    /// retryable. When the scan deleted and recreated that row after the exact file came back, the row at the frozen path
+    /// with the frozen SHA-256 is the recovery. A file whose bytes no longer match is not retryable.
     private func loraFile(for entry: LoRAStackEntry, modelID: String) async throws -> URL {
         guard let file = LibraryPaths.loraURL(relativePath: entry.relativePath, modelsRoot: modelsRoot),
-            let record = try await store.loraRecord(id: entry.id),
-            record.relativePath == entry.relativePath,
             FileManager.default.fileExists(atPath: file.path)
         else { throw ExecutorError.loraMissing(name: entry.name, modelID: modelID) }
-        let size = Self.onDiskSize(file)
-        guard record.sha256 == entry.sha256, size == record.sizeBytes else {
+        let record: LoRARecord
+        if let byID = try await store.loraRecord(id: entry.id) {
+            guard byID.relativePath == entry.relativePath else {
+                throw ExecutorError.loraMissing(name: entry.name, modelID: modelID)
+            }
+            record = byID
+        } else {
+            guard let atPath = try await store.loraRecord(relativePath: entry.relativePath) else {
+                throw ExecutorError.loraMissing(name: entry.name, modelID: modelID)
+            }
+            guard atPath.sha256 == entry.sha256 else {
+                throw ExecutorError.loraChanged(name: entry.name, modelID: modelID)
+            }
+            record = atPath
+        }
+        guard record.sha256 == entry.sha256, await store.loraFileContentMatches(record, sha256: entry.sha256) else {
             throw ExecutorError.loraChanged(name: entry.name, modelID: modelID)
         }
         return file
-    }
-
-    /// The size of the file at `url`, or nil when it cannot be read. Only the size is read, never the contents.
-    private static func onDiskSize(_ url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
     }
 
     /// Makes the job's model resident before its stream starts, unless the job was cancelled first. It uses `switchModel`,
@@ -377,6 +387,11 @@ public actor JobExecutor {
     private func setStatus(_ jobID: UUID, _ status: JobStatus, failure: JobFailure? = nil) async throws {
         try await store.setJobStatus(jobID, status, failure: failure)
         hub.send(.jobChanged(jobID: jobID))
+    }
+
+    /// Sets the words stored failures name LoRAs with (D69).
+    public func setLoRATerms(_ terms: LoRATerms) {
+        loraTerms = terms
     }
 
     /// Writes a job's status only while it is still one of `allowed`, and announces the change when it happens.
@@ -397,9 +412,9 @@ public actor JobExecutor {
     /// keeps its own mapping.
     private func jobFailure(for error: Error, request: JobRequest) async -> JobFailure {
         if Self.isConnectionLoss(error), let crash = await awaitCrash() {
-            return FailureMapping.failure(for: crash)
+            return FailureMapping.failure(for: crash, terms: loraTerms)
         }
-        return FailureMapping.failure(for: error, request: request)
+        return FailureMapping.failure(for: error, request: request, terms: loraTerms)
     }
 
     /// The supervisor publishes its crash shortly after the connection drops, so this polls briefly for it.

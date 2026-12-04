@@ -28,11 +28,11 @@ private struct FixtureFailure: Error {
 /// Writes a header-only safetensors file with the given tensor names. Each tensor takes the shape its bundled fingerprint's
 /// dimension hint expects (see `loraShape`), so the registry accepts the file. `tag` lands in `__metadata__`, so files with
 /// the same keys still differ in content and hash.
-func writeSafetensors(at url: URL, tensors: [String], tag: String) throws {
+func writeSafetensors(at url: URL, tensors: [String], tag: String, inputWidth: Int? = nil) throws {
     var header: [String: Any] = ["__metadata__": ["tag": tag]]
     var offset = 0
     for name in tensors {
-        let shape = loraShape(of: name)
+        let shape = loraShape(of: name, inputWidth: inputWidth)
         // F16: two bytes per element.
         let size = shape.reduce(1, *) * 2
         header[name] = ["dtype": "F16", "shape": shape, "data_offsets": [offset, offset + size]]
@@ -48,8 +48,9 @@ func writeSafetensors(at url: URL, tensors: [String], tag: String) throws {
 
 /// The lora_A shape a bundled fingerprint expects: rank 4 by input width. Krea's attention takes 6144 (`attn.wq`); FLUX.2
 /// klein's image attention takes 3072 (`img_attn.qkv`). Rank 4 keeps a whole Krea LoRA near 1.4 MB.
-private func loraShape(of tensor: String) -> [Int] {
-    tensor.contains(".attn.wq") ? [4, 6144] : [4, 3072]
+private func loraShape(of tensor: String, inputWidth: Int?) -> [Int] {
+    if let inputWidth { return [4, inputWidth] }
+    return tensor.contains(".attn.wq") ? [4, 6144] : [4, 3072]
 }
 
 /// Starts the model and reads the installed models. Pass `paused` when the test queues jobs and must see them stay queued:
@@ -123,6 +124,24 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         #expect(model.loraStack.map(\.isUsed) == [true, true, false])
     }
 
+    @Test func aLoRAForTheOtherSizeVariantIsGreyedAndLeftOutOfTheJob() async throws {
+        let harness = try await AppHarness.make(models: [(fluxModel, "flux2-klein-4b")])
+        let model = await readyModel(harness, paused: true)
+        model.selectedModelID = fluxModel
+        let file = harness.root.appending(path: "Models/LoRAs/Ink.safetensors")
+        try writeSafetensors(at: file, tensors: LoRALayout.flux.tensorNames, tag: "nine-b", inputWidth: 4096)
+        await model.refreshLoRALibrary()
+        let ink = try #require(model.loraLibrary.first)
+
+        #expect(ink.fitsSelectedModel == false)
+        #expect(model.addToLoRAStack(id: ink.id))
+        #expect(model.loraStack.map(\.fit) == [.doesNotFit(selectedModelName: "FLUX.2 klein")])
+        model.prompt = "a fox"
+        await model.generate()
+        let job = try #require(try await harness.store.jobs(status: .queued).first)
+        #expect(job.request.loras == nil)
+    }
+
     @Test func loraForAFamilyWithNoInstalledModelNeedsThatModelInstalled() async throws {
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)
@@ -158,17 +177,22 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         #expect(model.loraStack.allSatisfy { $0.weight == 1.0 && $0.isEnabled })
     }
 
-    @Test func reuseAfterDeleteLeavesTheLoRAOutAndNamesIt() async throws {
+    @Test func reuseAfterTheFileLeavesTheFolderLeavesTheLoRAOutAndNamesIt() async throws {
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)
-        let pixel = try await importLoRA(harness, .krea, name: "Pixel Art")
+        let file = harness.root.appending(path: "Models/LoRAs/Pixel Art.safetensors")
+        try writeSafetensors(at: file, tensors: LoRALayout.krea.tensorNames, tag: "pixel")
+        await model.refreshLoRALibrary()
+        let pixel = try #require(model.loraLibrary.first)
+        let sha = try #require(try await harness.store.loraRecord(id: pixel.id)).sha256
         let image = try await saveLoRAImage(
             harness, prompt: "a fox in snow",
-            loras: [ImageLoRA(name: "Pixel Art", sha256: pixel.sha256, weight: 0.8)])
+            loras: [ImageLoRA(name: "Pixel Art", sha256: sha, weight: 0.8)])
         model.addToLoRAStack(id: pixel.id)
 
-        let result = await model.deleteLoRA(id: pixel.id)
-        #expect(result == .deleted(imagesUsingIt: 1))
+        try FileManager.default.removeItem(at: file)
+        await model.refreshLoRALibrary()
+        #expect(model.loraLibrary.isEmpty)
         #expect(model.loraStack.isEmpty)
 
         model.prompt = "something else"
@@ -186,7 +210,8 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
             harness, prompt: "a fox in snow",
             loras: [ImageLoRA(name: "Pixel Art", sha256: pixel.sha256, weight: 0.6)])
 
-        await model.renameLoRA(id: pixel.id, to: "Grain")
+        try await harness.store.renameLoRA(id: pixel.id, name: "Grain")
+        await model.refreshLoRALibrary()
         model.reuseSettings(of: image)
 
         #expect(model.loraStack.map(\.name) == ["Grain"])
@@ -198,7 +223,8 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)
         let lora = try await importLoRA(harness, .krea, name: "Watercolour")
-        await model.updateLoRA(id: lora.id, triggerWords: ["wtrclr"], notes: nil)
+        try await harness.store.updateLoRA(id: lora.id, triggerWords: ["wtrclr"], notes: nil)
+        await model.refreshLoRALibrary()
         model.addToLoRAStack(id: lora.id)
         model.prompt = "a lighthouse at dusk"
         #expect(model.loraStack.first?.missingTriggerHint == true)
@@ -215,7 +241,8 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)
         let lora = try await importLoRA(harness, .krea, name: "Watercolour")
-        await model.updateLoRA(id: lora.id, triggerWords: ["wtrclr"], notes: nil)
+        try await harness.store.updateLoRA(id: lora.id, triggerWords: ["wtrclr"], notes: nil)
+        await model.refreshLoRALibrary()
         model.addToLoRAStack(id: lora.id)
 
         model.prompt = "wtrclrs"
@@ -251,23 +278,6 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         model.loraMemoryTier = MemoryTier(physicalMemoryBytes: 16 * gib)
         model.setLoRAEnabled(id: records[4].id, false)
         #expect(!model.loraMemoryHint)
-    }
-
-    @Test func deleteIsRefusedWhileAQueuedJobHoldsTheLoRAAndTheStackRowStays() async throws {
-        let harness = try await AppHarness.make()
-        let model = await readyModel(harness, paused: true)
-        let pixel = try await importLoRA(harness, .krea, name: "Pixel Art")
-        model.addToLoRAStack(id: pixel.id)
-        model.prompt = "a fox"
-        await model.generate()
-
-        let result = await model.deleteLoRA(id: pixel.id)
-        guard case .refused = result else {
-            Issue.record("expected the delete to be refused, got \(result)")
-            return
-        }
-        #expect(model.loraStack.map(\.id) == [pixel.id])
-        #expect(model.loraLibrary.map(\.id) == [pixel.id])
     }
 
     @Test func aStackedLoRAWhoseFileIsGoneHasTheFileMissingStateAndGenerateRefusesBeforeQueueing() async throws {
@@ -308,42 +318,6 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         model.setLoRAWideRange(id: pixel.id, false)
         #expect(model.loraStack.first?.weight == -2)
         #expect(model.loraStack.first?.wideRange == false)
-    }
-
-    @Test func importReportsAddedDuplicatesAndRefusedFilesInOneSummary() async throws {
-        let harness = try await AppHarness.make()
-        let model = await readyModel(harness)
-        let good = harness.root.appending(path: "incoming/Pixel.safetensors")
-        try writeSafetensors(at: good, tensors: LoRALayout.krea.tensorNames, tag: "pixel")
-        let copy = harness.root.appending(path: "copies/Pixel copy.safetensors")
-        try writeSafetensors(at: copy, tensors: LoRALayout.krea.tensorNames, tag: "pixel")
-        let unrelated = harness.root.appending(path: "incoming/Odd.safetensors")
-        try writeSafetensors(at: unrelated, tensors: ["unrelated.weight"], tag: "odd")
-        let notes = harness.root.appending(path: "incoming/notes.txt")
-        try Data("not a LoRA".utf8).write(to: notes)
-
-        let summary = await model.importLoRAs(urls: [good, unrelated, copy, notes])
-
-        #expect(summary.added == ["Pixel"])
-        #expect(summary.duplicates == ["Pixel"])
-        #expect(summary.refused.map(\.file) == ["Odd.safetensors", "notes.txt"])
-        #expect(model.loraImportSummary == summary)
-        #expect(model.loraImportProgress == nil)
-        #expect(model.loraLibrary.map(\.name) == ["Pixel"])
-    }
-
-    @Test func secondImportWhileAnImportIsRunningLeavesTheFirstProgressAlone() async throws {
-        let harness = try await AppHarness.make()
-        let model = await readyModel(harness)
-        let running = LoRAImportProgress(currentFile: "Busy.safetensors", index: 1, total: 3, fraction: 0.4)
-        model.loraImportProgress = running
-
-        let summary = await model.importLoRAs(urls: [harness.root.appending(path: "incoming/Other.safetensors")])
-
-        #expect(summary == LoRAImportSummary())
-        #expect(model.loraImportProgress == running)
-        #expect(model.loraImportSummary == nil)
-        #expect(model.loraNotice != nil)
     }
 
     @Test func movingARowReordersTheStackAndStopsAtTheEnds() async throws {

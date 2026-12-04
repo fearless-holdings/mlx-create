@@ -1,5 +1,6 @@
 import Foundation
 import MCEngine
+import MCFamilies
 import MCGeneration
 import Testing
 
@@ -50,6 +51,63 @@ struct LoRAExecutorTests {
         try await harness.queue.retry(job.id)
         try await harness.executor.drain()
         #expect(try await harness.store.savedImageCount(jobID: job.id) == 1)
+    }
+
+    @Test func aSameSizeReplacementOfAScannedLoRAFailsNonRetryablyBeforeTheEngineIsAsked() async throws {
+        let harness = try await Harness.make(script: Self.fakeImage)
+        let file = harness.modelsRoot.appending(path: "LoRAs/Ink.safetensors")
+        try Self.writeAlphaLoRA(file, fill: 31)
+        let scanned = try #require(try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry()).added.first)
+        let entry = LoRAStackEntry(
+            id: scanned.id, name: scanned.name, sha256: scanned.sha256, weight: 0.8, relativePath: scanned.relativePath)
+        _ = try await harness.enqueue(batch: 1, loras: [entry])
+        try Self.writeAlphaLoRA(file, fill: 32)
+        let reconciled = try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry())
+
+        try await harness.executor.drain()
+
+        let failed = try #require(try await harness.store.jobs(status: .failed).first)
+        let failure = try #require(failed.failure)
+        #expect(failure.message.contains("Ink"))
+        #expect(!failure.message.contains(kreaModel))
+        #expect(failure.retryable == false)
+        #expect(harness.requests(to: "v1/images/generations").isEmpty)
+
+        let replacement = try #require(reconciled.added.first)
+        #expect(reconciled.removedIDs == [scanned.id])
+        #expect(replacement.sha256 != scanned.sha256)
+    }
+
+    @Test func retrySucceedsWhenTheScanRecreatesARowForTheExactRestoredLoRA() async throws {
+        let harness = try await Harness.make(script: Self.fakeImage)
+        let file = harness.modelsRoot.appending(path: "LoRAs/Ink.safetensors")
+        let bytes = Self.alphaLoRAData(fill: 33)
+        try Self.writeAlphaLoRA(file, bytes: bytes)
+        let scanned = try #require(try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry()).added.first)
+        let entry = LoRAStackEntry(
+            id: scanned.id, name: scanned.name, sha256: scanned.sha256, weight: 0.8, relativePath: scanned.relativePath)
+        let job = try await harness.enqueue(batch: 1, loras: [entry])
+        try FileManager.default.removeItem(at: file)
+        _ = try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry())
+
+        try await harness.executor.drain()
+
+        let failed = try #require(try await harness.store.jobs(status: .failed).first)
+        #expect(failed.id == job.id)
+        #expect(failed.failure?.retryable == true)
+        #expect(harness.requests(to: "v1/images/generations").isEmpty)
+
+        try Self.writeAlphaLoRA(file, bytes: bytes)
+        let restoredScan = try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry())
+        let restored = try #require(restoredScan.added.first)
+        #expect(restored.id != scanned.id)
+        #expect(restored.sha256 == scanned.sha256)
+        #expect(restored.relativePath == scanned.relativePath)
+        try await harness.queue.retry(job.id)
+        try await harness.executor.drain()
+
+        #expect(try await harness.store.savedImageCount(jobID: job.id) == 1)
+        #expect(harness.requests(to: "v1/images/generations").count == 1)
     }
 
     @Test func engineRejectingALoRANamesTheLoRAWithoutTheModelAndIsNotRetryable() async throws {
@@ -152,6 +210,56 @@ struct LoRAExecutorTests {
             libraryRoot: harness.modelsRoot.deletingLastPathComponent(), modelsRoot: harness.modelsRoot)
         #expect(try await reopened.loras().isEmpty)
         #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// A minimal safetensors file matching the alpha test family's fingerprint.
+    private static func alphaLoRAData(fill: UInt8) -> Data {
+        let tensor = "lora_unet_double_0.img_attn.lora_down.weight"
+        let byteCount = 3072 * 4
+        let header: [String: Any] = [
+            tensor: [
+                "dtype": "F32",
+                "shape": [1, 3072],
+                "data_offsets": [0, byteCount],
+            ]
+        ]
+        let json = try! JSONSerialization.data(withJSONObject: header, options: [.sortedKeys])
+        var bytes = withUnsafeBytes(of: UInt64(json.count).littleEndian) { Data($0) }
+        bytes.append(json)
+        bytes.append(Data(repeating: fill, count: byteCount))
+        return bytes
+    }
+
+    private static func writeAlphaLoRA(_ url: URL, fill: UInt8) throws {
+        try writeAlphaLoRA(url, bytes: alphaLoRAData(fill: fill))
+    }
+
+    private static func writeAlphaLoRA(_ url: URL, bytes: Data) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url)
+    }
+
+    private static func alphaRegistry() -> FamilyRegistry {
+        FamilyRegistry(families: [
+            ModelFamily(
+                id: "alpha", displayName: "Alpha", architectures: ["alpha"],
+                sizeGrid: SizeGrid(multiple: 16, min: 256, max: 2048),
+                sizePresets: [ImageSize(width: 512, height: 512)],
+                defaultSize: ImageSize(width: 512, height: 512),
+                steps: StepsCapability(defaultSteps: 4, min: 1, max: 100),
+                guidance: nil, supportsNegativePrompt: false,
+                loraFingerprints: [
+                    LoRAFingerprint(
+                        tensorPatterns: [
+                            TensorNamePattern(kind: .prefix, text: "lora_unet_double_"),
+                            TensorNamePattern(kind: .suffix, text: ".lora_down.weight"),
+                        ],
+                        shapeHints: [
+                            LoRAShapeHint(
+                                pattern: TensorNamePattern(kind: .contains, text: "img_attn"), dimension: 1, size: 3072)
+                        ])
+                ])
+        ])
     }
 
 }

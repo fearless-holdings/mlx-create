@@ -202,19 +202,17 @@ public final class AppModel {
     /// The tier the LoRA memory hint reads. The app keeps the current tier; tests set another.
     var loraMemoryTier = MemoryTier.current
     /// A neutral one-line note about the stack, for example LoRAs a reuse left out.
-    var loraNotice: String?
-    var isLoRALibraryPresented = false
-    var loraImportProgress: LoRAImportProgress?
-    var loraImportSummary: LoRAImportSummary?
-    /// Set by `cancelLoRAImport()` and checked between files.
-    var loraImportCancelRequested = false
+    public var loraNotice: String?
+    public var isLoRALibraryPresented = false
+    /// Files in the LoRAs folder the last scan did not list, with the reason (D69). In memory only.
+    public internal(set) var loraUnlistedFiles: [LoRAUnlistedFile] = []
 
-    let store: LibraryStore
+    public let store: LibraryStore
     /// The Civitai Browse tab. It owns the Civitai client, downloader and Keychain, so downloads outlive the sheet.
     let civitai: CivitaiBrowseModel
     let client: EngineClient
     private let gate: EngineGate
-    let registry: FamilyRegistry
+    public let registry: FamilyRegistry
     private let states: AsyncStream<EngineState>
     private let supervisor: EngineSupervisor?
     let defaults: UserDefaults
@@ -233,7 +231,7 @@ public final class AppModel {
     let queue: JobQueue
     let executor: JobExecutor
     let composer: GenerationComposer
-    private let libraryPaths: LibraryPaths
+    let libraryPaths: LibraryPaths
     var galleryLoaded = false
     /// Bumped whenever what the gallery shows changes: a page, a prepended image, a move or a collection switch. It is
     /// never reset, so a read that started earlier can never match a later value. See `reloadGallery`.
@@ -510,6 +508,10 @@ public final class AppModel {
             lastError = message(for: error)
         }
         queueRecovered = true
+        // The edition's LoRA folder rules and words apply before the first scan and the first drained job (D69).
+        await store.setLoRAFolderOptions(extensions.loras.folderOptions)
+        await executor.setLoRATerms(loraTerms)
+        await refreshLoRALibrary()
         let events = executor.events
         tasks = [
             Task { for await state in self.states { await self.apply(state) } },

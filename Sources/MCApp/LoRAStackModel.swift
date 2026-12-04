@@ -1,4 +1,5 @@
 import Foundation
+import MCEngine
 import MCFamilies
 
 /// One row of the generation panel's LoRA stack, derived from the stack state, the library and the selected model (R9-R13).
@@ -53,14 +54,14 @@ public enum LoRAFit: Equatable, Sendable {
     /// The LoRA's file is gone from the library folder. No model switch makes it usable, so this outranks the fit (R17).
     case fileMissing
 
-    /// The plain reason a greyed row shows, or nil when the LoRA fits.
-    public var reason: String? {
+    /// The plain reason a greyed row shows, naming LoRAs with `terms`, or nil when the LoRA fits.
+    public func reason(_ terms: LoRATerms) -> String? {
         switch self {
         case .fits: nil
         case .doesNotFit(let name): "doesn't fit \(name)"
         case .needsModelInstalled(let familyName): "needs \(familyName) installed"
-        case .modelTakesNoLoRAs: "this model takes no styles"
-        case .fileMissing: "file missing from the styles library: re-import or remove it"
+        case .modelTakesNoLoRAs: "this model takes no \(terms.many)"
+        case .fileMissing: "file missing from \(terms.place): put it back or remove it"
         }
     }
 }
@@ -74,15 +75,20 @@ public struct LoRALibraryItem: Identifiable, Equatable, Sendable {
     public var sizeBytes: Int64
     public var triggerWords: [String]
     public var notes: String?
-    /// The file is gone from disk, so the LoRA cannot be used until it is re-imported or deleted.
+    /// The file is gone from disk, so the LoRA cannot be used until the file is back.
     public var fileMissing: Bool
     /// The LoRA fits the selected model.
     public var fitsSelectedModel: Bool
     public var inStack: Bool
+    /// Where the file is, relative to the Models root: `LoRAs/…`.
+    public var relativePath: String
+    /// Whether the LoRAs-folder scan created the entry (D69), rather than an import.
+    public var isScanned: Bool
 
     public init(
         id: String, name: String, familyName: String, familyID: String, sizeBytes: Int64, triggerWords: [String],
-        notes: String?, fileMissing: Bool, fitsSelectedModel: Bool, inStack: Bool
+        notes: String?, fileMissing: Bool, fitsSelectedModel: Bool, inStack: Bool, relativePath: String = "",
+        isScanned: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -94,57 +100,9 @@ public struct LoRALibraryItem: Identifiable, Equatable, Sendable {
         self.fileMissing = fileMissing
         self.fitsSelectedModel = fitsSelectedModel
         self.inStack = inStack
+        self.relativePath = relativePath
+        self.isScanned = isScanned
     }
-}
-
-/// Progress of a multi-file import: the file being copied, its position, and its own copy fraction.
-public struct LoRAImportProgress: Equatable, Sendable {
-    public var currentFile: String
-    /// One-based position of `currentFile` in the import.
-    public var index: Int
-    public var total: Int
-    public var fraction: Double
-
-    public init(currentFile: String, index: Int, total: Int, fraction: Double) {
-        self.currentFile = currentFile
-        self.index = index
-        self.total = total
-        self.fraction = fraction
-    }
-}
-
-/// A file an import did not add, with the plain reason it was refused.
-public struct LoRARefusal: Equatable, Sendable {
-    public var file: String
-    public var reason: String
-
-    public init(file: String, reason: String) {
-        self.file = file
-        self.reason = reason
-    }
-}
-
-/// What a multi-file import did: names added, names already installed, and files refused.
-public struct LoRAImportSummary: Equatable, Sendable {
-    public var added: [String] = []
-    /// Names of the installed LoRAs that a file duplicated. Those LoRAs are unchanged.
-    public var duplicates: [String] = []
-    public var refused: [LoRARefusal] = []
-
-    public init(added: [String] = [], duplicates: [String] = [], refused: [LoRARefusal] = []) {
-        self.added = added
-        self.duplicates = duplicates
-        self.refused = refused
-    }
-}
-
-/// The outcome of deleting a LoRA from the library.
-public enum LoRADeleteResult: Equatable, Sendable {
-    /// The LoRA and its file are gone. `imagesUsingIt` saved images still name it in their settings.
-    case deleted(imagesUsingIt: Int)
-    /// A queued, running, paused or retryable job uses the LoRA, so nothing was deleted.
-    case refused(message: String)
-    case failed(message: String)
 }
 
 /// One LoRA in the stack, in stack order. This is the only stored stack state: rows are derived from it.
@@ -177,10 +135,11 @@ enum LoRAStackRules {
         return min(max(weight, bounds.lowerBound), bounds.upperBound)
     }
 
-    /// The fit of a LoRA of `loraFamilyID` against the selected model's family. `selected` is nil when no selectable
-    /// model is chosen, and a family that accepts no LoRAs gives `modelTakesNoLoRAs`.
+    /// The fit of a LoRA against the selected model's family and size variant. `selected` is nil when no selectable
+    /// model is chosen, and a family that accepts no LoRAs gives `modelTakesNoLoRAs`. A missing variant never gates.
     static func fit(
-        loraFamilyID: String, loraFamilyName: String, selected: ModelFamily?, installedFamilyIDs: Set<String>
+        loraFamilyID: String, loraFamilyName: String, loraVariant: String?, selected: ModelFamily?, modelVariant: String?,
+        installedFamilyIDs: Set<String>
     ) -> LoRAFit {
         guard let selected else {
             if !installedFamilyIDs.contains(loraFamilyID) {
@@ -190,7 +149,8 @@ enum LoRAStackRules {
         }
         guard selected.acceptsLoRAs else { return .modelTakesNoLoRAs }
         if selected.id == loraFamilyID {
-            return .fits
+            return variantFits(loraVariant: loraVariant, modelVariant: modelVariant)
+                ? .fits : .doesNotFit(selectedModelName: selected.displayName)
         }
         if !installedFamilyIDs.contains(loraFamilyID) {
             return .needsModelInstalled(familyName: loraFamilyName)

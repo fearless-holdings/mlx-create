@@ -4,10 +4,10 @@ Implements the core part of HLD D34 and the LoRA folder scan of D69, with the pl
 
 ## Data and files
 
-- Table `lora` (migration `v4-lora`, `LoRARecord`): id, name, family, `sha256` (unique), `relative_path`, size, trigger words, notes, created. Migration `v5-lora-source` adds a nullable `variant` and the `lora_source` table, which only the pro edition reads or writes. Migration `v15-lora-origin` adds `lora.origin TEXT`: NULL means imported or legacy, `'scan'` means the folder scan created the row (D69). Every migration stays registered in the core and is never edited.
+- Table `lora` (migration `v4-lora`, `LoRARecord`): id, name, family, `sha256` (unique), `relative_path`, size, trigger words, notes, created. Migration `v5-lora-source` adds a nullable `variant` and the `lora_source` table, which only the pro edition reads or writes. Migration `v15-lora-origin` adds `lora.origin TEXT`: NULL means imported or legacy, `'scan'` means the folder scan created the row (D69). Migration `v16-lora-file-revision` adds `lora.file_revision TEXT`, an opaque device/inode/size/change-time snapshot the scan stores for the file it hashed. Every migration stays registered in the core and is never edited.
 - Files live anywhere under `Models/LoRAs/`, outside `Weights`. Rows and jobs store the path relative to the Models root (D17). `LibraryStore` and `JobExecutor` both take `modelsRoot`. Files the pro edition imports use `Models/LoRAs/<family>/<sha10>-<slug>.safetensors`; scanned files keep the path the user chose.
 - `enqueueJob` validates each frozen LoRA (row, hash, file) inside its own write transaction, so a row that changes cannot slip between the check and the job.
-- **Sweep (both editions, D69).** At open the store removes `.partial` leftovers under `Models/LoRAs/`. It never deletes a `.safetensors` file, referenced or not: a file the user dropped there is the user's.
+- **Sweep (both editions, D69).** At open the store removes regular-file `.partial` leftovers under `Models/LoRAs/`. A `.partial` directory is the user's folder and is left alone. It never deletes a `.safetensors` file, referenced or not: a file the user dropped there is the user's.
 
 ## Folder scan (community, D69)
 
@@ -16,7 +16,7 @@ The community edition adds LoRAs only through the folder. There is no import, dr
 - **When.** At library open and from `refreshLoRALibrary`. There is no file watcher; the LoRA sheet's refresh and reopening the app pick up changes.
 - **What is read.** Every regular file under `Models/LoRAs/**` with the `.safetensors` extension. `.partial` files, non-regular files and other extensions are skipped. A file already named by any row's `relative_path`, hidden rows included, is skipped.
 - **Per new file.** Read the safetensors header (bounded, as for every LoRA), classify it by fingerprint (see Fit). An unmatched or ambiguous file is not listed; it may appear in an in-memory "not recognized" list with the reason, and nothing is written for it. A matching file is hashed. If a row with that SHA-256 already exists, that row wins and nothing is added; a hidden row is never un-hidden. Otherwise a row is inserted with the file name without its extension as the name (made unique), the relative path verbatim, the classified family and variant, `origin = 'scan'` and no trigger words.
-- **Vanished files.** A scan row whose file no longer exists is deleted on the next scan. Rows without `origin = 'scan'` are never deleted by the scan.
+- **Changed and vanished files.** A scan row whose file no longer exists is deleted on the next scan, as is one whose file revision no longer matches. Rows without `origin = 'scan'` are never deleted by the scan. A scan hashes a file whose revision changed. When the bytes still match the row's SHA-256 the scan refreshes that row's stored revision in place, so rewrites that keep the content intact do not churn the library or break frozen jobs; different bytes, including a same-size replacement, delete the row and list the file afresh.
 - **LoRA sheet.** One list with no tabs, a Show LoRAs Folder button and the copy "Add LoRAs by putting their .safetensors files in the LoRAs folder. MLX Create lists every file that fits a model it can run."
 
 ## Extension points (D69)
@@ -54,7 +54,8 @@ Known gap: keys outside the listed block runs (`img_in`, `txt_in`, time embeddin
 
 ## Errors
 
-- A missing file fails the job before the engine call, retryable, naming the LoRA.
+- A missing file fails the job before the engine call, retryable, naming the LoRA. If the scan removed the frozen row and later recreated it when the exact file returned at the same path, the executor accepts the new row by the frozen path and SHA-256, so Try Again recovers.
+- A file that no longer holds the frozen SHA-256 fails the job before the engine call, non-retryably. Scanned rows normally answer that check from the stored file revision; only a changed revision is hashed, so a same-size replacement is still caught.
 - Engine HTTP 400 containing `no modules matching` maps to a non-retryable message that names the LoRA and model.
 
 ## Verified against the real engine (v26.10.2, 2026-10-19)

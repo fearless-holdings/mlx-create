@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// The LoRA section of the generation panel (R5-R13): one compact row per stacked LoRA, the Add LoRA… button, and the
 /// neutral notices. Shown when the stack or library has entries, or when the selected model takes LoRAs, so that
-/// import stays reachable from an empty stack.
+/// the library stays reachable from an empty stack.
 struct LoRASection: View {
     @Bindable var model: AppModel
 
@@ -12,7 +12,7 @@ struct LoRASection: View {
             // A plain stack, not a grouped Form: the header and rows sit on the composer's leading edge with no
             // extra boxed fill around them (P01).
             VStack(alignment: .leading, spacing: MCSpacing.group) {
-                Text("Styles")
+                Text(model.loraTerms.titleMany)
                     .font(.mcSupporting)
                     .foregroundStyle(.secondary)
                 ForEach(model.loraStack) { row in
@@ -22,8 +22,8 @@ struct LoRASection: View {
                     Text("None of these will be used.")
                         .font(.mcSupporting)
                 }
-                if let progress = model.loraImportProgress {
-                    importProgress(progress)
+                if let status = model.extensions.loras.composerStatus {
+                    status()
                 }
                 if let notice = model.loraNotice {
                     Text(notice)
@@ -31,12 +31,12 @@ struct LoRASection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.loraMemoryHint {
-                    Text("Many styles use extra memory on this Mac.")
+                    Text("Many \(model.loraTerms.many) use extra memory on this Mac.")
                         .font(.mcSupporting)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.loraAddEnabled {
-                    Button("Add Style…") {
+                    Button("Add \(model.loraTerms.titleOne)…") {
                         model.isLoRALibraryPresented = true
                     }
                 }
@@ -44,22 +44,6 @@ struct LoRASection: View {
         }
     }
 
-    private func importProgress(_ progress: LoRAImportProgress) -> some View {
-        VStack(alignment: .leading, spacing: MCSpacing.tight) {
-            ProgressView(value: progress.fraction)
-            HStack {
-                Text("Importing \(progress.currentFile) (\(progress.index) of \(progress.total))")
-                    .font(.mcMetadata)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Button("Cancel") {
-                    model.cancelLoRAImport()
-                }
-                .buttonStyle(.link)
-            }
-        }
-    }
 }
 
 /// One stacked LoRA: a summary line (enable, name, weight, expand) with the reason it is greyed, and the expanded
@@ -109,7 +93,7 @@ struct LoRARowView: View {
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
             }
-            if let reason = row.fit.reason {
+            if let reason = row.fit.reason(model.loraTerms) {
                 row.fit == .fileMissing ? MCStatusText(.critical, reason) : MCStatusText(.warning, reason)
             }
         }
@@ -193,7 +177,7 @@ struct LoRARowView: View {
         if row.isEnabled {
             parts.append(row.weight == 0 ? "not used" : "weight \(Self.weightText(row.weight))")
         }
-        if let reason = row.fit.reason {
+        if let reason = row.fit.reason(model.loraTerms) {
             parts.append(reason)
         }
         return parts.joined(separator: ", ")
@@ -204,33 +188,17 @@ struct LoRARowView: View {
     }
 }
 
-/// Drop handling for `.safetensors` (and other) files. Non-LoRA files are passed to the model, which refuses them
-/// with a reason. The Library sheet is presented only when the import has refusals or duplicates, so clean adds stay
-/// silent.
-@MainActor
-enum LoRADrop {
-    static func handle(_ providers: [NSItemProvider], model: AppModel) -> Bool {
-        let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-        guard !fileProviders.isEmpty else { return false }
-        Task {
-            var urls: [URL] = []
-            for provider in fileProviders {
-                if let url = await Self.fileURL(of: provider) {
-                    urls.append(url)
-                }
-            }
-            guard !urls.isEmpty else { return }
-            let summary = await model.importLoRAs(urls: urls)
-            if !summary.refused.isEmpty || !summary.duplicates.isEmpty {
-                model.isLoRALibraryPresented = true
-            }
-        }
-        return true
-    }
+/// Accepts file drops only when the edition handles them (``LoRAHooks/fileDrop``). The core takes none (D69), so a drag
+/// over the composer or the LoRA sheet shows no drop target.
+struct LoRAFileDrop: ViewModifier {
+    let handler: (@MainActor ([NSItemProvider]) -> Bool)?
+    var isTargeted: Binding<Bool>?
 
-    static func fileURL(of provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+    func body(content: Content) -> some View {
+        if let handler {
+            content.onDrop(of: [.fileURL], isTargeted: isTargeted) { providers in handler(providers) }
+        } else {
+            content
         }
     }
 }

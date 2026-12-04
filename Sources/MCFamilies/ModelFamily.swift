@@ -298,3 +298,14 @@ extension FamilyRegistry {
         }
     }
 }
+
+extension ModelFamily {
+    /// The size variant an architecture string names: `flux2-klein-4b` gives `4b`. Nil when none is named. A LoRA's
+    /// fingerprint variant is compared against this to judge fit by size (KTD6).
+    public static func sizeVariant(forArchitecture architecture: String?) -> String? {
+        guard let last = architecture?.split(whereSeparator: { $0 == "-" || $0 == "_" }).last else { return nil }
+        let text = last.lowercased()
+        guard text.count > 1, text.hasSuffix("b"), text.dropLast().allSatisfy(\.isNumber) else { return nil }
+        return text
+    }
+}

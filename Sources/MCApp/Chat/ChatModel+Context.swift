@@ -1,6 +1,7 @@
 import Foundation
 import MCAgent
 import MCCatalog
+import MCFamilies
 import MCLibrary
 
 /// The `AgentContext` of one turn: the conversation's tail, the selectable models, the LoRAs the agent may name, the
@@ -90,7 +91,7 @@ extension ChatModel {
             models.compactMap { option in
                 guard option.family.id == family else { return nil }
                 let modelVariant = option.installedModel.flatMap {
-                    CivitaiBrowseRules.variant(forArchitecture: $0.architecture)
+                    ModelFamily.sizeVariant(forArchitecture: $0.architecture)
                 }
                 return LoRAStackRules.variantFits(loraVariant: variant, modelVariant: modelVariant)
                     ? option.key : nil

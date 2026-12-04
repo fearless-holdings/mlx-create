@@ -16,10 +16,7 @@ struct CivitaiSelection: Sendable {
 enum CivitaiBrowseRules {
     /// The size variant an architecture string names: `flux2-klein-4b` gives `4b`. Nil when none is named.
     static func variant(forArchitecture architecture: String?) -> String? {
-        guard let last = architecture?.split(whereSeparator: { $0 == "-" || $0 == "_" }).last else { return nil }
-        let text = last.lowercased()
-        guard text.count > 1, text.hasSuffix("b"), text.dropLast().allSatisfy(\.isNumber) else { return nil }
-        return text
+        ModelFamily.sizeVariant(forArchitecture: architecture)
     }
 
     /// Civitai base-model labels for a family. With a variant, only that size's labels and labels that name no size.

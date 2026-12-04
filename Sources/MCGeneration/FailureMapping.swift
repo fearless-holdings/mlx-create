@@ -14,14 +14,15 @@ public enum ExecutorError: Error, Equatable {
     case loraLimitExceeded(count: Int, limit: Int, modelID: String)
 }
 
-/// Maps an error from a generation attempt to the failure stored on a `failed` job (KTD6).
+/// Maps an error from a generation attempt to the failure stored on a `failed` job (KTD6). LoRAs are named with the
+/// edition's `terms` (D69); the core's words are the default.
 public enum FailureMapping {
-    public static func failure(for error: Error) -> JobFailure {
+    public static func failure(for error: Error, terms: LoRATerms = .standard) -> JobFailure {
         if let crash = error as? EngineCrash {
             return JobFailure(message: crash.message, detail: crash.detail, retryable: crash.kind.jobRetryable)
         }
         if let engine = error as? EngineError {
-            return JobFailure(message: engine.userMessage, detail: engineDetail(engine), retryable: retryable(engine))
+            return JobFailure(message: engine.userMessage(terms), detail: engineDetail(engine), retryable: retryable(engine))
         }
         if let local = error as? ExecutorError {
             switch local {
@@ -31,17 +32,18 @@ public enum FailureMapping {
                 return JobFailure(message: "This job uses a mode this version cannot generate yet.", detail: nil, retryable: false)
             case .loraMissing(let name, _):
                 return JobFailure(
-                    message: "The style \"\(name)\" is no longer in your library. Import it again, then press Try Again.",
+                    message:
+                        "The \(terms.one) \"\(name)\" is no longer in \(terms.place). \(terms.restoreAdvice), then press Try Again.",
                     detail: nil, retryable: true)
             case .loraChanged(let name, _):
                 return JobFailure(
                     message:
-                        "The style \"\(name)\" changed after it was imported. Remove it from the stack or import it again, then generate again.",
+                        "The \(terms.one) \"\(name)\" changed after it was added. Remove it from the stack, then generate again.",
                     detail: nil, retryable: false)
             case .loraLimitExceeded(let count, let limit, _):
                 return JobFailure(
                     message:
-                        "This job carries \(count) styles and a job can use at most \(limit). Remove some from the stack, then generate again.",
+                        "This job carries \(count) \(terms.many) and a job can use at most \(limit). Remove some from the stack, then generate again.",
                     detail: nil, retryable: false)
             }
         }
@@ -49,14 +51,14 @@ public enum FailureMapping {
     }
 
     /// The failure for a job's attempt. Where the engine rejected a LoRA, the message names the job's LoRAs.
-    public static func failure(for error: Error, request: JobRequest) -> JobFailure {
+    public static func failure(for error: Error, request: JobRequest, terms: LoRATerms = .standard) -> JobFailure {
         guard let engine = error as? EngineError, case .loraRejected = engine else {
-            return failure(for: error)
+            return failure(for: error, terms: terms)
         }
         let loras = request.loras ?? []
-        let named = loras.isEmpty ? "a style" : loras.map { "\"\($0.name)\"" }.joined(separator: ", ")
+        let named = loras.isEmpty ? "a \(terms.one)" : loras.map { "\"\($0.name)\"" }.joined(separator: ", ")
         return JobFailure(
-            message: "This model can't use \(named). Remove it from the style stack, then generate again.",
+            message: "This model can't use \(named). Remove it from the \(terms.one) stack, then generate again.",
             detail: engineDetail(engine),
             retryable: false)
     }

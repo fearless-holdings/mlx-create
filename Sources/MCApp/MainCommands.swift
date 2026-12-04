@@ -1,3 +1,4 @@
+import MCEngine
 import SwiftUI
 
 extension FocusedValues {
@@ -62,7 +63,7 @@ public struct MainCommands: Commands {
             Divider()
             Button("Models…") { model?.openBrowser() }
                 .disabled(model == nil)
-            Button("Styles…") { model?.isLoRALibraryPresented = true }
+            Button("\(model?.loraTerms.titleMany ?? LoRATerms.standard.titleMany)…") { model?.isLoRALibraryPresented = true }
                 .disabled(model == nil)
         }
     }

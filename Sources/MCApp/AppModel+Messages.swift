@@ -10,19 +10,21 @@ extension AppModel {
     }
 
     /// The text shown for an error: the user-facing copy the layer already wrote, or the framework's description.
-    func message(for error: Error) -> String {
+    public func message(for error: Error) -> String {
         switch error {
         case let crash as EngineCrash: crash.message
-        case let engine as EngineError: engine.userMessage
+        case let engine as EngineError: engine.userMessage(loraTerms)
         case GenerationError.emptyPrompt: "Type a prompt before generating."
         case GenerationError.modelUnavailable(let reason): reason
         case GenerationError.invalidBatchCount: "Batch count must be at least 1."
         case JobQueueError.notFailed: "Only failed jobs can be retried."
         case LibraryError.notQueued: "Only queued jobs can be moved."
         case LibraryError.loraUnavailable(let name):
-            "\"\(name)\" is missing from the library or its file is gone. Remove it from the stack or re-import it."
+            "\"\(name)\" is no longer in \(loraTerms.place). \(loraTerms.restoreAdvice), or remove it from the stack."
         case LoRAStackError.tooMany:
-            "A job can use up to \(GenerationComposer.engineLoRAMax) styles. Remove one to generate."
+            "A job can use up to \(GenerationComposer.engineLoRAMax) \(loraTerms.many). Remove one to generate."
+        case let error as LoRAImportError: error.message(loraTerms)
+        case let error as LoRADeleteError: error.message(loraTerms)
         case LibraryError.invalidName: "Enter a name for the collection."
         case LibraryError.duplicateCollectionName: "Another collection already has that name. Choose a different name."
         case LibraryError.defaultCollectionCannotBeDeleted: "The default collection cannot be deleted."
