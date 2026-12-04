@@ -54,7 +54,7 @@ extension ChatModel {
             // A thinking or still-queued turn waits on the edition's idle work: the status names it while it runs.
             switch phase {
             case .thinking:
-                publishStatus(app.maintenanceStatus.map { .maintenance($0) } ?? .thinking)
+                publishStatus(app.chatMaintenanceStatus.map { .maintenance($0) } ?? .thinking)
             case .generating:
                 await updateFollowing()
             default:
@@ -200,7 +200,7 @@ extension ChatModel {
         case .queued:
             let paused = await app.queue.isPauseRequested
             guard case .generating(jobID) = phase else { return }
-            publishStatus(app.maintenanceStatus.map { .maintenance($0) } ?? (paused ? .queuePaused : .waitingInQueue))
+            publishStatus(app.chatMaintenanceStatus.map { .maintenance($0) } ?? (paused ? .queuePaused : .waitingInQueue))
         case .paused:
             let paused = await app.queue.isPauseRequested
             guard case .generating(jobID) = phase else { return }

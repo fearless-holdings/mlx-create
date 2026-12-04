@@ -24,8 +24,10 @@ public struct GenerationHooks {
     public var runningEstimate: (@MainActor (Job) async -> Double?)?
     /// A short label beside a model in the model chip's list, for example its time per image.
     public var modelEstimate: (@MainActor (_ modelID: String) -> String?)?
-    /// What the queue header and Chat's status say while the executor's idle work runs. Absent: nothing changes.
+    /// What the queue header says while the executor's idle work runs. Absent: nothing changes.
     public var maintenanceStatus: String?
+    /// The longer sentence Chat's status line shows while the idle work runs. Absent: Chat shows ``maintenanceStatus``.
+    public var maintenanceDetail: String?
     /// Splits one gallery day into runs, each optionally under a header. Absent: every image stands alone in one flow.
     public var galleryGrouping: (@MainActor (GalleryDay) -> [GalleryRunSpec])?
     /// Caps the Chat result strip's thumbnails and supplies the chip after them. Absent: the strip shows every image.

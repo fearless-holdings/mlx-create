@@ -283,6 +283,15 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         #expect(model.loraStack.first?.missingTriggerHint == false)
     }
 
+    @Test func aMissingFileReasonUsesTheEditionsRestoreAdvice() {
+        #expect(LoRAFit.fileMissing.reason(.standard) == "file missing from the LoRAs folder: put it back or remove it")
+
+        let terms = LoRATerms(
+            one: "style", many: "styles", titleOne: "Style", titleMany: "Styles", place: "your library",
+            restoreAdvice: "Import it again")
+        #expect(LoRAFit.fileMissing.reason(terms) == "file missing from your library: import it again or remove it")
+    }
+
     @Test func memoryHintShowsOnlyAtFiveUsedLoRAsOnTheLowestTier() async throws {
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)

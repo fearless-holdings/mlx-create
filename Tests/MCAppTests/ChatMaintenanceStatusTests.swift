@@ -12,7 +12,8 @@ private let maintenancePlan =
     #"{"intent":"","text":"One fox coming up.","action":"generate","model":"m1","prompt":"a fox","size":"square","seed":"new","loras":[],"count":1}"#
 
 @MainActor @Suite struct ChatMaintenanceStatusTests {
-    private static let status = "Measuring this Mac's speed first."
+    private static let status = "Measuring…"
+    private static let detail = "Measuring this Mac's speed first. This happens once and takes about a minute."
 
     private func imageCalls(_ harness: AppHarness) -> Int {
         EngineStubProtocol.requests(harness.endpoint).filter { $0.path.hasPrefix("v1/images") }.count
@@ -22,6 +23,7 @@ private let maintenancePlan =
         var generation = GenerationHooks()
         generation.executor.idleWork = ProbeIdleWork(modelID: kreaModel)
         generation.maintenanceStatus = Self.status
+        generation.maintenanceDetail = Self.detail
         let harness = try await chatHarness(
             script: chatImageHeld, chat: { _, _ in heldPlanReply(maintenancePlan) }, generation: generation)
         try await eventually { harness.model.isMaintaining }
@@ -29,7 +31,8 @@ private let maintenancePlan =
 
         await chat.send(text: "a fox")
         try await eventually { chat.phase == .thinking }
-        #expect(chat.status == .maintenance(Self.status))
+        #expect(chat.status == .maintenance(Self.detail))
+        #expect(harness.model.queueHeader == .maintenance(Self.status))
 
         try await eventually { self.imageCalls(harness) >= 1 }
         EngineStubProtocol.finishHeld(harness.endpoint)

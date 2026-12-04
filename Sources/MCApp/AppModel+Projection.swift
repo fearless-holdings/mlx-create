@@ -65,6 +65,11 @@ extension AppModel {
         isMaintaining ? extensions.generation.maintenanceStatus : nil
     }
 
+    /// Chat's version of the maintenance status: the detail when the edition wrote one, otherwise the short status.
+    var chatMaintenanceStatus: String? {
+        isMaintaining ? (extensions.generation.maintenanceDetail ?? extensions.generation.maintenanceStatus) : nil
+    }
+
     /// Rebuilds the queue strip, the queue header and the gallery from the library.
     func reload() async {
         await ensureCurrentCollection()
