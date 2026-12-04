@@ -17,9 +17,7 @@ private let helloPlan = #"{"intent":"","text":"Hello back.","action":"say"}"#
         let before = chat.messages.map(\.id)
         #expect(before.count == 2)
 
-        let second = try await first.relaunch(
-            models: [(kreaModel, "krea2_turbo"), (BrowserFixture.agent.repo, "gemma4")],
-            catalog: BrowserFixture.catalogWithAgent)
+        let second = try await first.relaunch(models: [(kreaModel, "krea2_turbo"), (agentModel, "gemma4")])
         await second.model.start()
         try await eventually { second.model.chat.messages.map(\.id) == before }
     }

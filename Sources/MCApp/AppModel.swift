@@ -1,11 +1,9 @@
 import AppKit
 import Foundation
-import MCCatalog
 import MCEngine
 import MCFamilies
 import MCGeneration
 import MCLibrary
-import MCModels
 import Observation
 
 /// The app's state and actions. Views read it and call its actions; the engine, library and queue actors do the work.
@@ -33,16 +31,13 @@ public final class AppModel {
     public let weightsPath: String
     /// The user's bring-your-own Chat/Enhance model choice (D68); empty or missing means the first suitable engine model.
     public static let localLanguageModelDefaultsKey = "localLanguageModelID"
-    /// Model installs (U5): the catalog, the installer and the library record. Nil when no catalog is supplied.
-    public private(set) var installs: InstallCoordinator?
-    /// The model browser (U6). Assigned at the end of init: the install rescan captures `self`, so it must come first.
-    private(set) var browser: ModelBrowserModel!
-    /// Chat mode (D55). Assigned at the end of init, like `browser`: the model holds `self` unowned.
-    private(set) var chat: ChatModel!
-    /// Whether the browser sheet is presented.
-    var isBrowserPresented = false
-    /// Whether the inline enhancer install sheet is presented (U8, R16).
-    var isEnhancerInstallPresented = false
+    /// Chat mode (D55). Assigned at the end of init: the model holds `self` unowned.
+    public private(set) var chat: ChatModel!
+    /// Whether the edition's models window is presented (D69). Only an edition with ``ModelManagementHooks/modelsWindow``
+    /// sets it.
+    public var isModelsWindowPresented = false
+    /// A sheet the edition presents over the main window (D69). Nil in the core.
+    public var extensionSheet: ExtensionSheet?
     /// Why the last Enhance press did not start, shown under the button (U8).
     var enhanceRefusal: String?
     /// The one-time note that this Enhance reloads the image model (R14). The next press clears it.
@@ -50,6 +45,8 @@ public final class AppModel {
 
     public private(set) var engineState: EngineState = .stopped
     public private(set) var models: [InstalledModel] = []
+    /// Every model id the engine listed at the last models refresh, image and language models alike.
+    public private(set) var engineModelIDs: Set<String> = []
     /// Non-image engine models that list `chat`, sorted by id (D68).
     public private(set) var localLanguageModels: [ModelEntry] = []
     /// The chosen local language model id. Nil means automatic; "none" means no local model (D68).
@@ -70,7 +67,12 @@ public final class AppModel {
     let engineVersion: String?
     /// Bumped whenever the speed estimates may have changed, so views re-read them.
     var estimateRevision = 0
-    private(set) var modelsLoaded = false
+    /// Estimated time per installed model for its family's default size and steps (KTD6). `refreshEstimates()` fills it.
+    var modelEstimates: [String: SpeedEstimate] = [:]
+    @ObservationIgnored var estimatesRefresh: Task<Void, Never>?
+    @ObservationIgnored var estimatesRefreshPending = false
+    /// Whether the first models refresh has landed.
+    public private(set) var modelsLoaded = false
     /// The collection the gallery, queue strip and new jobs use (D35). Set by `ensureCurrentCollection()` and `switchCollection(to:)`.
     var currentCollection = ImageCollection(name: "Untitled", isDefault: true)
     /// Whether `currentCollection` was read from the library. Until then its id is a placeholder that no read uses.
@@ -190,9 +192,6 @@ public final class AppModel {
     @ObservationIgnored var revealFiles: @MainActor ([URL]) -> Void = AppModel.systemReveal
     @ObservationIgnored var chooseExportTarget: @MainActor (ExportRequest) -> URL? = AppModel.exportPanel
 
-    /// The curated LoRA shelf (D43), read from the signed catalog.
-    let shelf: ShelfModel
-
     /// LoRA state (U6). The stack is plain state: rows derive from it, so a model switch never edits it.
     var loraSlots: [LoRAStackSlot] = []
     /// The LoRA library as last read from the store.
@@ -208,20 +207,12 @@ public final class AppModel {
     public internal(set) var loraUnlistedFiles: [LoRAUnlistedFile] = []
 
     public let store: LibraryStore
-    /// The Civitai Browse tab. It owns the Civitai client, downloader and Keychain, so downloads outlive the sheet.
-    let civitai: CivitaiBrowseModel
-    let client: EngineClient
+    public let client: EngineClient
     private let gate: EngineGate
     public let registry: FamilyRegistry
     private let states: AsyncStream<EngineState>
     private let supervisor: EngineSupervisor?
-    let defaults: UserDefaults
-    /// The license prompt the model browser and the generation panel share (U8).
-    let license = LicensePrompt()
-    private let installTransport: (any ModelTransport)?
-    private let catalogStore: CatalogStore?
-    /// The shared preview-picture cache (D66). Nil in tests that do not need it.
-    let previewStore: PreviewImageStore?
+    public let defaults: UserDefaults
     /// The visible grid tile's frame in the window's top-left space, registered by the gallery's coordinator (W6).
     /// Nil answers mean the item is off-screen or no grid is mounted.
     @ObservationIgnored var galleryTileFrame: ((UUID) -> CGRect?)?
@@ -231,7 +222,7 @@ public final class AppModel {
     let queue: JobQueue
     let executor: JobExecutor
     let composer: GenerationComposer
-    let libraryPaths: LibraryPaths
+    public let libraryPaths: LibraryPaths
     var galleryLoaded = false
     /// Bumped whenever what the gallery shows changes: a page, a prepended image, a move or a collection switch. It is
     /// never reset, so a read that started earlier can never match a later value. See `reloadGallery`.
@@ -256,14 +247,6 @@ public final class AppModel {
         engineVersion: String? = nil,
         edition: Edition = .community,
         defaults: UserDefaults = .standard,
-        catalog: Catalog? = nil,
-        transport: (any ModelTransport)? = nil,
-        catalogStore: CatalogStore? = nil,
-        previewStore: PreviewImageStore? = nil,
-        civitaiTransport: (any CivitaiTransport)? = nil,
-        civitaiFileTransport: (any CivitaiFileTransport)? = nil,
-        civitaiKeychain: any CivitaiKeyStore = CivitaiKeychain(),
-        civitaiPreviewFetch: (@Sendable (URL) async -> Data?)? = nil,
         memoryTier: MemoryTier = .current
     ) {
         self.store = store
@@ -276,9 +259,6 @@ public final class AppModel {
         self.engineVersion = engineVersion
         self.edition = edition
         self.defaults = defaults
-        self.installTransport = transport
-        self.catalogStore = catalogStore
-        self.previewStore = previewStore
         self.memoryTier = memoryTier
         let queue = JobQueue(store: store)
         self.queue = queue
@@ -295,82 +275,11 @@ public final class AppModel {
         self.localLanguageModelID = defaults.string(forKey: Self.localLanguageModelDefaultsKey)
         queueHeader = QueuePresentation.header(
             isRunning: false, pauseRequested: defaults.bool(forKey: Self.queuePausedDefaultsKey))
-        let civitaiClient = CivitaiClient(
-            transport: civitaiTransport ?? URLSessionCivitaiTransport(userAgent: "mlx-create"),
-            savedKey: { try? civitaiKeychain.read() })
-        let civitaiDownloader = CivitaiDownloader(transport: civitaiFileTransport ?? URLSessionCivitaiFileTransport())
-        civitai = CivitaiBrowseModel(
-            client: civitaiClient,
-            downloader: civitaiDownloader,
-            keychain: civitaiKeychain, store: store, registry: registry,
-            stagingDirectory: libraryPaths.civitaiStagingDirectory,
-            previewFetch: civitaiPreviewFetch ?? CivitaiPreviewFetch.fetch)
-        shelf = ShelfModel(
-            fetcher: LiveShelfFetcher(
-                client: civitaiClient, civitaiDownloader: civitaiDownloader,
-                huggingFace: HuggingFaceLoRADownloader(
-                    configuration: .init(stagingDirectory: libraryPaths.civitaiStagingDirectory, userAgent: "mlx-create")),
-                keychain: civitaiKeychain, stagingDirectory: libraryPaths.civitaiStagingDirectory),
-            store: store, registry: registry)
-        shelf.setEntries(catalog?.loraShelf ?? [])
-        installs = makeInstalls(catalog: catalog, transport: transport)
-        browser = ModelBrowserModel(
-            catalog: catalog, installs: installs,
-            weightsRoot: URL(fileURLWithPath: weightsPath, isDirectory: true),
-            workingSetGB: ModelBrowserModel.systemUsableWorkingSetGB(), engineModelIDs: [], license: license,
-            previewStore: previewStore)
-        civitai.connect(
-            selection: { [weak self] in self?.civitaiSelection },
-            libraryChanged: { [weak self] in
-                if let self { await self.refreshLoRALibrary() }
-            },
-            loraCommitted: { [weak self] record in self?.attachDownloadedLoRA(record) ?? false })
-        shelf.connect { [weak self] id, scale in
-            guard let self else { return }
-            await self.refreshLoRALibrary()
-            self.addToLoRAStack(id: id, weight: scale)
-        }
         // Last, so every stored property is initialized before the property's observer writes the defaults.
         let storedDismissals = defaults.stringArray(forKey: Self.dismissedQueueJobsDefaultsKey) ?? []
         dismissedJobIDs = Set(storedDismissals.compactMap { UUID(uuidString: $0) })
         targetSource.model = self
         chat = ChatModel(app: self)
-    }
-
-    /// The install coordinator for a verified catalog and a transport. Nil when either is missing, which leaves installs off.
-    private func makeInstalls(catalog: Catalog?, transport: (any ModelTransport)?) -> InstallCoordinator? {
-        guard let catalog, let transport else { return nil }
-        // The installer's rescan refreshes the picker as well as asking the engine to rescan (R10).
-        return InstallCoordinator(
-            catalog: catalog, store: store, transport: transport,
-            rescan: { [weak self] in
-                guard let self else { return }
-                await self.refreshModels()
-            })
-    }
-
-    /// Asks the store for a newer signed catalog and applies it when accepted (R8, R9). A refused, unreachable or
-    /// unchanged catalog changes nothing and shows nothing.
-    func refreshCatalog(from source: CatalogStore) async -> CatalogRefreshOutcome {
-        let outcome = await source.refresh()
-        guard case .replaced = outcome else { return outcome }
-        // Reading and verifying the cache is file and signature work, so it runs off the main actor.
-        guard let verified = await Task.detached { try? source.current() }.value else { return outcome }
-        await adopt(verified.catalog)
-        return outcome
-    }
-
-    /// Hands an accepted catalog to the installer and the browser, so it applies without a relaunch (R10).
-    private func adopt(_ catalog: Catalog) async {
-        if let installs {
-            await installs.replaceCatalog(catalog)
-        } else {
-            installs = makeInstalls(catalog: catalog, transport: installTransport)
-        }
-        shelf.setEntries(catalog.loraShelf)
-        await browser.replaceCatalog(catalog, installs: installs)
-        await refreshEstimates()
-        await executor.kickIfCalibrationDue()
     }
 
     // MARK: Derived state
@@ -402,25 +311,25 @@ public final class AppModel {
         return localLanguageModels.first { !requiresVision || $0.capabilities.contains("vision") }
     }
 
-    /// The enhancer: catalog enhancer, then catalog agent (one model can serve both), then the local language model.
+    /// The enhancer: the edition's (D69), else the local language model (D68).
     var enhancer: LLMStatus? {
-        if let status = browser.enhancerStatus ?? browser.agentStatus { return status }
+        if let status = extensions.models.enhancerStatus?() { return status }
         guard let entry = localLanguageModel(requiresVision: false) else { return nil }
         return LLMStatus(isInstalled: true, engineModelID: entry.id)
     }
 
-    /// The chat agent: the catalog agent when one is configured, otherwise the local vision-capable language model.
+    /// The chat agent: the edition's when it supplies one (D69), otherwise the local vision-capable language model.
     var agent: LLMStatus? {
         #if DEBUG
             // A local pack linked into `Weights/` has no install record, so a run can name it (launch argument
             // `-MLXCAgentModelID ORG/NAME`); the smoke uses this to reach Chat mode.
             if let override = defaults.string(forKey: "MLXCAgentModelID"),
-                browser.engineModelIDs.contains(override)
+                engineModelIDs.contains(override)
             {
                 return LLMStatus(isInstalled: true, engineModelID: override)
             }
         #endif
-        if let status = browser.agentStatus { return status }
+        if let status = extensions.models.agentStatus?() { return status }
         guard let entry = localLanguageModel(requiresVision: true) else { return nil }
         return LLMStatus(isInstalled: true, engineModelID: entry.id)
     }
@@ -431,11 +340,11 @@ public final class AppModel {
         await chat.readinessDidChange()
     }
 
-    /// Whether a catalog supplies the agent. The community Settings window shows the language-model picker only then not.
-    var usesCatalogAgent: Bool { browser.agentStatus != nil }
+    /// Whether the edition supplies the agent (D69). The Settings window shows the language-model picker only when not.
+    var usesEditionAgent: Bool { extensions.models.agentStatus?() != nil }
 
     /// Opens the weights folder in Finder for bring-your-own models.
-    func showModelsFolder() {
+    public func showModelsFolder() {
         let url = URL(fileURLWithPath: weightsPath, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         NSWorkspace.shared.open(url)
@@ -517,9 +426,8 @@ public final class AppModel {
             Task { for await state in self.states { await self.apply(state) } },
             Task { for await event in events { await self.handle(event) } },
         ]
-        if let catalogStore {
-            // Off the launch path, so the window never waits on the network. The store allows one check a day (R9).
-            tasks.append(Task { _ = await self.refreshCatalog(from: catalogStore) })
+        if let started = extensions.models.started {
+            await started()
         }
         if let supervisor {
             await supervisor.start()
@@ -593,14 +501,16 @@ public final class AppModel {
         do {
             let installed = InstalledModels(registry: registry, weightsRoot: URL(fileURLWithPath: weightsPath, isDirectory: true))
             models = try await installed.refresh(using: client)
-            // The picker keeps image models only, so the browser gets every engine id: a language model is not an image model.
+            // The picker keeps image models only, so every engine id is kept too: a language model is not an image model.
             let engineEntries = try await client.models()
-            browser.setEngineModelIDs(Set(engineEntries.map(\.id)))
+            engineModelIDs = Set(engineEntries.map(\.id))
             localLanguageModels =
                 engineEntries
                 .filter { !$0.isImage && $0.capabilities.contains("chat") }
                 .sorted { $0.id < $1.id }
-            await browser.refresh()
+            if let modelsRefreshed = extensions.models.modelsRefreshed {
+                await modelsRefreshed(engineEntries)
+            }
             modelsLoaded = true
             chooseSelection()
             await refreshEstimates()

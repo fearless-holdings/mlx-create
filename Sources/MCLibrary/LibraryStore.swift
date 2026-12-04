@@ -30,7 +30,6 @@ public actor LibraryStore {
         try Self.reconcileLegacyProjectsFolder(libraryRoot: libraryRoot)
         try Self.sweepPartials(under: libraryRoot)
         try Self.sweepPartials(under: paths.loraRoot)
-        try Self.sweepPartials(under: paths.civitaiStagingDirectory)
         try dbQueue.write { db in
             if try CollectionRow.filter(Column("is_default") == true).fetchCount(db) == 0 {
                 try CollectionRow(ImageCollection(name: "Default", isDefault: true)).insert(db)
@@ -271,7 +270,7 @@ public actor LibraryStore {
 
     /// Removes leftover `*.partial` files from interrupted saves and imports (KTD7). This is the only sweep of the LoRAs
     /// folder: a `.safetensors` file there is the user's, listed or not, and is never deleted by opening the library (D69).
-    static func sweepPartials(under root: URL) throws {
+    public static func sweepPartials(under root: URL) throws {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
         for case let url as URL in enumerator where url.pathExtension == "partial" {

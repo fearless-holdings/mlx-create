@@ -17,7 +17,7 @@ extension AppModel {
     }
 
     /// The selected model's family, when the selected model can drive generations.
-    var loraFamily: ModelFamily? {
+    public var loraFamily: ModelFamily? {
         guard let model = selectedModel, ModelSelection.isSelectable(model) else { return nil }
         return model.family
     }
@@ -99,18 +99,6 @@ extension AppModel {
         loraMemoryTier.maxResidentModels == 1 && loraStack.filter(\.isUsed).count > 4
     }
 
-    // MARK: Civitai
-
-    /// The family and size the Civitai Browse tab judges results and files against: the selected model's (KTD6).
-    /// Nil when no model is selected or its family accepts no LoRAs, so the tab shows its prompt and sends nothing.
-    var civitaiSelection: CivitaiSelection? {
-        guard let model = selectedModel, ModelSelection.isSelectable(model), let family = model.family,
-            family.acceptsLoRAs
-        else { return nil }
-        return CivitaiSelection(
-            family: family, variant: ModelFamily.sizeVariant(forArchitecture: model.architecture))
-    }
-
     // MARK: Library
 
     /// Scans the LoRAs folder (D69), reads the LoRA library from the store, notes which files are missing, and prunes
@@ -152,7 +140,7 @@ extension AppModel {
         GenerationComposer.engineLoRAMax
     }
 
-    /// Adds a library LoRA to the stack, enabled at `weight` (1.0 unless a shelf item supplies its tested scale). A LoRA
+    /// Adds a library LoRA to the stack, enabled at `weight` (1.0 unless an edition supplies a tested scale). A LoRA
     /// already in the stack is ignored; an add past the family's cap is refused with a notice that states the cap (R10).
     /// Returns whether the LoRA is on the stack afterwards.
     @discardableResult
@@ -161,7 +149,10 @@ extension AppModel {
         return pushLoRASlot(id: id, weight: weight)
     }
 
-    func attachDownloadedLoRA(_ record: LoRARecord) -> Bool {
+    /// Adds a LoRA the edition just brought into the library to the stack when it fits the selected model (D69).
+    /// Returns whether it was added.
+    @discardableResult
+    public func attachDownloadedLoRA(_ record: LoRARecord) -> Bool {
         guard loraFit(for: record, selected: loraFamily, installed: installedLoRAFamilyIDs) == .fits else { return false }
         return pushLoRASlot(id: record.id, weight: 1.0)
     }

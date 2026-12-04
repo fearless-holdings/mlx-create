@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import MCEngine
 import MCFamilies
 import MCGeneration
@@ -64,15 +65,40 @@ private func readyModel(_ harness: AppHarness, paused: Bool = false) async -> Ap
     return model
 }
 
-/// Imports a synthetic LoRA of `layout` into the harness library under `name` and re-reads the library.
+/// Records a synthetic LoRA of `layout` under `name` the way an edition's import does (D69): its file under
+/// `Models/LoRAs/<family>/` and a `lora` row with no origin, written through the store's database passthrough. Then
+/// re-reads the library. The folder scan skips the file, since a row already names it.
 @MainActor
-func importLoRA(_ harness: AppHarness, _ layout: LoRALayout, name: String) async throws -> LoRARecord {
-    let url = harness.root.appending(path: "incoming/\(name).safetensors")
-    try writeSafetensors(at: url, tensors: layout.tensorNames, tag: name)
-    let outcome = try await harness.store.importLoRA(from: url, registry: FamilyRegistry.bundled(), name: name)
-    guard case .added(let record) = outcome else { throw FixtureFailure(message: "\(name) was not added") }
+func importLoRA(
+    _ harness: AppHarness, _ layout: LoRALayout, name: String, triggerWords: [String] = []
+) async throws -> LoRARecord {
+    let registry = try FamilyRegistry.bundled()
+    let staged = harness.root.appending(path: "incoming/\(name).safetensors")
+    try writeSafetensors(at: staged, tensors: layout.tensorNames, tag: name)
+    guard case .family(let family, let variant) = registry.classifyLoRA(tensors: try SafetensorsHeader.read(from: staged).shapes)
+    else { throw FixtureFailure(message: "\(name) fits no family") }
+    let relativePath = "LoRAs/\(family)/\(name).safetensors"
+    let url = harness.root.appending(path: "Models/\(relativePath)")
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.moveItem(at: staged, to: url)
+    let record = LoRARecord(
+        id: UUID().uuidString, name: name, family: family, sha256: try Sha256File.hex(of: url), relativePath: relativePath,
+        sizeBytes: Int64(try Data(contentsOf: url).count), triggerWords: triggerWords, notes: nil, createdAt: Date(),
+        variant: variant)
+    try await harness.store.writeDatabase { db in try record.insert(db) }
     await harness.model.refreshLoRALibrary()
-    return record
+    return try #require(try await harness.store.loraRecord(id: record.id))
+}
+
+/// Changes a LoRA row in place, as an edition's rename or trigger-word edit does (D69), then re-reads the library.
+@MainActor
+func updateLoRA(_ harness: AppHarness, id: String, _ change: @escaping @Sendable (inout LoRARecord) -> Void) async throws {
+    try await harness.store.writeDatabase { db in
+        guard var record = try LoRARecord.fetchOne(db, key: id) else { return }
+        change(&record)
+        try record.update(db)
+    }
+    await harness.model.refreshLoRALibrary()
 }
 
 /// Saves an image whose settings name the given LoRAs, as a finished job would.
@@ -210,7 +236,7 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
             harness, prompt: "a fox in snow",
             loras: [ImageLoRA(name: "Pixel Art", sha256: pixel.sha256, weight: 0.6)])
 
-        try await harness.store.renameLoRA(id: pixel.id, name: "Grain")
+        try await updateLoRA(harness, id: pixel.id) { $0.name = "Grain" }
         await model.refreshLoRALibrary()
         model.reuseSettings(of: image)
 
@@ -223,7 +249,7 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)
         let lora = try await importLoRA(harness, .krea, name: "Watercolour")
-        try await harness.store.updateLoRA(id: lora.id, triggerWords: ["wtrclr"], notes: nil)
+        try await updateLoRA(harness, id: lora.id) { $0.triggerWords = ["wtrclr"] }
         await model.refreshLoRALibrary()
         model.addToLoRAStack(id: lora.id)
         model.prompt = "a lighthouse at dusk"
@@ -241,7 +267,7 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         let harness = try await AppHarness.make()
         let model = await readyModel(harness)
         let lora = try await importLoRA(harness, .krea, name: "Watercolour")
-        try await harness.store.updateLoRA(id: lora.id, triggerWords: ["wtrclr"], notes: nil)
+        try await updateLoRA(harness, id: lora.id) { $0.triggerWords = ["wtrclr"] }
         await model.refreshLoRALibrary()
         model.addToLoRAStack(id: lora.id)
 

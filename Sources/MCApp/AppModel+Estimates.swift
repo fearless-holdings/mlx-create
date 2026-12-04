@@ -1,9 +1,8 @@
 import Foundation
-import MCCatalog
 import MCGeneration
 import MCLibrary
 
-/// Speed estimates for the model browser and the composer (KTD6, KTD7). All wording lives in `SpeedEstimate.label`.
+/// Speed estimates for the model chip and the composer (KTD6, KTD7). All wording lives in `SpeedEstimate.label`.
 extension AppModel {
     /// The estimate for `setup` on a model, or nil without an engine version, a baseline or a reference timing.
     func speedEstimate(modelID: String, reference: ReferenceTiming?, setup: TimingSetup) async -> SpeedEstimate? {
@@ -24,9 +23,9 @@ extension AppModel {
             .estimate(for: setup)
     }
 
-    /// The reference timing of the catalog entry for an installed model.
+    /// The reviewed reference timing of an installed model, which only an edition supplies (D69). Nil in the core.
     func referenceTiming(for modelID: String) -> ReferenceTiming? {
-        browser.rows.first { $0.model?.repo == modelID }?.model?.referenceTiming
+        extensions.models.referenceTiming?(modelID)
     }
 
     /// The time for one image at the composer's current size, steps and LoRA stack, or nil when none is known.
@@ -54,45 +53,43 @@ extension AppModel {
             .seconds
     }
 
-    /// Rebuilds the browser's per-model estimates and tells views to re-read the composer's. Overlapping calls
+    /// Rebuilds the per-model estimates and tells views to re-read the composer's. Overlapping calls
     /// coalesce into one more pass, so an older, slower pass never overwrites a newer result. Every call returns only
     /// after a pass that started after it has landed.
     func refreshEstimates() async {
         guard engineVersion != nil else { return }
-        if let running = browser.estimatesRefresh {
-            browser.estimatesRefreshPending = true
+        if let running = estimatesRefresh {
+            estimatesRefreshPending = true
             await running.value
             return
         }
         let passes = Task { await self.runEstimatePasses() }
-        browser.estimatesRefresh = passes
+        estimatesRefresh = passes
         await passes.value
     }
 
     /// Runs passes until no call asked for another. The slot clears in the same main-actor step as the last check, so
     /// a call that finds it set is always served by a later pass.
     private func runEstimatePasses() async {
-        defer { browser.estimatesRefresh = nil }
+        defer { estimatesRefresh = nil }
         guard let engineVersion else { return }
         repeat {
-            browser.estimatesRefreshPending = false
+            estimatesRefreshPending = false
             let baseline = try? await store.baseline(engineVersion: engineVersion)
             var result: [String: SpeedEstimate] = [:]
-            for row in browser.rows {
-                guard let model = row.model, model.kind == .image, model.referenceTiming != nil,
-                    let family = registry.families.first(where: { $0.id == model.family })
-                else { continue }
+            for model in models where ModelSelection.isSelectable(model) {
+                guard let family = model.family, let reference = referenceTiming(for: model.id) else { continue }
                 let setup = TimingSetup(
                     width: family.defaultSize.width, height: family.defaultSize.height, steps: family.steps.defaultSteps,
                     loraCount: 0)
                 if let estimate = await speedEstimate(
-                    modelID: model.repo, reference: model.referenceTiming, setup: setup, baseline: baseline)
+                    modelID: model.id, reference: reference, setup: setup, baseline: baseline)
                 {
-                    result[model.repo] = estimate
+                    result[model.id] = estimate
                 }
             }
-            browser.estimates = result
+            modelEstimates = result
             estimateRevision += 1
-        } while browser.estimatesRefreshPending
+        } while estimatesRefreshPending
     }
 }

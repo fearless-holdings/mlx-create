@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The app's Settings window (HIG, ⌘,). One tab today: Licenses — the terms of every installed catalog model
-/// (D20, D60). License details the Chat setup screen does not repeat live here.
+/// The app's Settings window (HIG, ⌘,). The core's one tab is the language-model choice (D68), shown while the
+/// edition supplies no agent; an edition adds its own tabs after it (D69).
 public struct SettingsView: View {
     let model: AppModel
 
@@ -11,18 +11,20 @@ public struct SettingsView: View {
 
     public var body: some View {
         TabView {
-            if !model.usesCatalogAgent {
+            if !model.usesEditionAgent {
                 LanguageModelSettingsView(model: model)
                     .tabItem { Label("Language", systemImage: "text.bubble") }
             }
-            LicensesSettingsView(model: model)
-                .tabItem { Label("Licenses", systemImage: "doc.text") }
+            ForEach(model.extensions.models.settingsTabs) { tab in
+                tab.content()
+                    .tabItem { Label(tab.title, systemImage: tab.systemImage) }
+            }
         }
         .frame(width: 560, height: 480)
     }
 }
 
-/// The community edition's bring-your-own language model choice (D68). Hidden when a catalog supplies the agent.
+/// The bring-your-own language model choice (D68). Hidden when the edition supplies the agent.
 private struct LanguageModelSettingsView: View {
     let model: AppModel
 

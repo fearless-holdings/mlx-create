@@ -1,9 +1,9 @@
-import MCCatalog
 import MCGeneration
 import SwiftUI
 
 /// Toolbar model chip. Opening it rescans the engine's models, then lists available models as selectable rows
-/// and unavailable ones as disabled rows below a separator, each with its reason.
+/// and unavailable ones as disabled rows below a separator, each with its reason. An edition may name the models, add
+/// lines under them, warn about the selected one and add rows at the end (D69).
 struct ModelChip: View {
     @Bindable var model: AppModel
     @State private var isOpen = false
@@ -15,7 +15,7 @@ struct ModelChip: View {
             HStack(spacing: MCSpacing.compact) {
                 Image(systemName: "cpu")
                 Text(chipTitle)
-                if let fit = selectedFit, fit == .tight || fit == .exceeds {
+                if selectedWarning != nil {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(MCTone.warning)
                 }
@@ -23,7 +23,7 @@ struct ModelChip: View {
         }
         .help(helpText)
         .accessibilityLabel("Model: \(chipTitle)")
-        .accessibilityValue(fitWarning ?? "")
+        .accessibilityValue(selectedWarning?.label ?? "")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             modelList
                 .padding(MCSpacing.regular)
@@ -39,30 +39,20 @@ struct ModelChip: View {
         return title(selected)
     }
 
-    /// The catalog's model name ("FLUX.2 klein 4B") when the catalog lists this model, else the family name.
+    private var hooks: ModelManagementHooks { model.extensions.models }
+
+    /// The edition's name for this model when it has one, else the family name.
     private func title(_ installed: InstalledModel) -> String {
-        model.browser.row(forRepo: installed.id)?.title ?? Self.title(for: installed)
+        hooks.modelTitle?(installed) ?? Self.title(for: installed)
     }
 
-    private var selectedFit: FitBand? {
-        model.selectedModel.flatMap { model.browser.row(forRepo: $0.id)?.fit }
+    private var selectedWarning: ModelWarning? {
+        model.selectedModel.flatMap { hooks.modelWarning?($0) }
     }
 
-    private var fitWarning: String? {
-        switch selectedFit {
-        case .tight: "Tight fit"
-        case .exceeds: "Needs more memory than this Mac has"
-        default: nil
-        }
-    }
-
-    /// The fit warning, when the selected model has one; otherwise what the chip does.
+    /// The edition's warning, when the selected model has one; otherwise what the chip does.
     private var helpText: String {
-        switch selectedFit {
-        case .tight: "Tight fit on this Mac: other apps may need to be closed"
-        case .exceeds: "Needs more memory than this Mac has"
-        default: "Choose the image model"
-        }
+        selectedWarning?.help ?? "Choose the image model"
     }
 
     private var availableModels: [InstalledModel] {
@@ -97,12 +87,10 @@ struct ModelChip: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: MCSpacing.hairline) {
                             Text(title(installed))
-                            if let bestFor = model.browser.row(forRepo: installed.id)?.model?.bestFor {
-                                Text(bestFor)
-                                    .font(.mcMetadata)
-                                    .foregroundStyle(.secondary)
+                            if let detail = hooks.modelDetail {
+                                detail(installed)
                             }
-                            if let estimate = model.browser.estimates[installed.id] {
+                            if let estimate = model.modelEstimates[installed.id] {
                                 Text(estimate.chipLabel)
                                     .font(.mcMetadata)
                                     .foregroundStyle(.secondary)
@@ -137,30 +125,31 @@ struct ModelChip: View {
                     .accessibilityLabel("\(title(row.model)), unavailable: \(row.reason)")
                 }
             }
-            Divider().padding(.vertical, MCSpacing.tight)
-            if let installing = model.browser.installingRow, case .installing(let progress) = installing.state {
-                VStack(alignment: .leading, spacing: MCSpacing.tight) {
-                    Text(
-                        [
-                            "Downloading \(installing.title) · \(Int(progress.fraction * 100))%",
-                            model.browser.remainingText(for: installing.id),
-                        ].compactMap { $0 }.joined(separator: " · ")
-                    )
-                    .font(.mcSupporting)
-                    ProgressView(value: progress.fraction)
-                        .frame(width: 220)
+            let showsModelsFolder = hooks.modelsWindow == nil
+            if hooks.modelChipFooter != nil || hooks.modelsWindow != nil || showsModelsFolder {
+                Divider().padding(.vertical, MCSpacing.tight)
+            }
+            if let footer = hooks.modelChipFooter {
+                footer { isOpen = false }
+            }
+            if let window = hooks.modelsWindow {
+                Button(window.chipTitle) {
+                    isOpen = false
+                    model.openModelsWindow()
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal, MCSpacing.compact)
                 .padding(.vertical, MCSpacing.tight)
-                .accessibilityElement(children: .combine)
             }
-            Button("Browse models…") {
-                isOpen = false
-                model.openBrowser()
+            if showsModelsFolder {
+                Button("Show Models Folder") {
+                    isOpen = false
+                    model.showModelsFolder()
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, MCSpacing.compact)
+                .padding(.vertical, MCSpacing.tight)
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, MCSpacing.compact)
-            .padding(.vertical, MCSpacing.tight)
         }
     }
 

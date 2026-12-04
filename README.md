@@ -39,6 +39,8 @@ swift test
 
 `MLXC_ENGINE_BIN` enables the real-engine tests.
 
+The catalog, installs, `mc-catalog` and their tests live in the pro repository (D69); this repository ships the hooks they plug into.
+
 ## File size budget
 
 A pre-commit hook (`scripts/check-file-size.mjs`, run by lint-staged through husky) refuses a source file over 8,000 tokens (bytes / 4), unless the file was already over budget and did not grow. Split by concept instead. A file that only reads whole may opt out with `@ratchet-files-ignore: <why>` in a comment within its first 10 lines. Run `node scripts/check-file-size.mjs --help` for the rules and `--all` for the backlog.

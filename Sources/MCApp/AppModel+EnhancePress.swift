@@ -15,15 +15,15 @@ extension AppModel {
     }
 
     /// Whether the Enhance button and ⌘E are enabled: a prompt, no run in progress, a family with a prompt pack, and
-    /// an enhancer the edition can offer or use. A catalog enhancer that still needs installing stays enabled so its
-    /// press can present the install sheet (D68).
+    /// an enhancer the edition can offer or use. An edition's enhancer that still needs installing stays enabled so its
+    /// press can offer the install (D68, D69).
     var canEnhance: Bool {
         !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !enhanceIsRunning && enhanceBlockReason == nil && enhancer != nil
     }
 
-    /// Presses Enhance (U8). A started run shows the card; with no enhancer installed the press opens the install sheet
-    /// and the Enhance does not run afterwards. A refused press records its reason for the caption.
+    /// Presses Enhance (U8). A started run shows the card; with the edition's enhancer not installed the press hands
+    /// over to ``ModelManagementHooks/enhancerMissing`` and the Enhance does not run afterwards. A refused press records its reason for the caption.
     func pressEnhance() async {
         enhanceRefusal = nil
         enhanceReloadNote = nil
@@ -35,10 +35,8 @@ extension AppModel {
             EnhanceReloadNote.markShown(in: defaults)
             enhanceReloadNote = EnhanceReloadNote.text
         case .notInstalled:
-            // A community edition has no enhancer install to offer; a catalog edition opens its install sheet.
-            if browser.enhancerStatus != nil || browser.agentStatus != nil {
-                isEnhancerInstallPresented = true
-            }
+            // The core has no enhancer install to offer; an edition that names one may offer it (D69).
+            extensions.models.enhancerMissing?()
         case .unavailable(let reason):
             enhanceRefusal = reason
         }

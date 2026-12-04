@@ -1,22 +1,22 @@
 import Foundation
-import MCCatalog
 import MCGeneration
 import Testing
 
 @testable import MCApp
 @testable import MCLibrary
 
-/// Speed estimates for the browser rows and the composer (plan U7, KTD6).
+/// Speed estimates for the model chip and the composer (plan U7, KTD6).
 @MainActor
 final class EstimateDisplayTests {
     private func harness(withBaseline: Bool = true, holdLoads: Set<String> = []) async throws -> AppHarness {
         let harness = try await AppHarness.make(
             models: CalibrationTriggerTests.timedModels, script: CalibrationTriggerTests.succeeds,
-            catalog: CalibrationTriggerTests.timedCatalog, holdLoads: holdLoads, engineVersion: "1.0")
+            holdLoads: holdLoads, engineVersion: "1.0",
+            referenceTimings: CalibrationTriggerTests.timedReferences)
         if withBaseline {
             try await harness.store.saveBaseline(
                 CalibrationBaseline(
-                    engineVersion: "1.0", modelID: CalibrationTriggerTests.timed.repo, width: 512, height: 512, steps: 2,
+                    engineVersion: "1.0", modelID: CalibrationTriggerTests.timed, width: 512, height: 512, steps: 2,
                     seconds: 2.0, referenceSeconds: 1.0, measuredAt: Date()))
         }
         await harness.model.start()
@@ -34,16 +34,16 @@ final class EstimateDisplayTests {
         let harness = try await harness()
         await harness.model.refreshModels()
         await harness.model.refreshEstimates()
-        #expect(harness.model.browser.estimates[CalibrationTriggerTests.timed.repo] != nil)
+        #expect(harness.model.modelEstimates[CalibrationTriggerTests.timed] != nil)
     }
 
     @Test func noBaselineMeansNoEstimate() async throws {
         // Hold the engine load so the first-launch calibration cannot write a baseline while the rows load.
-        let harness = try await harness(withBaseline: false, holdLoads: [CalibrationTriggerTests.timed.repo])
+        let harness = try await harness(withBaseline: false, holdLoads: [CalibrationTriggerTests.timed])
         await harness.model.refreshModels()
-        try #require(harness.model.browser.rows.contains { $0.model?.referenceTiming != nil })
+        try #require(harness.model.referenceTiming(for: CalibrationTriggerTests.timed) != nil)
         await harness.model.refreshEstimates()
-        #expect(harness.model.browser.estimates.isEmpty)
+        #expect(harness.model.modelEstimates.isEmpty)
         #expect(await harness.model.composerEstimate() == nil)
         EngineStubProtocol.finishHeld(harness.endpoint)
     }

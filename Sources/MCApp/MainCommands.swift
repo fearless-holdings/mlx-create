@@ -61,8 +61,9 @@ public struct MainCommands: Commands {
             }
             .disabled(!(model?.queueHeader.offersPause ?? false) && !(model?.queueHeader.offersResume ?? false))
             Divider()
-            Button("Models…") { model?.openBrowser() }
-                .disabled(model == nil)
+            if let window = model?.extensions.models.modelsWindow {
+                Button(window.menuTitle) { model?.openModelsWindow() }
+            }
             Button("\(model?.loraTerms.titleMany ?? LoRATerms.standard.titleMany)…") { model?.isLoRALibraryPresented = true }
                 .disabled(model == nil)
         }

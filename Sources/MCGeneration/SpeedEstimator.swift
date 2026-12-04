@@ -1,5 +1,4 @@
 import Foundation
-import MCCatalog
 import MCLibrary
 
 /// What one generation renders, for timing purposes: the size, the steps and the LoRA files the engine receives.

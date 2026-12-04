@@ -23,8 +23,7 @@ extension AppModel {
             "\"\(name)\" is no longer in \(loraTerms.place). \(loraTerms.restoreAdvice), or remove it from the stack."
         case LoRAStackError.tooMany:
             "A job can use up to \(GenerationComposer.engineLoRAMax) \(loraTerms.many). Remove one to generate."
-        case let error as LoRAImportError: error.message(loraTerms)
-        case let error as LoRADeleteError: error.message(loraTerms)
+        case let error as any LoRAWordedError: error.message(loraTerms)
         case LibraryError.invalidName: "Enter a name for the collection."
         case LibraryError.duplicateCollectionName: "Another collection already has that name. Choose a different name."
         case LibraryError.defaultCollectionCannotBeDeleted: "The default collection cannot be deleted."

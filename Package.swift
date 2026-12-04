@@ -7,10 +7,7 @@ let package = Package(
     products: [
         .library(name: "MCEngine", targets: ["MCEngine"]),
         .library(name: "MCFamilies", targets: ["MCFamilies"]),
-        .library(name: "MCCatalog", targets: ["MCCatalog"]),
-        .executable(name: "mc-catalog", targets: ["MCCatalogTool"]),
         .library(name: "MCLibrary", targets: ["MCLibrary"]),
-        .library(name: "MCModels", targets: ["MCModels"]),
         .library(name: "MCGeneration", targets: ["MCGeneration"]),
         .library(name: "MCEnhancer", targets: ["MCEnhancer"]),
         .library(name: "MCAgent", targets: ["MCAgent"]),
@@ -22,10 +19,8 @@ let package = Package(
     targets: [
         .target(name: "MCEngine"),
         .target(name: "MCFamilies", resources: [.process("Resources")]),
-        .target(name: "MCCatalog", dependencies: ["MCFamilies"]),
-        .target(name: "MCModels", dependencies: ["MCCatalog", "MCFamilies", "MCLibrary"]),
         .target(name: "MCLibrary", dependencies: ["MCEngine", "MCFamilies", .product(name: "GRDB", package: "GRDB.swift")]),
-        .target(name: "MCGeneration", dependencies: ["MCEngine", "MCCatalog", "MCFamilies", "MCLibrary"]),
+        .target(name: "MCGeneration", dependencies: ["MCEngine", "MCFamilies", "MCLibrary"]),
         .target(name: "MCEnhancer", dependencies: ["MCEngine", "MCFamilies", "MCLibrary"], resources: [.copy("Resources/Packs")]),
         .target(
             name: "MCAgent",
@@ -33,21 +28,16 @@ let package = Package(
             resources: [.copy("Resources/Guides.json")]),
         .target(
             name: "MCApp",
-            dependencies: ["MCGeneration", "MCEnhancer", "MCAgent", "MCEngine", "MCCatalog", "MCFamilies", "MCLibrary", "MCModels"]),
+            dependencies: ["MCGeneration", "MCEnhancer", "MCAgent", "MCEngine", "MCFamilies", "MCLibrary"]),
         .testTarget(name: "MCEngineTests", dependencies: ["MCEngine"], resources: [.copy("Fixtures")]),
         .testTarget(name: "MCFamiliesTests", dependencies: ["MCFamilies"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "MCCatalogTests", dependencies: ["MCCatalog", "MCFamilies"], resources: [.copy("Fixtures")]),
-        .testTarget(name: "MCModelsTests", dependencies: ["MCModels"], resources: [.copy("Fixtures")]),
-        .executableTarget(name: "MCCatalogTool", dependencies: ["MCCatalog", "MCFamilies"]),
-        .testTarget(
-            name: "MCCatalogToolTests", dependencies: ["MCCatalogTool", "MCCatalog", "MCFamilies"], resources: [.copy("Fixtures")]),
         .testTarget(
             name: "MCLibraryTests", dependencies: ["MCLibrary", "MCEngine", "MCFamilies", .product(name: "GRDB", package: "GRDB.swift")]),
         .testTarget(name: "MCGenerationTests", dependencies: ["MCGeneration", "MCFamilies"]),
         .testTarget(name: "MCEnhancerTests", dependencies: ["MCEnhancer", "MCEngine", "MCFamilies"]),
         .testTarget(
             name: "MCAgentTests", dependencies: ["MCAgent", "MCEngine", "MCFamilies", "MCLibrary", "MCGeneration", "MCEnhancer"]),
-        .testTarget(name: "MCAppTests", dependencies: ["MCApp", "MCModels", "MCCatalog", "MCFamilies", "MCLibrary"]),
+        .testTarget(name: "MCAppTests", dependencies: ["MCApp", "MCFamilies", "MCLibrary"]),
         .testTarget(
             name: "MCEngineContractTests", dependencies: ["MCEngine", "MCFamilies", "MCGeneration", "MCLibrary", "MCEnhancer"]),
     ],

@@ -1,12 +1,10 @@
 import CoreGraphics
 import Foundation
 import ImageIO
-import MCCatalog
 import MCEngine
 import MCFamilies
 import MCGeneration
 import MCLibrary
-import MCModels
 import Testing
 import UniformTypeIdentifiers
 
@@ -15,6 +13,8 @@ import UniformTypeIdentifiers
 let kreaModel = "ddalcu/Krea-2-Turbo-MLX-Serve-mixed-4-8"
 let fluxModel = "ddalcu/FLUX.2-klein-MLX-Serve-4bit"
 let unknownModel = "someone/Unsupported-Model"
+/// A local vision-capable language model the engine lists (`gemma4`): the community Chat agent and enhancer (D68).
+let agentModel = "org/agent"
 
 /// Behavior of the stub engine for one test: which models it reports and what each generation returns.
 final class FakeEngine: @unchecked Sendable {
@@ -181,30 +181,23 @@ struct AppHarness {
         defaults: UserDefaults? = nil,
         supervisor: EngineSupervisor? = nil,
         script: @escaping FakeEngine.Script = AppHarness.idleEngine,
-        catalog: Catalog? = nil,
-        transport: (any ModelTransport)? = nil,
-        catalogStore: CatalogStore? = nil,
-        civitaiTransport: (any CivitaiTransport)? = nil,
-        civitaiFileTransport: (any CivitaiFileTransport)? = nil,
-        civitaiKeychain: (any CivitaiKeyStore)? = nil,
-        civitaiPreviewFetch: (@Sendable (URL) async -> Data?)? = nil,
         root: URL? = nil,
         chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         memoryTier: MemoryTier = .current,
-        edition: Edition = Edition(catalog: nil, maxBatchCount: 4),
+        edition: Edition = Edition(maxBatchCount: 4),
         holdLoads: Set<String> = [],
         holdUnloads: Set<String> = [],
-        engineVersion: String? = nil
+        engineVersion: String? = nil,
+        referenceTimings: [String: ReferenceTiming] = [:]
     ) async throws -> AppHarness {
         let libraryRoot = root ?? FileManager.default.temporaryDirectory.appendingPathComponent("app-\(UUID().uuidString)")
         let store = try LibraryStore(libraryRoot: libraryRoot, modelsRoot: libraryRoot.appending(path: "Models"))
         return try await assemble(
             root: libraryRoot, store: store, models: models, loaded: loaded, registry: registry,
             initialState: initialState, defaults: defaults ?? UserDefaults(suiteName: UUID().uuidString)!,
-            supervisor: supervisor, script: script, catalog: catalog, transport: transport, catalogStore: catalogStore,
-            civitaiTransport: civitaiTransport, civitaiFileTransport: civitaiFileTransport,
-            civitaiKeychain: civitaiKeychain, civitaiPreviewFetch: civitaiPreviewFetch, chat: chat,
-            memoryTier: memoryTier, edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion)
+            supervisor: supervisor, script: script, chat: chat,
+            memoryTier: memoryTier, edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion,
+            referenceTimings: referenceTimings)
     }
 
     /// Builds a new `AppModel` over this harness's library and defaults with a fresh engine, as a relaunch would.
@@ -212,15 +205,13 @@ struct AppHarness {
         models: [(id: String, architecture: String)] = [(kreaModel, "krea2_turbo")],
         initialState: ((EngineEndpoint) -> EngineState)? = nil,
         script: @escaping FakeEngine.Script = AppHarness.idleEngine,
-        catalog: Catalog? = nil,
-        engineVersion: String? = nil
+        engineVersion: String? = nil,
+        referenceTimings: [String: ReferenceTiming] = [:]
     ) async throws -> AppHarness {
         try await Self.assemble(
             root: root, store: store, models: models, loaded: [], registry: nil,
-            initialState: initialState, defaults: defaults, supervisor: nil, script: script, catalog: catalog, transport: nil,
-            catalogStore: nil, civitaiTransport: nil, civitaiFileTransport: nil,
-            civitaiKeychain: CivitaiKeychain(service: "test-civitai-\(UUID().uuidString)"), civitaiPreviewFetch: nil,
-            engineVersion: engineVersion)
+            initialState: initialState, defaults: defaults, supervisor: nil, script: script,
+            engineVersion: engineVersion, referenceTimings: referenceTimings)
     }
 
     private static func assemble(
@@ -233,19 +224,13 @@ struct AppHarness {
         defaults: UserDefaults,
         supervisor: EngineSupervisor?,
         script: @escaping FakeEngine.Script,
-        catalog: Catalog?,
-        transport: (any ModelTransport)?,
-        catalogStore: CatalogStore?,
-        civitaiTransport: (any CivitaiTransport)?,
-        civitaiFileTransport: (any CivitaiFileTransport)?,
-        civitaiKeychain: (any CivitaiKeyStore)?,
-        civitaiPreviewFetch: (@Sendable (URL) async -> Data?)?,
         chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         memoryTier: MemoryTier = .current,
-        edition: Edition = Edition(catalog: nil, maxBatchCount: 4),
+        edition: Edition = Edition(maxBatchCount: 4),
         holdLoads: Set<String> = [],
         holdUnloads: Set<String> = [],
-        engineVersion: String? = nil
+        engineVersion: String? = nil,
+        referenceTimings: [String: ReferenceTiming] = [:]
     ) async throws -> AppHarness {
         let engine = FakeEngine(
             loaded: loaded, models: models, script: script, chat: chat, holdLoads: holdLoads,
@@ -266,10 +251,11 @@ struct AppHarness {
             weightsPath: Self.weightsRoot(in: root).path,
             libraryPaths: LibraryPaths(root: root, modelsRoot: root.appending(path: "Models")),
             supervisor: supervisor, engineVersion: engineVersion,
-            edition: edition, defaults: defaults, catalog: catalog, transport: transport, catalogStore: catalogStore,
-            civitaiTransport: civitaiTransport, civitaiFileTransport: civitaiFileTransport,
-            civitaiKeychain: civitaiKeychain ?? CivitaiKeychain(service: "test-civitai-\(UUID().uuidString)"),
-            civitaiPreviewFetch: civitaiPreviewFetch, memoryTier: memoryTier)
+            edition: edition, defaults: defaults, memoryTier: memoryTier)
+        if !referenceTimings.isEmpty {
+            // An edition's reviewed timings (D69): the calibration and estimate tests drive the core through this hook.
+            model.extensions.models.referenceTiming = { referenceTimings[$0] }
+        }
         let collection = try await store.defaultCollection()
         return AppHarness(
             model: model, store: store, endpoint: endpoint, states: continuation, collectionID: collection.id,

@@ -2,7 +2,6 @@ import Foundation
 import MCEngine
 import MCFamilies
 import MCLibrary
-import MCModels
 import Testing
 
 @testable import MCApp
@@ -100,8 +99,8 @@ struct SessionRecord: Codable {
 }
 
 /// An `AppModel` wired exactly as `AppModel.live()` wires it — real supervisor, gate, client, library and bundled
-/// catalog — under a throwaway root whose `Models/Weights` is a symlink to the read-only model directory. Civitai is
-/// doubled: a request records an issue and answers 500.
+/// registry — under a throwaway root whose `Models/Weights` is a symlink to the read-only model directory. The
+/// community app makes no network requests.
 @MainActor
 final class ChatSession {
     let model: AppModel
@@ -110,16 +109,13 @@ final class ChatSession {
     let paths: EnginePaths
     let root: URL
     let defaults: UserDefaults
-    let civitaiAPI: ScriptedCivitaiAPI
-    let civitaiFiles: ScriptedCivitaiFileHost
     let env: ChatSessionEnvironment
 
     var chat: ChatModel { model.chat }
 
     private init(
         model: AppModel, store: LibraryStore, supervisor: EngineSupervisor, paths: EnginePaths, root: URL,
-        defaults: UserDefaults, civitaiAPI: ScriptedCivitaiAPI, civitaiFiles: ScriptedCivitaiFileHost,
-        env: ChatSessionEnvironment
+        defaults: UserDefaults, env: ChatSessionEnvironment
     ) {
         self.model = model
         self.store = store
@@ -127,18 +123,11 @@ final class ChatSession {
         self.paths = paths
         self.root = root
         self.defaults = defaults
-        self.civitaiAPI = civitaiAPI
-        self.civitaiFiles = civitaiFiles
         self.env = env
     }
 
-    /// Builds a model over `root`. `Weights` inside it is expected to already be the session's symlink. `transport`
-    /// nil keeps installs off; the setup session passes the app's real downloader so a card's Accept truly installs.
-    private static func assemble(
-        env: ChatSessionEnvironment, root: URL, defaults: UserDefaults,
-        civitaiAPI: ScriptedCivitaiAPI, civitaiFiles: ScriptedCivitaiFileHost,
-        transport: (any ModelTransport)? = nil
-    ) async throws -> ChatSession {
+    /// Builds a model over `root`. `Weights` inside it is expected to already be the session's symlink.
+    private static func assemble(env: ChatSessionEnvironment, root: URL, defaults: UserDefaults) async throws -> ChatSession {
         let models = root.appending(path: "Models", directoryHint: .isDirectory)
         let library = root.appending(path: "Library", directoryHint: .isDirectory)
         let paths = EnginePaths(
@@ -154,7 +143,7 @@ final class ChatSession {
         let gate = EngineGate()
         let client = EngineClient(endpoint: { try await gate.endpoint() })
         let store = try LibraryStore(libraryRoot: library, modelsRoot: models)
-        // Community has no bundled catalog. The session's image and language models come from the user's Weights.
+        // Community has no catalog. The session's image and language models come from the user's Weights.
         let model = AppModel(
             store: store,
             client: client,
@@ -166,18 +155,11 @@ final class ChatSession {
             supervisor: supervisor,
             engineVersion: "26.10.3",
             defaults: defaults,
-            catalog: nil,
-            transport: transport,
-            catalogStore: nil,
-            civitaiTransport: civitaiAPI,
-            civitaiFileTransport: civitaiFiles,
-            civitaiKeychain: CivitaiKeychain(service: "chat-session-none-\(UUID().uuidString)"),
-            civitaiPreviewFetch: { _ in nil },
             memoryTier: env.tier)
         await model.start()
         return ChatSession(
             model: model, store: store, supervisor: supervisor, paths: paths, root: root,
-            defaults: defaults, civitaiAPI: civitaiAPI, civitaiFiles: civitaiFiles, env: env)
+            defaults: defaults, env: env)
     }
 
     static func make(env: ChatSessionEnvironment, root: URL, defaults: UserDefaults) async throws -> ChatSession {
@@ -186,18 +168,12 @@ final class ChatSession {
         try FileManager.default.createSymbolicLink(
             at: models.appending(path: "Weights", directoryHint: .isDirectory),
             withDestinationURL: env.modelDirectory)
-        let api = ScriptedCivitaiAPI { request in
-            Issue.record("a Civitai request was made in the Chat session: \(request.url?.absoluteString ?? "?")")
-            return CivitaiResponse(status: 500, body: Data())
-        }
-        let files = ScriptedCivitaiFileHost(payload: Data())
-        return try await assemble(env: env, root: root, defaults: defaults, civitaiAPI: api, civitaiFiles: files)
+        return try await assemble(env: env, root: root, defaults: defaults)
     }
 
     /// A second `AppModel` over the same library and defaults — the relaunch of step 8.
     func relaunched() async throws -> ChatSession {
-        try await Self.assemble(
-            env: env, root: root, defaults: defaults, civitaiAPI: civitaiAPI, civitaiFiles: civitaiFiles)
+        try await Self.assemble(env: env, root: root, defaults: defaults)
     }
 
     /// Waits until Chat is ready to plan: the agent id resolved and at least one selectable image model installed.

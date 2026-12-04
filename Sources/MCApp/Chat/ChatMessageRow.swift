@@ -80,7 +80,10 @@ struct ChatMessageRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .download(let card):
-            ChatDownloadCard(model: model, message: message, card: card)
+            // Only an edition renders offer cards (D69); the container leaves them out otherwise.
+            if let view = model.extensions.models.chatOfferMessage?(message, card) {
+                view
+            }
 
         case .miss(let miss):
             VStack(alignment: .leading, spacing: MCSpacing.regular) {

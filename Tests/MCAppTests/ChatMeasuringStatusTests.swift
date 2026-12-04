@@ -1,5 +1,4 @@
 import Foundation
-import MCCatalog
 import MCEngine
 import Testing
 
@@ -12,20 +11,15 @@ private let measurePlan =
     #"{"intent":"","text":"One fox coming up.","action":"generate","model":"m1","prompt":"a fox","size":"square","seed":"new","loras":[],"count":1}"#
 
 @MainActor @Suite struct ChatMeasuringStatusTests {
-    /// The chat harness plus the timed model whose catalog `referenceTiming` starts a calibration; its renders hold.
+    /// The chat harness plus the timed model whose edition reference timing starts a calibration; its renders hold.
     private func calibratingChatHarness() async throws -> AppHarness {
-        let catalog = Catalog(
-            schemaVersion: 1, sequence: 5, issuedAt: BrowserFixture.acceptedAt,
-            models: BrowserFixture.catalogWithAgent.models + [CalibrationTriggerTests.timed])
-        return try await chatHarness(
+        try await chatHarness(
             script: chatImageHeld,
             chat: { _, _ in heldPlanReply(measurePlan) },
             models: [
-                (kreaModel, "krea2_turbo"), (CalibrationTriggerTests.timed.repo, "krea2_turbo"),
-                (BrowserFixture.agent.repo, "gemma4"),
+                (kreaModel, "krea2_turbo"), (CalibrationTriggerTests.timed, "krea2_turbo"), (agentModel, "gemma4"),
             ],
-            catalog: catalog,
-            engineVersion: "1.0")
+            engineVersion: "1.0", referenceTimings: CalibrationTriggerTests.timedReferences)
     }
 
     private func imageCalls(_ harness: AppHarness) -> Int {

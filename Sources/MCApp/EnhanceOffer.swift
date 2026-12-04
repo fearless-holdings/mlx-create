@@ -2,14 +2,6 @@ import Foundation
 import MCEnhancer
 import MCFamilies
 
-/// When the prompt enhancer is offered as an optional extra (F2, R16). It is offered while the catalog lists one and it
-/// is not installed. There is no persisted dismissal: the offer stays until the enhancer is installed.
-enum EnhancerOffer {
-    static func isOffered(_ status: LLMStatus?) -> Bool {
-        status.map { !$0.isInstalled } ?? false
-    }
-}
-
 /// The one-time note that an Enhance reloads the image model (R14). Shown the first time an Enhance would reload it on
 /// this Mac, then remembered in preferences.
 enum EnhanceReloadNote {
@@ -41,32 +33,5 @@ enum EnhanceAvailability {
             return reason
         }
         return nil
-    }
-}
-
-/// The state of the inline enhancer install sheet, read from the catalog's enhancer row (F2, R16).
-enum EnhancerInstallPhase: Equatable {
-    /// The catalog lists no enhancer.
-    case unavailable
-    /// Not installed. Install opens the license sheet, or Resume continues a partial install.
-    case ready
-    /// Downloading. Cancel stops it and keeps the partial files.
-    case downloading(ModelBrowserRow.Progress)
-    /// The install failed. `retryable` is whether Retry can clear it.
-    case failed(message: String, retryable: Bool)
-    case installed
-
-    static func phase(for row: ModelBrowserRow?) -> EnhancerInstallPhase {
-        guard let row else { return .unavailable }
-        switch row.state {
-        case .installed:
-            return .installed
-        case .installing(let progress):
-            return .downloading(progress)
-        case .failed(let message):
-            return .failed(message: message, retryable: row.action == .retry)
-        case .available, .interrupted, .missingFiles, .unverified:
-            return .ready
-        }
     }
 }

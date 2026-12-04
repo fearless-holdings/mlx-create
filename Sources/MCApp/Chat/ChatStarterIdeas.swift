@@ -52,7 +52,9 @@ struct ChatStarterIdeasView: View {
 
     var body: some View {
         VStack(spacing: MCSpacing.regular) {
-            PreviewMosaic(model: model)
+            if let header = model.extensions.models.chatEmptyHeader {
+                header()
+            }
             Text("Describe a picture below, or start with one of these:")
                 .font(.mcSupporting)
                 .foregroundStyle(.secondary)

@@ -52,6 +52,10 @@ public struct LoRAHooks {
     /// Runs when the LoRA sheet closes. Core: nil.
     public var sheetClosed: (@MainActor () -> Void)?
 
+    /// Example prompts the LoRA's creator published, by LoRA id, which Enhance writes in the style of (R8, R9). Core:
+    /// nil, so Enhance sees each LoRA's name and trigger words only.
+    public var examplePrompts: (@MainActor (_ loraID: String) async -> [String])?
+
     public init() {}
 }
 

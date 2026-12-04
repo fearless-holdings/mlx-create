@@ -70,11 +70,11 @@ enum ChatZoomGeometry {
 }
 
 @MainActor @Observable
-final class ChatModel {
+public final class ChatModel {
     unowned let app: AppModel
 
     /// The current collection's conversation, oldest first (newest 200). `reloadMessages()` fills it.
-    private(set) var messages: [ChatMessageRecord] = []
+    public private(set) var messages: [ChatMessageRecord] = []
     /// Moves on with every reload start and every whole-conversation replace, so only the newest reload publishes and a
     /// clear drops the reloads in flight.
     @ObservationIgnored private(set) var messagesRevision = 0
@@ -130,9 +130,6 @@ final class ChatModel {
     var turnTask: Task<Void, Never>?
     /// The task of the check in flight (D59); a send cancels it.
     var checkTask: Task<Void, Never>?
-    /// The cards whose Accept flow is running now, so a reload or refresh can tell a live install from one a
-    /// relaunch left behind.
-    var activeDownloadMessageIDs: Set<Int64> = []
     /// Mutual exclusion for `offerGreetingIfNeeded`: a concurrent run raises the flag and the in-flight run
     /// repeats, so two overlapping model refreshes cannot append the greeting twice.
     var greetingRunning = false
@@ -147,8 +144,9 @@ final class ChatModel {
     var turnReferentImageID: UUID?
     /// Text appended to the user turn the agent sees, never stored or shown.
     var turnAgentNote: String?
-    /// The send-time view state of requests parked on download cards, keyed by the card message. It is session
-    /// state, not conversation data: after a relaunch a replayed request must not inherit an auto-open arm (D63).
+    /// The send-time view state of requests an edition parked behind a message (an offer card), keyed by that message.
+    /// It is session state, not conversation data: after a relaunch a replayed request must not inherit an auto-open
+    /// arm (D63).
     var heldViewSnapshots: [Int64: SendViewSnapshot] = [:]
     /// Whether the followed job's turn ran in this session; a relaunched job's finish never starts the check (D59).
     var followedFromCurrentTurn = false
@@ -320,7 +318,7 @@ final class ChatModel {
             await refreshJobCache()
         }
         await resumeFollowing()
-        await reconcileCards()
+        await reconcileMessages()
         await offerGreetingIfNeeded()
         await resumeHeldRequests()
     }

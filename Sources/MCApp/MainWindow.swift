@@ -65,8 +65,10 @@ public struct MainWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $model.isBrowserPresented) {
-            ModelBrowserView(browser: model.browser, windowSize: contentSize)
+        .sheet(isPresented: $model.isModelsWindowPresented) {
+            if let window = model.extensions.models.modelsWindow {
+                window.content(contentSize)
+            }
         }
         .sheet(isPresented: $model.isLoRALibraryPresented) {
             LoRALibraryView(model: model, windowSize: contentSize)
@@ -74,8 +76,8 @@ public struct MainWindow: View {
         .sheet(item: $model.collectionEditor) { editor in
             CollectionNameSheet(model: model, editor: editor)
         }
-        .sheet(isPresented: $model.isEnhancerInstallPresented) {
-            EnhancerInstallSheet(model: model)
+        .sheet(item: $model.extensionSheet) { sheet in
+            sheet.content(contentSize)
         }
     }
 

@@ -237,22 +237,4 @@ import Testing
         // The scan is off, so it does not remove its own row either; the row only stops being user-facing.
         #expect(try await Self.origin(fixture, id: scanned.id) == LoRARecord.scanOrigin)
     }
-
-    @Test func importingContentAHiddenScanRowNamesMakesThatRowAnImport() async throws {
-        let fixture = try Lib.makeFixture()
-        _ = try Self.dropAlpha(fixture, "Dropped.safetensors", fill: 19)
-        let scanned = try #require(try await fixture.store.scanLoRAFolder(registry: fixture.registry).added.first)
-        await fixture.store.setLoRAFolderOptions(Self.importOnly)
-        let source = try Lib.alphaFile(fixture, "incoming/Dropped.safetensors", fill: 19)
-
-        let outcome = try await fixture.store.importLoRA(from: source, registry: fixture.registry)
-
-        guard case .duplicate(let existing) = outcome else {
-            Issue.record("expected a duplicate, got \(outcome)")
-            return
-        }
-        #expect(existing.id == scanned.id)
-        #expect(existing.origin == nil)
-        #expect(try await fixture.store.loras().map(\.id) == [scanned.id])
-    }
 }

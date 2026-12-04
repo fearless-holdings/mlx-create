@@ -11,7 +11,6 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     MACOSX_DEPLOYMENT_TARGET: "26.2"
-    MLXC_CATALOG_URL: ""
 targets:
   MLXCreate:
     type: application
@@ -27,8 +26,6 @@ targets:
         product: MCGeneration
       - package: MLXCreate
         product: MCEngine
-      - package: MLXCreate
-        product: MCCatalog
       - package: MLXCreate
         product: MCFamilies
       - package: MLXCreate
