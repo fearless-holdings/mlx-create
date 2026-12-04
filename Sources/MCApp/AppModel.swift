@@ -14,6 +14,8 @@ import Observation
 public final class AppModel {
     /// The build-time edition this model serves (D68).
     public let edition: Edition
+    /// What the edition adds to the core (D69). Set by `live(edition:)` before `start()`; tests may set it directly.
+    public var extensions = AppExtensions()
     private static let lastUsedModelKey = "lastUsedModelID"
     /// The defaults key for a user pause (KTD14). Set by `pauseQueue`, cleared by `resumeQueue`.
     static let queuePausedDefaultsKey = "queuePaused"
