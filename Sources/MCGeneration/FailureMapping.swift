@@ -73,7 +73,8 @@ public enum FailureMapping {
         case .modelNotLoaded, .enhancerModelNotLoaded, .noModel, .engineFailure,
             .connectionLost, .timedOut, .streamEndedWithoutComplete:
             true
-        case .unauthorized, .badRequest, .loraRejected, .malformedResponse, .chatOutputTruncated, .enhancerBadRequest:
+        case .unauthorized, .badRequest, .loraRejected, .malformedResponse, .chatOutputTruncated, .enhancerBadRequest,
+            .chatContextOverflow:
             false
         }
     }
@@ -83,7 +84,7 @@ public enum FailureMapping {
         switch error {
         case .unauthorized(let message), .outOfMemory(let message), .modelNotLoaded(let message),
             .enhancerOutOfMemory(let message), .enhancerModelNotLoaded(let message), .enhancerBadRequest(let message),
-            .noModel(let message), .badRequest(let message), .loraRejected(let message):
+            .chatContextOverflow(let message), .noModel(let message), .badRequest(let message), .loraRejected(let message):
             message
         case .engineFailure(_, let message):
             message

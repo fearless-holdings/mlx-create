@@ -4,6 +4,16 @@ import MCEngine
 import MCGeneration
 import MCLibrary
 
+/// Counts a lease body's attempts across the executor's overflow retry, so only a re-run clears the shown stream.
+actor ChatBodyAttemptCounter {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
+    }
+}
+
 /// One turn: the user's message, the agent's reply inside the executor's lease, and what the resolved plan records
 /// (docs/lld/agent.md §7, R8).
 extension ChatModel {
@@ -142,9 +152,11 @@ extension ChatModel {
     private func askAgent(context: AgentContext, agentModelID: String) async throws -> String {
         let request = AgentPrompt.request(context: context, agentModelID: agentModelID)
         let client = app.client
+        let attempts = ChatBodyAttemptCounter()
         let reply = try await app.executor.withEnhancerLease(
             enhancerModelID: agentModelID, rewarmsDisplaced: false, retriesLoadAfterMemoryRefusal: true
         ) {
+            if await attempts.next() > 1 { await self.publishStream("") }
             var streamer = PlanTextStreamer()
             var reply = ""
             for try await delta in client.streamChat(request) {
@@ -215,7 +227,7 @@ extension ChatModel {
             await app.startDraining()
         } catch {
             await append(
-                .error(ChatFailure(text: app.message(for: error), retryRequest: turnUserText)),
+                .error(ChatFailure(text: chatFailureText(for: error), retryRequest: turnUserText)),
                 collectionID: collectionID)
         }
         return
@@ -232,16 +244,18 @@ extension ChatModel {
 
     /// The `.error` a failed chat call records (KTD17); each one offers the same request again.
     private func chatFailure(for error: Error, request: String) -> ChatFailure {
-        let text: String
-        if let engineError = error as? EngineError {
-            switch engineError {
-            case .enhancerOutOfMemory: text = ChatCopy.noMemoryToThink
-            case .enhancerModelNotLoaded: text = ChatCopy.agentNotLoaded
-            default: text = app.message(for: error)
-            }
-        } else {
-            text = app.message(for: error)
+        ChatFailure(text: chatFailureText(for: error), retryRequest: request)
+    }
+
+    /// Chat-mode wording for an LLM failure. Chat names the agent, never the prompt-enhancer feature used elsewhere.
+    private func chatFailureText(for error: Error) -> String {
+        guard let engineError = error as? EngineError else { return app.message(for: error) }
+        switch engineError {
+        case .enhancerOutOfMemory, .chatContextOverflow: return ChatCopy.noMemoryToThink
+        case .enhancerModelNotLoaded: return ChatCopy.agentNotLoaded
+        case .enhancerBadRequest: return ChatCopy.agentRejected
+        case .chatOutputTruncated: return ChatCopy.agentCutOff
+        default: return app.message(for: error)
         }
-        return ChatFailure(text: text, retryRequest: request)
     }
 }

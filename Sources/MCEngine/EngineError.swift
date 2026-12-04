@@ -15,6 +15,8 @@ public enum EngineError: Error, Equatable, Sendable {
     case enhancerModelNotLoaded(engineMessage: String?)
     /// Chat call 400: the prompt enhancer rejected the request body.
     case enhancerBadRequest(engineMessage: String?)
+    /// Chat call 400: the prompt is longer than the context the engine pinned when it loaded the model.
+    case chatContextOverflow(engineMessage: String?)
     /// 503 `no_model`: there is no default model and none was named.
     case noModel(engineMessage: String?)
     /// 400: the engine rejected the request body.
@@ -48,6 +50,9 @@ public enum EngineError: Error, Equatable, Sendable {
                 + "Quit apps you aren't using, then try again."
         case .enhancerModelNotLoaded: "The prompt enhancer model is not installed or not loaded. Install it or load it, then try again."
         case .enhancerBadRequest: "The prompt enhancer rejected the request."
+        case .chatContextOverflow:
+            "There isn't enough free memory for the prompt enhancer to read this prompt. "
+                + "Quit apps you aren't using, then try again."
         case .noModel: "No model is loaded to generate with. Load a model first."
         case .badRequest: "The image engine rejected the request."
         case .loraRejected: "The image engine could not use a \(terms.one) with this model. Remove or replace it and try again."
@@ -64,7 +69,8 @@ public enum EngineError: Error, Equatable, Sendable {
         switch self {
         case .unauthorized(let m), .outOfMemory(let m), .modelNotLoaded(let m),
             .noModel(let m), .badRequest(let m), .loraRejected(let m),
-            .enhancerOutOfMemory(let m), .enhancerModelNotLoaded(let m), .enhancerBadRequest(let m):
+            .enhancerOutOfMemory(let m), .enhancerModelNotLoaded(let m), .enhancerBadRequest(let m),
+            .chatContextOverflow(let m):
             m
         case .engineFailure(_, let m):
             m
@@ -106,6 +112,11 @@ public enum EngineError: Error, Equatable, Sendable {
         // (upstream src/server.zig memoryRefusalMessage / prefillNoFitMessage). That is a memory refusal, not a bad request.
         if status == 400, let message = parsed.message, message.contains("GPU memory") {
             return .enhancerOutOfMemory(engineMessage: message)
+        }
+        // Upstream pins the model's automatic context at load from the memory free then (`pinAutoContext`,
+        // src/server.zig at v26.10.3). This 400 means that pinned context is too small, not that the request is invalid.
+        if status == 400, let message = parsed.message, message.contains("exceeds maximum context length") {
+            return .chatContextOverflow(engineMessage: message)
         }
         // A chat route never generates an image, so its 400 is the prompt enhancer's rejection, not the image engine's.
         if status == 400 { return .enhancerBadRequest(engineMessage: parsed.message) }

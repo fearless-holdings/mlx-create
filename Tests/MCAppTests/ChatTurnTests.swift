@@ -694,4 +694,67 @@ private final class WriteGate: @unchecked Sendable {
         EngineStubProtocol.finishHeld(harness.endpoint)
         try await eventually { chat.phase == .idle }
     }
+
+    @Test func anAgentContextOverflowTwiceEndsInChatMemoryWording() async throws {
+        let message = "Prompt exceeds maximum context length: 1108 tokens requested, 870 available"
+        let harness = try await chatHarness(chat: { _, _ in chatErrorReply(message) })
+        let chat = harness.model.chat!
+
+        await chat.send(text: "make me a lighthouse")
+        await chat.turnTask?.value
+
+        #expect(agentChatRequests(harness).count == 2)
+        guard case .error(let failure) = chat.messages.last?.body else {
+            Issue.record("the overflowed turn did not record an error")
+            return
+        }
+        #expect(failure.text == ChatCopy.noMemoryToThink)
+        #expect(!failure.text.localizedCaseInsensitiveContains("enhancer"))
+        #expect(try await jobCount(harness) == 0)
+    }
+
+    @Test func anotherAgentBadRequestEndsInAgentWording() async throws {
+        let harness = try await chatHarness(chat: { _, _ in chatErrorReply("the request body is invalid") })
+        let chat = harness.model.chat!
+
+        await chat.send(text: "make me a lighthouse")
+        await chat.turnTask?.value
+
+        #expect(agentChatRequests(harness).count == 1)
+        guard case .error(let failure) = chat.messages.last?.body else {
+            Issue.record("the rejected turn did not record an error")
+            return
+        }
+        #expect(failure.text == ChatCopy.agentRejected)
+        #expect(!failure.text.localizedCaseInsensitiveContains("enhancer"))
+        #expect(try await jobCount(harness) == 0)
+    }
+
+    @Test func anAgentOverflowOnceThenASuccessQueuesThePlan() async throws {
+        let message = "Prompt exceeds maximum context length: 1108 tokens requested, 870 available"
+        let harness = try await chatHarness(
+            script: chatImageNow,
+            chat: { number, _ in number == 1 ? chatErrorReply(message) : planReply(generatePlan) })
+        let chat = harness.model.chat!
+
+        await chat.send(text: "make me a stormy lighthouse")
+        await chat.turnTask?.value
+        try await eventually { chat.phase == .idle }
+
+        #expect(try await jobCount(harness) == 1)
+        guard case .result = chat.messages.last?.body else {
+            Issue.record("the recovered turn did not queue its plan")
+            return
+        }
+    }
+
+    @Test func noChatCopyNamesTheEnhancer() {
+        let copy = [
+            ChatCopy.engineDown, ChatCopy.notReady, ChatCopy.noImageModel, ChatCopy.couldNotPlan,
+            ChatCopy.noMemoryToThink, ChatCopy.agentNotLoaded, ChatCopy.agentRejected, ChatCopy.agentCutOff,
+            ChatCopy.greeting, ChatCopy.onePicturePerRequest, ChatCopy.fixRequest("the sky is missing"),
+        ]
+        #expect(copy.allSatisfy { !$0.localizedCaseInsensitiveContains("enhancer") })
+    }
+
 }

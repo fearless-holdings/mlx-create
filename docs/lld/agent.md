@@ -140,6 +140,8 @@ The check is skipped when the result held more than one image, when its several-
 - Below 24 GiB the LLM swaps with the image model on every turn and check. The gate measured 3.14 s of swap overhead around one plan on the development Mac (§1.2).
 - At 24 GiB and above the agent LLM stays resident across generations. `switchModel` carries a set of ids to keep, used only when `memoryTier.maxResidentModels > 1`.
 - The engine does not evict an idle chat model to fit a media model; it reports HTTP 503 `Insufficient memory for this media model`. On that memory failure with an id kept, the executor unloads the kept ids and tries the load once more.
+- The engine pins an automatic context once at model load from the memory free then (`pinAutoContext`, upstream `src/server.zig` at v26.10.3). A chat HTTP 400 `exceeds maximum context length` therefore reloads the LLM once, after evicting the other residents as a memory refusal does; a second overflow fails the turn.
+- Chat errors name the agent, never the prompt enhancer: memory and pinned-context failures use `ChatCopy.noMemoryToThink`, a missing LLM `agentNotLoaded`, another chat 400 `agentRejected`, and a truncated reply `agentCutOff`.
 
 ## 9. Messages and storage
 
