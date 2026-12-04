@@ -31,8 +31,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-SCHEME = "MLXCreate"
-TEST_TARGET = "MLXCreateUITests"
+DEFAULT_PROJECT = "MLXCreate.xcodeproj"
+DEFAULT_SCHEME = "MLXCreate"
+DEFAULT_TEST_TARGET = "MLXCreateUITests"
 APP_EXECUTABLE = "mlx-create"
 MODEL_MARKERS = ("config.json", "model_index.json")
 DEFAULT_TIMEOUT = 1800
@@ -381,10 +382,10 @@ def terminate_process_group(process, grace=2.0):
     process.wait()
 
 
-def run_logged(command, log_path, env=None, timeout=None):
-    """Run `command`, writing all output to `log_path`. A timeout or interruption kills the whole process group."""
+def run_logged(command, log_path, env=None, timeout=None, cwd=REPO):
+    """Run `command` from `cwd`, writing all output to `log_path`. A timeout or interruption kills the process group."""
     with open(log_path, "ab") as log:
-        process = subprocess.Popen(command, cwd=REPO, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             return process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -505,8 +506,11 @@ def run(args):
 def run_locked(args, started):
     model_folder, agent_folder = preflight(
         args.models, args.model_id, agent_models=args.agent_models, agent_model_id=args.agent_model_id)
+    project_dir = os.path.abspath(args.project_dir)
+    if not os.path.isdir(project_dir):
+        raise NotRun(f"project directory missing: {project_dir}")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    out_dir = os.path.abspath(args.out or os.path.join(REPO, "build", "gui-smoke", stamp))
+    out_dir = os.path.abspath(args.out or os.path.join(project_dir, "build", "gui-smoke", stamp))
     os.makedirs(out_dir, exist_ok=True)
     log_path = os.path.join(out_dir, "xcodebuild.log")
     result_bundle = os.path.join(out_dir, "result.xcresult")
@@ -529,7 +533,7 @@ def run_locked(args, started):
     try:
         try:
             mark = time.time()
-            if run_logged(["xcodegen", "generate"], log_path, timeout=300) != 0:
+            if run_logged(["xcodegen", "generate"], log_path, timeout=300, cwd=project_dir) != 0:
                 raise RunFailed(f"xcodegen generate failed; see {log_path}")
             phases["generate"] = time.time() - mark
 
@@ -540,14 +544,14 @@ def run_locked(args, started):
                 env["TEST_RUNNER_MLXC_SMOKE_CHAT_HOME"] = chat_home
             # Without --agent-model-id only the Canvas flow runs: the Chat test would skip itself, and a skipped test
             # counts as NOT RUN. With it the whole target runs — Canvas first, then the Chat flow.
-            only = TEST_TARGET if args.agent_model_id else f"{TEST_TARGET}/SmokeTests/testGenerateThenRestore"
+            only = args.test_target if args.agent_model_id else f"{args.test_target}/SmokeTests/testGenerateThenRestore"
             pinner = WindowPinner([home] + ([chat_home] if chat_home else []), bounds)
             pinner.start()
             try:
                 status = run_logged(
-                    ["xcodebuild", "-project", "MLXCreate.xcodeproj", "-scheme", SCHEME, "-configuration", "Debug", "-derivedDataPath", "build",
+                    ["xcodebuild", "-project", args.project, "-scheme", args.scheme, "-configuration", "Debug", "-derivedDataPath", "build",
                      "-destination", "platform=macOS", "-resultBundlePath", result_bundle, f"-only-testing:{only}", "test"],
-                    log_path, env=env, timeout=args.timeout)
+                    log_path, env=env, timeout=args.timeout, cwd=project_dir)
             finally:
                 pinner.stop()
             phases["build+test"] = time.time() - mark
@@ -595,6 +599,10 @@ def run_locked(args, started):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--project-dir", default=REPO, help="repository whose project and evidence build/ tree the run uses (default: this runner's repo)")
+    parser.add_argument("--project", default=DEFAULT_PROJECT, help=f"xcodeproj name inside --project-dir (default: {DEFAULT_PROJECT})")
+    parser.add_argument("--scheme", default=DEFAULT_SCHEME, help=f"scheme to test (default: {DEFAULT_SCHEME})")
+    parser.add_argument("--test-target", default=DEFAULT_TEST_TARGET, help=f"UI test target (default: {DEFAULT_TEST_TARGET})")
     parser.add_argument("--models", help="directory holding model folders as ORG/NAME")
     parser.add_argument("--model-id", help="ORG/NAME of the model to generate with")
     parser.add_argument("--agent-model-id", help="ORG/NAME of the agent LLM pack; enables the Chat flow")
