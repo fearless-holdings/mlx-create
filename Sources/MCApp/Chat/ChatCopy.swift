@@ -15,7 +15,11 @@ enum ChatCopy {
     static let noMemoryToThink =
         "There isn't enough free memory to work on this right now. Quit apps you aren't using, then try again."
     /// The agent model's load failed.
-    static let agentNotLoaded = "The chat model couldn't be loaded. Try again."
+    static let agentNotLoaded = "The agent's model couldn't be loaded. Try again."
+    /// The agent rejected the request itself.
+    static let agentRejected = "The agent couldn't take this request. Try again, or say it another way."
+    /// The agent's streamed reply hit its token limit.
+    static let agentCutOff = "The agent's reply was cut off. Try again."
     /// The first line of a fresh install's conversation (D60).
     static let greeting = "Hi. Tell me what picture you want and I'll make it."
     /// The app-authored note under a result whose several-picture plan the edition capped (D68).

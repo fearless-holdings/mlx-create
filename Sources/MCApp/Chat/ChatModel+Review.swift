@@ -71,11 +71,13 @@ extension ChatModel {
         else { return }
         let request = AgentReview.request(userRequest: userRequest, jpeg: jpeg, agentModelID: agentModelID)
         let client = app.client
+        let attempts = ChatBodyAttemptCounter()
         let reply: String
         do {
             reply = try await app.executor.withEnhancerLease(
                 enhancerModelID: agentModelID, rewarmsDisplaced: false, retriesLoadAfterMemoryRefusal: true
             ) {
+                if await attempts.next() > 1 { await self.publishStream("") }
                 var reply = ""
                 for try await delta in client.streamChat(request) {
                     reply += delta

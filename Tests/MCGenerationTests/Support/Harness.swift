@@ -11,6 +11,9 @@ let enhancerModel = "test/enhancer-4bit"
 
 /// Behavior of the stub engine for one test: which models are resident and what each generation returns.
 final class FakeEngine: @unchecked Sendable {
+    /// Answers the Nth chat completion (1-based) for one test.
+    typealias ChatScript = @Sendable (Int, EngineStubProtocol.Recorded) -> EngineStubProtocol.Reply
+
     private let lock = NSLock()
     private var loaded: Set<String>
     private var generations = 0
@@ -22,6 +25,8 @@ final class FakeEngine: @unchecked Sendable {
     /// Refusals left per model id. Each one refuses a load, then the next load of that model succeeds.
     private var refusalsLeft: [String: Int]
     private let script: @Sendable (Int, EngineStubProtocol.Recorded) -> EngineStubProtocol.Reply
+    private let chat: ChatScript
+    private var chats = 0
 
     init(
         loaded: Set<String>,
@@ -30,6 +35,7 @@ final class FakeEngine: @unchecked Sendable {
         heldLoadModels: Set<String> = [],
         refusedLoads: Set<String>,
         refusedLoadCounts: [String: Int] = [:],
+        chat: @escaping ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         script: @escaping @Sendable (Int, EngineStubProtocol.Recorded) -> EngineStubProtocol.Reply
     ) {
         self.loaded = loaded
@@ -38,6 +44,7 @@ final class FakeEngine: @unchecked Sendable {
         self.heldLoadModels = heldLoadModels
         self.refusedLoads = refusedLoads
         self.refusalsLeft = refusedLoadCounts
+        self.chat = chat
         self.script = script
     }
 
@@ -62,6 +69,12 @@ final class FakeEngine: @unchecked Sendable {
                 return generations
             }
             return script(number, request)
+        case "v1/chat/completions":
+            let number = lock.withLock { () -> Int in
+                chats += 1
+                return chats
+            }
+            return chat(number, request)
         default:
             return .init(status: 404, body: Data(), tail: nil)
         }
@@ -112,6 +125,7 @@ struct Harness {
         plan: any JobPlan = SingleImagePlan(),
         idleWork: (any IdleWork)? = nil,
         renderFinished: (@Sendable (RenderTiming) async -> Void)? = nil,
+        chat: @escaping FakeEngine.ChatScript = { _, _ in .init(status: 404, body: Data(), tail: nil) },
         script: @escaping @Sendable (Int, EngineStubProtocol.Recorded) -> EngineStubProtocol.Reply
     ) async throws -> Harness {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("gen-\(UUID().uuidString)")
@@ -119,7 +133,7 @@ struct Harness {
         let store = try LibraryStore(libraryRoot: root, modelsRoot: modelsRoot)
         let engine = FakeEngine(
             loaded: loaded, known: known, holdLoads: holdLoads, heldLoadModels: heldLoadModels,
-            refusedLoads: refusedLoads, refusedLoadCounts: refusedLoadCounts, script: script)
+            refusedLoads: refusedLoads, refusedLoadCounts: refusedLoadCounts, chat: chat, script: script)
         let endpoint = EngineStubProtocol.register(handler: { engine.handle($0) })
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EngineStubProtocol.self]
@@ -195,6 +209,7 @@ struct Harness {
             case "v1/load-model": return "load \(object?["model"] as? String ?? "")"
             case "v1/unload-model": return "unload \(object?["model"] as? String ?? "")"
             case "v1/images/generations": return "generate \(object?["seed"] as? Int ?? -1)"
+            case "v1/chat/completions": return "chat \(object?["model"] as? String ?? "")"
             default: return nil
             }
         }

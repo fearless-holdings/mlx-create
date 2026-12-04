@@ -24,7 +24,8 @@ extension JobExecutor {
     /// `rewarmsDisplaced: false` skips the re-warm entirely and releases the flag at once: after a plan the next job
     /// loads whichever model the plan chose, so re-warming the displaced one would be a wasted load (KTD5).
     /// `retriesLoadAfterMemoryRefusal: true` retries the LLM's own load once after evicting resident models, because the
-    /// engine refuses a load that does not fit rather than evicting a resident model itself (KTD6).
+    /// engine refuses a load that does not fit rather than evicting a resident model itself (KTD6). A chat context
+    /// overflow unloads and reloads the LLM once and re-runs `body` once; a second overflow propagates.
     ///
     /// `body` is where the caller streams its chat call. The executor does not know what that call sends.
     public func withEnhancerLease<T: Sendable>(
@@ -41,8 +42,23 @@ extension JobExecutor {
                 enhancerModelID: enhancerModelID,
                 retriesLoadAfterMemoryRefusal: retriesLoadAfterMemoryRefusal,
                 residency: &residency)
-            let value = try await body()
-            outcome = .success(value)
+            do {
+                let value = try await body()
+                outcome = .success(value)
+            } catch EngineError.chatContextOverflow {
+                try await reloadEnhancerAfterContextOverflow(
+                    enhancerModelID: enhancerModelID,
+                    retriesLoadAfterMemoryRefusal: retriesLoadAfterMemoryRefusal,
+                    residency: &residency)
+                do {
+                    let value = try await body()
+                    outcome = .success(value)
+                } catch {
+                    outcome = .failure(error)
+                }
+            } catch {
+                outcome = .failure(error)
+            }
         } catch {
             outcome = .failure(error)
         }
@@ -111,6 +127,27 @@ extension JobExecutor {
         } catch EngineError.outOfMemory where retriesAfterMemoryRefusal {
             await unloadResidentModels()
             try await client.load(model: enhancerModelID)
+        }
+    }
+
+    /// Reloads the LLM once after a chat context overflow. The engine pins an automatic context when the model loads
+    /// (`pinAutoContext` in upstream `src/server.zig` at v26.10.3), so the reload measures the memory free now. The
+    /// other residents are evicted as after a memory refusal; any image model the lease displaced stays in `residency`,
+    /// whose release and re-warm rules are unchanged.
+    private func reloadEnhancerAfterContextOverflow(
+        enhancerModelID: String,
+        retriesLoadAfterMemoryRefusal: Bool,
+        residency: inout EnhancerResidency
+    ) async throws {
+        try? await client.unload(model: enhancerModelID)
+        if OutOfMemoryFailure.refusalUnloadsResidentModels { await unloadResidentModels() }
+        // Set before the call for the same reason as the lease's first load: a lost reply can still mean a loaded model.
+        residency.enhancerLoaded = true
+        do {
+            try await loadEnhancer(enhancerModelID: enhancerModelID, retriesAfterMemoryRefusal: retriesLoadAfterMemoryRefusal)
+        } catch EngineError.outOfMemory(let message) {
+            residency.enhancerLoaded = false
+            throw EngineError.enhancerOutOfMemory(engineMessage: message)
         }
     }
 

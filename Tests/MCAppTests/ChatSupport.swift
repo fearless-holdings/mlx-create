@@ -76,6 +76,12 @@ func heldPlanReply(_ plan: String) -> EngineStubProtocol.Reply {
     .init(status: 200, body: Data(chatDeltaFrame(chatEscaped(plan)).utf8), tail: Data(chatFinishFrames.utf8))
 }
 
+/// A non-200 chat reply carrying an engine error envelope.
+func chatErrorReply(_ message: String, status: Int = 400) -> EngineStubProtocol.Reply {
+    let object = ["error": ["message": message, "type": "invalid_request_error"]]
+    return .init(status: status, body: try! JSONSerialization.data(withJSONObject: object), tail: nil)
+}
+
 /// A reply that is not a plan at all.
 func plainReply(_ text: String) -> EngineStubProtocol.Reply {
     .init(status: 200, body: Data((chatDeltaFrame(chatEscaped(text)) + chatFinishFrames).utf8), tail: nil)

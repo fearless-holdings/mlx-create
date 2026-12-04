@@ -39,6 +39,7 @@ import Testing
     @Test(arguments: [
         EngineError.badRequest(engineMessage: nil),
         .enhancerBadRequest(engineMessage: nil),
+        .chatContextOverflow(engineMessage: nil),
         .unauthorized(engineMessage: nil),
         .malformedResponse(detail: "unexpected shape"),
     ])

@@ -66,6 +66,7 @@ struct EngineErrorMappingTests {
             .enhancerOutOfMemory(engineMessage: nil),
             .enhancerModelNotLoaded(engineMessage: nil),
             .enhancerBadRequest(engineMessage: nil),
+            .chatContextOverflow(engineMessage: nil),
             .engineFailure(type: nil, engineMessage: nil),
             .connectionLost,
             .streamEndedWithoutComplete,
@@ -90,6 +91,13 @@ struct EngineErrorMappingTests {
             Issue.record("expected enhancerOutOfMemory")
             return
         }
+    }
+
+    @Test("a chat 400 whose prompt exceeds the pinned context maps to chatContextOverflow")
+    func chatContextOverflow() {
+        let message = "Prompt exceeds maximum context length: 1108 tokens requested, 870 available"
+        let body = Data(#"{"error":{"message":"\#(message)","type":"invalid_request_error"}}"#.utf8)
+        #expect(EngineError.fromChatResponse(status: 400, body: body) == .chatContextOverflow(engineMessage: message))
     }
 
     @Test("a plain 400 on a chat route is the enhancer's rejection, not the image engine's")
