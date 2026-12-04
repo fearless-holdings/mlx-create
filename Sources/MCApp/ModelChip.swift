@@ -125,7 +125,8 @@ struct ModelChip: View {
                     .accessibilityLabel("\(title(row.model)), unavailable: \(row.reason)")
                 }
             }
-            if hooks.modelChipFooter != nil || hooks.modelsWindow != nil {
+            let showsModelsFolder = hooks.modelsWindow == nil
+            if hooks.modelChipFooter != nil || hooks.modelsWindow != nil || showsModelsFolder {
                 Divider().padding(.vertical, MCSpacing.tight)
             }
             if let footer = hooks.modelChipFooter {
@@ -135,6 +136,15 @@ struct ModelChip: View {
                 Button(window.chipTitle) {
                     isOpen = false
                     model.openModelsWindow()
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, MCSpacing.compact)
+                .padding(.vertical, MCSpacing.tight)
+            }
+            if showsModelsFolder {
+                Button("Show Models Folder") {
+                    isOpen = false
+                    model.showModelsFolder()
                 }
                 .buttonStyle(.plain)
                 .padding(.horizontal, MCSpacing.compact)
