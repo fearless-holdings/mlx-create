@@ -22,11 +22,13 @@ func chatHarness(
     /// the user has been using, so it defaults to shown; first-launch tests pass false.
     hasSeenGreeting: Bool = true,
     memoryTier: MemoryTier = .current,
-    edition: Edition = Edition(maxBatchCount: 4),
+    edition: Edition = .community,
     holdLoads: Set<String> = [],
     holdUnloads: Set<String> = [],
     engineVersion: String? = nil,
-    referenceTimings: [String: ReferenceTiming] = [:]
+    generation: GenerationHooks? = nil,
+    /// Runs before `start()`, for example `makeImagesPerJob` (D69).
+    configure: (@MainActor (AppHarness) -> Void)? = nil
 ) async throws -> AppHarness {
     let defaults = UserDefaults(suiteName: UUID().uuidString)!
     if hasSeenGreeting {
@@ -35,7 +37,8 @@ func chatHarness(
     let harness = try await AppHarness.make(
         models: models, loaded: loaded, defaults: defaults, script: script, chat: chat, memoryTier: memoryTier,
         edition: edition, holdLoads: holdLoads, holdUnloads: holdUnloads, engineVersion: engineVersion,
-        referenceTimings: referenceTimings)
+        generation: generation)
+    configure?(harness)
     await harness.model.start()
     // Fills `engineModelIDs` and `models` so Chat reads as ready before the first turn.
     await harness.model.refreshModels()

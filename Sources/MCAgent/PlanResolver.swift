@@ -11,10 +11,14 @@ public struct ResolvedGeneration: Sendable, Equatable {
     public var draft: GenerationDraft
     /// The number of pictures the plan asked for after the agent's own 1…4 clamp, before the edition cap.
     public var requestedCount: Int
-    public init(text: String, draft: GenerationDraft, requestedCount: Int) {
+    /// The pictures this edition makes for the plan: `requestedCount` capped by ``AgentContext/maxCount`` (D69). The core
+    /// queues one; an edition that makes several queues this many.
+    public var imageCount: Int
+    public init(text: String, draft: GenerationDraft, requestedCount: Int, imageCount: Int = 1) {
         self.text = text
         self.draft = draft
         self.requestedCount = requestedCount
+        self.imageCount = imageCount
     }
 }
 
@@ -62,8 +66,8 @@ public enum PlanResolver {
 
         let size = resolvedSize(for: plan, option: option, referent: context.referent)
         let requestedCount = min(max(plan.count, 1), 4)
-        let batchCount = min(requestedCount, max(context.maxCount, 1))
-        let seedPolicy = resolvedSeed(for: plan, batchCount: batchCount, referent: context.referent)
+        let imageCount = min(requestedCount, max(context.maxCount, 1))
+        let seedPolicy = resolvedSeed(for: plan, referent: context.referent)
 
         // LoRAs: unknown keys, duplicates (first wins), options that do not fit the chosen model and scale 0 all
         // drop out; the rest are clamped and capped in plan order.
@@ -96,7 +100,7 @@ public enum PlanResolver {
         }
         let generation = makeGeneration(
             text: plan.text, plan: plan, model: installedModel, option: option, installed: installed,
-            size: size, batchCount: batchCount, requestedCount: requestedCount, seedPolicy: seedPolicy)
+            size: size, imageCount: imageCount, requestedCount: requestedCount, seedPolicy: seedPolicy)
         if !shelf.isEmpty {
             return .proposeDownload(text: plan.text, loras: shelf, models: [], without: generation)
         }
@@ -122,19 +126,19 @@ public enum PlanResolver {
         return option.family.defaultSize
     }
 
-    /// `keep` reuses the referent's seed when it fits a `UInt32`: `.fixed` for a single image, `.increment` for a
-    /// batch. Anything else draws new seeds.
-    private static func resolvedSeed(for plan: GeneratePlan, batchCount: Int, referent: AgentReferent?) -> SeedPolicy {
+    /// `keep` reuses the referent's seed when it fits a `UInt32`, as `.fixed`; anything else draws new seeds. An edition
+    /// that makes several images from a kept seed sequences them from it (D69).
+    private static func resolvedSeed(for plan: GeneratePlan, referent: AgentReferent?) -> SeedPolicy {
         guard plan.seed == .keep, let referent,
             let seed = UInt32(exactly: referent.settings.seed)
         else { return .random }
-        return batchCount == 1 ? .fixed(seed) : .increment(base: seed)
+        return .fixed(seed)
     }
 
     private static func makeGeneration(
         text: String, plan: GeneratePlan, model: InstalledModel, option: AgentModelOption,
         installed: [(option: AgentLoRAOption, entry: LoRAStackEntry, scale: Double)],
-        size: ImageSize, batchCount: Int, requestedCount: Int, seedPolicy: SeedPolicy
+        size: ImageSize, imageCount: Int, requestedCount: Int, seedPolicy: SeedPolicy
     ) -> ResolvedGeneration {
         let triggerWords = installed.flatMap(\.option.triggerWords)
         let prompt = TriggerWordMatcher.ensuring(triggerWords, in: plan.prompt)
@@ -147,8 +151,8 @@ public enum PlanResolver {
             text: text,
             draft: GenerationDraft(
                 model: model, prompt: prompt, negativePrompt: nil, size: size,
-                steps: nil, guidance: nil, batchCount: batchCount, seedPolicy: seedPolicy,
+                steps: nil, guidance: nil, seedPolicy: seedPolicy,
                 loras: loras.isEmpty ? nil : loras, originalPrompt: nil),
-            requestedCount: requestedCount)
+            requestedCount: requestedCount, imageCount: imageCount)
     }
 }

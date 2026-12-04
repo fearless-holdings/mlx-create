@@ -247,7 +247,8 @@ private final class WriteGate: @unchecked Sendable {
         #expect(try await harness.store.savedImageCount(jobID: job.id) == 0)
     }
 
-    @Test func aCollectionSwitchKeepsTheRunningBatchsImagePosition() async throws {
+    /// Through an edition's multi-image plan (D69).
+    @Test func aCollectionSwitchKeepsTheRunningMultiImageJobsPosition() async throws {
         let harness = try await chatHarness(
             script: { number, _ in
                 number == 1
@@ -256,7 +257,7 @@ private final class WriteGate: @unchecked Sendable {
                         status: 200, body: PNGFixture.sseHead(steps: 2),
                         tail: PNGFixture.sseTail(width: 512, height: 512))
             },
-            chat: { _, _ in planReply(batchPlan) })
+            chat: { _, _ in planReply(batchPlan) }, configure: { $0.makeImagesPerJob(1) })
         let chat = harness.model.chat!
 
         await chat.send(text: "two lighthouses")

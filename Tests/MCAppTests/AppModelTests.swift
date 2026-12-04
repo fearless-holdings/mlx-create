@@ -279,10 +279,10 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
             return .init(status: 200, body: PNGFixture.sseHead(steps: 2), tail: PNGFixture.sseTail(width: 512, height: 512))
         })
         let model = harness.model
+        harness.makeImagesPerJob(2)
         await model.start()
         await model.refreshModels()
         model.prompt = "a lighthouse at dusk"
-        model.batchCount = 2
 
         await model.generate()
         let jobID = try #require(model.selection)
@@ -327,10 +327,10 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
             return .init(status: 200, body: PNGFixture.sseReply(width: 512, height: 512), tail: nil)
         })
         let model = harness.model
+        harness.makeImagesPerJob(3)
         await model.start()
         await model.refreshModels()
         model.prompt = "a lighthouse at dusk"
-        model.batchCount = 3
 
         await model.generate()
         let jobID = try #require(model.selection)
@@ -459,8 +459,8 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
         #expect(ready.model.canvasMode == .content)
         #expect(ready.model.showsQueueStrip == false)
 
-        // Calibration needs the header even with nothing queued.
-        ready.model.queueHeader = .calibrating
+        // An edition's maintenance status needs the header even with nothing queued (D69).
+        ready.model.queueHeader = .maintenance("Measuring…")
         #expect(ready.model.showsQueueStrip)
 
         // A queue paused from another collection still needs its header's Resume here.
@@ -550,10 +550,10 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
             .init(status: 200, body: PNGFixture.sseReply(width: 512, height: 512), tail: nil)
         })
         let model = harness.model
+        harness.makeImagesPerJob(2)
         await model.start()
         await model.refreshModels()
         model.prompt = "a lighthouse at dusk"
-        model.batchCount = 2
 
         await model.generate()
         try await eventually { imageCount(model) == 2 && model.canvasImage?.id == model.galleryImages.first?.id }
@@ -564,13 +564,13 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
     @Test func aGalleryClickStopsFollowing() async throws {
         let harness = try await Self.heldAfterTheFirstImage()
         let model = harness.model
+        harness.makeImagesPerJob(2)
         await model.start()
         await model.refreshModels()
         let older = try await harness.saveImage(prompt: "an older image")
         await model.reload()
 
         model.prompt = "a lighthouse at dusk"
-        model.batchCount = 2
         await model.generate()
         try await eventually { imageCount(model) == 2 && model.selectedImage != nil }
 
@@ -587,13 +587,13 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
     @Test func aCommandClickAlsoStopsFollowing() async throws {
         let harness = try await Self.heldAfterTheFirstImage()
         let model = harness.model
+        harness.makeImagesPerJob(2)
         await model.start()
         await model.refreshModels()
         let older = try await harness.saveImage(prompt: "an older image")
         await model.reload()
 
         model.prompt = "a lighthouse at dusk"
-        model.batchCount = 2
         await model.generate()
         try await eventually { imageCount(model) == 2 && model.selectedImage != nil }
         let firstID = try #require(model.selection)
@@ -625,8 +625,8 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
         #expect(model.canvasImage == nil)
         #expect(!model.isStartingJob)
     }
-    /// D68: the community edition composes one image per request even when the control value still names four.
-    @Test func theCommunityEditionClampsARequestedBatchToOneImage() async throws {
+    /// D69: the core composes one image per request: the job asks for one image and the engine renders one.
+    @Test func theCoreMakesOneImagePerRequest() async throws {
         let harness = try await AppHarness.make(
             script: { _, _ in .init(status: 200, body: PNGFixture.sseReply(width: 512, height: 512), tail: nil) },
             edition: .community)
@@ -634,12 +634,13 @@ private func writeTurboIndex(under weightsRoot: URL) throws {
         await model.start()
         await model.refreshModels()
         model.prompt = "a lighthouse at dusk"
-        model.batchCount = 4
 
         await model.generate()
 
-        #expect(model.selection != nil)
+        let jobID = try #require(model.selection)
         try await eventually { try await harness.store.jobs(status: .done).count == 1 }
+        #expect(try await harness.store.job(id: jobID)?.batchCount == 1)
+        #expect(try await harness.store.savedImageCount(jobID: jobID) == 1)
         let generations = EngineStubProtocol.requests(harness.endpoint).filter { $0.path == "v1/images/generations" }
         #expect(generations.count == 1)
     }

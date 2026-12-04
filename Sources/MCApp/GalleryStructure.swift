@@ -1,9 +1,9 @@
 import Foundation
 import MCLibrary
 
-/// The gallery's sections and runs (W3, D64): day sections newest first, and inside a day the images of one job —
-/// two or more, consecutive — grouped under the prompt with a count, while singles flow headerless. Chat mode's
-/// pending tiles merge into their job's group and lead Today. Pure, so the coordinator and the tests agree.
+/// The gallery's sections and runs (W3, D64): day sections newest first. Chat mode's pending tiles lead Today in run
+/// order. In the core every day is one headerless flow, so every image stands alone; an edition may split a day into runs
+/// under headers through ``GenerationHooks/galleryGrouping`` (D69). Pure, so the coordinator and the tests agree.
 struct GalleryStructure: Equatable, Sendable {
     /// One laid-out thing: an image or a placeholder, at its own aspect ratio.
     struct Item: Equatable, Sendable {
@@ -12,12 +12,8 @@ struct GalleryStructure: Equatable, Sendable {
         var isPending: Bool
     }
 
-    /// A group's heading: the job's prompt on one line and the batch count in secondary.
-    struct GroupHeader: Equatable, Sendable {
-        var jobID: UUID
-        var prompt: String
-        var count: Int
-    }
+    /// A run's heading: the job's prompt on one line and a count in secondary.
+    typealias GroupHeader = GalleryGroupHeader
 
     struct Run: Equatable, Sendable {
         var header: GroupHeader?
@@ -33,14 +29,15 @@ struct GalleryStructure: Equatable, Sendable {
 
     var sections: [DaySection]
 
-    /// Derives the structure from the newest-first image list and the Chat-mode pending tiles.
-    /// `batchInfo` carries each pending job's prompt and batch count, keyed by job.
+    /// Derives the structure from the newest-first image list and the Chat-mode pending tiles. `jobs` carries each
+    /// pending job's prompt and planned image count for `grouping`, which splits a day into runs; nil keeps one flow.
     static func derive(
         images: [LibraryImage],
         pending: [PendingTile],
-        jobs: [UUID: (prompt: String, batchCount: Int)],
+        jobs: [UUID: GalleryJobInfo],
         now: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        grouping: ((GalleryDay) -> [GalleryRunSpec])? = nil
     ) -> GalleryStructure {
         // Bucket images newest-first into day sections.
         var dayOrder: [Date] = []
@@ -62,93 +59,51 @@ struct GalleryStructure: Equatable, Sendable {
             byDay[today] = []
         }
 
-        // Group pending tiles by job, keeping the tiles' own order; they lead their group inside Today.
-        var pendingByJob: [UUID: [PendingTile]] = [:]
-        var pendingJobOrder: [UUID] = []
-        for tile in pending {
-            if pendingByJob[tile.jobID] == nil {
-                pendingJobOrder.append(tile.jobID)
-            }
-            pendingByJob[tile.jobID, default: []].append(tile)
-        }
-
         let sections: [DaySection] = dayOrder.compactMap { day in
-            let dayImages = byDay[day] ?? []
-            var runs: [Run] = []
-            var consumed = Set<UUID>()
-
-            // Pending jobs lead Today in their queue order. A batch-of-one tile flows headerless where it stands;
-            // grouping every lone tile at the front would reorder the queue behind batch jobs (D64).
-            var flow: [Item] = []
+            // Pending tiles lead Today in their run order, then the day's images newest first. Keeping them in one flow
+            // matters as much as the order: a tile's saved image joins that flow in place instead of breaking a row open
+            // when it lands.
+            var items: [Item] = []
+            var entries: [GalleryEntry] = []
             if day == today {
-                var loneFlow: [Item] = []
-                for jobID in pendingJobOrder {
-                    let tiles = pendingByJob[jobID] ?? []
-                    let landed = dayImages.filter { $0.jobID == jobID }
-                    let info = jobs[jobID]
-                    let count = info?.batchCount ?? tiles.count + landed.count
-                    if count >= 2 || tiles.count + landed.count >= 2 {
-                        flushFlow(&loneFlow, into: &runs)
-                        var items = tiles.map { tile in
-                            Item(id: tile.id, aspect: aspect(width: tile.width, height: tile.height), isPending: true)
-                        }
-                        items += landed.map { image in
-                            consumed.insert(image.id)
-                            return Item(id: image.id, aspect: aspect(width: image.width, height: image.height), isPending: false)
-                        }
-                        let prompt = info?.prompt ?? landed.first?.prompt ?? ""
-                        runs.append(Run(header: GroupHeader(jobID: jobID, prompt: prompt, count: count), items: items))
-                    } else {
-                        loneFlow += tiles.map { tile in
-                            Item(id: tile.id, aspect: aspect(width: tile.width, height: tile.height), isPending: true)
-                        }
-                    }
+                for tile in pending {
+                    items.append(Item(id: tile.id, aspect: aspect(width: tile.width, height: tile.height), isPending: true))
+                    entries.append(GalleryEntry(id: tile.id, jobID: tile.jobID, isPending: true, prompt: ""))
                 }
-                // Lone pending tiles begin the same headerless flow the day's ungrouped images continue. Keeping
-                // them in one run matters as much as the order: the tile's saved image joins that run in place
-                // instead of breaking a row open when it lands.
-                flow = loneFlow
             }
-
-            // The regular walk: consecutive same-job images with two or more form a group; singles flow.
-            var index = 0
-            let remaining = dayImages.filter { !consumed.contains($0.id) }
-            while index < remaining.count {
-                let image = remaining[index]
-                if let jobID = image.jobID {
-                    var runImages = [image]
-                    var lookahead = index + 1
-                    while lookahead < remaining.count, remaining[lookahead].jobID == jobID {
-                        runImages.append(remaining[lookahead])
-                        lookahead += 1
-                    }
-                    if runImages.count >= 2 {
-                        flushFlow(&flow, into: &runs)
-                        runs.append(
-                            Run(
-                                header: GroupHeader(jobID: jobID, prompt: image.prompt, count: runImages.count),
-                                items: runImages.map {
-                                    Item(id: $0.id, aspect: aspect(width: $0.width, height: $0.height), isPending: false)
-                                }))
-                        index = lookahead
-                        continue
-                    }
-                }
-                flow.append(Item(id: image.id, aspect: aspect(width: image.width, height: image.height), isPending: false))
-                index += 1
+            for image in byDay[day] ?? [] {
+                items.append(Item(id: image.id, aspect: aspect(width: image.width, height: image.height), isPending: false))
+                entries.append(GalleryEntry(id: image.id, jobID: image.jobID, isPending: false, prompt: image.prompt))
             }
-            flushFlow(&flow, into: &runs)
-
-            guard !runs.isEmpty else { return nil }
+            guard !items.isEmpty else { return nil }
+            let runs: [Run]
+            if let grouping {
+                runs = Self.runs(
+                    grouping(GalleryDay(entries: entries, isToday: day == today, jobs: jobs)), items: items)
+            } else {
+                runs = [Run(header: nil, items: items)]
+            }
             return DaySection(day: day, title: dayTitle(day, now: now, calendar: calendar), runs: runs)
         }
         return GalleryStructure(sections: sections)
     }
 
-    private static func flushFlow(_ flow: inout [Item], into runs: inout [Run]) {
-        guard !flow.isEmpty else { return }
-        runs.append(Run(header: nil, items: flow))
-        flow = []
+    /// The edition's runs as laid-out runs. Unknown and repeated ids are skipped, empty runs dropped, and items no run
+    /// named follow in one headerless run, so nothing in the day is ever lost.
+    private static func runs(_ specs: [GalleryRunSpec], items: [Item]) -> [Run] {
+        let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var placed = Set<UUID>()
+        var runs: [Run] = []
+        for spec in specs {
+            let runItems = spec.ids.compactMap { id -> Item? in
+                guard let item = byID[id], placed.insert(id).inserted else { return nil }
+                return item
+            }
+            if !runItems.isEmpty { runs.append(Run(header: spec.header, items: runItems)) }
+        }
+        let rest = items.filter { !placed.contains($0.id) }
+        if !rest.isEmpty { runs.append(Run(header: nil, items: rest)) }
+        return runs
     }
 
     private static func aspect(width: Int, height: Int) -> CGFloat {

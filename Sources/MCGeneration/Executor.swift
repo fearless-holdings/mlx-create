@@ -40,12 +40,8 @@ public actor JobExecutor {
     private var drainTask: Task<Void, Never>?
     /// The most recent model switch. Each new switch waits for it, so unloads and loads never interleave.
     private var selectionTail: Task<Void, Error>?
-    /// Supplies the calibration targets (KTD9). The first is the calibration model; an empty list means none is due.
-    let calibrationTargets: @Sendable () async -> [CalibrationTarget]
-    /// The wait before the calibrator retries an out-of-memory load refusal (KTD3). Tests shorten it.
-    let calibrationRetryDelay: Duration
-    /// Set once this launch has tried calibration, whatever the outcome, so a failed run waits for the next launch (AE7).
-    var calibrationTriedThisLaunch = false
+    /// The edition's plan, idle work and render observer (D69). The core's are one image per job and nothing else.
+    var hooks: ExecutorHooks
     /// Set when `start()` runs during a drain, so the drain runs once more before it ends.
     var pendingKick = false
 
@@ -58,8 +54,7 @@ public actor JobExecutor {
     /// `engineVersion` is the pinned engine's version, written into each saved image's settings.
     /// `modelsRoot` is the Models root that each job's LoRA paths resolve against (KTD6).
     /// `memoryTier` decides how an Enhance lease shares engine residency with the image model (KTD5).
-    /// `calibrationTargets` lists the models a calibration may time; the first is used (KTD9). `calibrationRetryDelay` is the
-    /// wait between out-of-memory load retries.
+    /// `hooks` is what the edition plugs in (D69); ``setHooks(_:)`` replaces it before the first drain.
     public init(
         store: LibraryStore,
         modelsRoot: URL,
@@ -68,8 +63,7 @@ public actor JobExecutor {
         crashKind: @escaping @Sendable () async -> EngineCrash? = { nil },
         engineVersion: String? = nil,
         memoryTier: MemoryTier = .current,
-        calibrationTargets: @escaping @Sendable () async -> [CalibrationTarget] = { [] },
-        calibrationRetryDelay: Duration = .seconds(30)
+        hooks: ExecutorHooks = ExecutorHooks()
     ) {
         self.store = store
         self.modelsRoot = modelsRoot
@@ -79,8 +73,12 @@ public actor JobExecutor {
         self.crashKind = crashKind
         self.engineVersion = engineVersion
         self.memoryTier = memoryTier
-        self.calibrationTargets = calibrationTargets
-        self.calibrationRetryDelay = calibrationRetryDelay
+        self.hooks = hooks
+    }
+
+    /// Replaces the edition's hooks (D69). `AppModel` installs them once, before the queue first drains.
+    public func setHooks(_ hooks: ExecutorHooks) {
+        self.hooks = hooks
     }
 
     /// Starts draining the queue in the background. Calling it while a drain is running does nothing, so
@@ -111,13 +109,13 @@ public actor JobExecutor {
         while true {
             try await waitWhileLeaseHeld()
             let paused = await queue.isPauseRequested
-            let due = try await dueCalibration()
+            let due = await idleWorkDue()
             guard let job = try await store.nextQueuedJob() else {
-                // Nothing queued: a due calibration runs now, and a pause does not stop it (R3).
-                guard try await calibrateIfDue(due) else { return }
+                // Nothing queued: due idle work runs now, and a pause does not stop it (R3).
+                guard try await runIdleWorkIfDue(due) else { return }
                 continue
             }
-            // A paused queue keeps its queued jobs and ends the drain without calibrating.
+            // A paused queue keeps its queued jobs and ends the drain without idle work.
             guard !paused else { return }
             do {
                 try await run(job)
@@ -195,6 +193,14 @@ public actor JobExecutor {
             )
             return
         }
+        // D69: a job asking for more images than the edition makes fails here, before any render; saved images stay.
+        guard let imageCount = hooks.plan.imageCount(for: job) else {
+            try await transition(
+                job.id, from: [.queued], to: .failed,
+                failure: FailureMapping.failure(for: ExecutorError.unsupportedImageCount(message: hooks.plan.unsupportedMessage))
+            )
+            return
+        }
         currentJobID = job.id
         defer {
             currentJobID = nil
@@ -210,7 +216,7 @@ public actor JobExecutor {
                 return
             }
             let saved = try await store.savedImageCount(jobID: job.id)
-            if saved >= job.batchCount {
+            if saved >= imageCount {
                 try await setStatus(job.id, .done)
                 return
             }
@@ -219,7 +225,7 @@ public actor JobExecutor {
                 return
             }
             if enhancerLeaseHeld {
-                // An Enhance lease waits for the current image, not the whole batch. The job returns to its place in the
+                // An Enhance lease waits for the current image, not the whole job. The job returns to its place in the
                 // queue with its remaining images, so `drain` resumes it first once the lease releases.
                 try await transition(job.id, from: [.running], to: .queued)
                 return
@@ -241,10 +247,7 @@ public actor JobExecutor {
     }
 
     private func generateNext(_ job: Job, savedCount: Int) async throws {
-        guard let policy = SeedPolicy(encoded: job.seedPolicy) else {
-            throw ExecutorError.invalidSeedPolicy(job.seedPolicy)
-        }
-        let seed = policy.seed(savedCount: savedCount, using: &rng)
+        let seed = try hooks.plan.seed(for: job, index: savedCount, using: &rng)
         // KTD6: every LoRA frozen into the job must still be the file that was imported, or the job fails before the engine is asked.
         let loras = job.request.loras ?? []
         guard loras.count <= GenerationComposer.engineLoRAMax else {
@@ -338,12 +341,11 @@ public actor JobExecutor {
                 pngData: result.png,
                 settings: settings
             ))
-        if let engineVersion, let steps = result.total {
-            let key = TimingSampleKey(
-                engineVersion: engineVersion, modelID: job.request.modelID, width: job.request.width,
-                height: job.request.height, steps: steps, loraCount: result.loraCount)
-            // KTD7: best-effort. A failed write never fails a job whose image is already saved.
-            try? await store.recordTimingSample(key: key, seconds: result.seconds, at: Date())
+        if let renderFinished = hooks.renderFinished {
+            await renderFinished(
+                RenderTiming(
+                    job: job, index: savedCount, imageID: image.id, seconds: result.seconds, steps: result.total,
+                    loraCount: result.loraCount, engineVersion: engineVersion))
         }
         hub.send(.imageSaved(jobID: job.id, imageID: image.id))
     }

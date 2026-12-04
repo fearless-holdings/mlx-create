@@ -32,7 +32,7 @@ private final class Flag: @unchecked Sendable {
 
 @Suite struct ExecutorTests {
     @Test func pauseFinishesTheInFlightGenerationThenStartsNothing() async throws {
-        let harness = try await Harness.make { _, _ in
+        let harness = try await Harness.make(plan: MultiImagePlan()) { _, _ in
             .init(status: 200, body: PNGFixture.sseReply(images: 1, width: 512, height: 512), tail: nil)
         }
         _ = try await harness.enqueue(batch: 3)
@@ -43,7 +43,7 @@ private final class Flag: @unchecked Sendable {
     }
 
     @Test func cancelAtGenerationTwoOfFourKeepsImageOneAndSavesNoPartial() async throws {
-        let harness = try await Harness.make { number, _ in
+        let harness = try await Harness.make(plan: MultiImagePlan()) { number, _ in
             if number == 2 {
                 return .init(status: 200, body: PNGFixture.sseHead(), tail: PNGFixture.sseTail(width: 512, height: 512))
             }
@@ -63,7 +63,7 @@ private final class Flag: @unchecked Sendable {
         let harness = try await Harness.make(loaded: [otherModel], holdLoads: true) { _, _ in
             .init(status: 200, body: PNGFixture.sseReply(images: 1, width: 512, height: 512), tail: nil)
         }
-        let job = try await harness.enqueue(batch: 2)
+        let job = try await harness.enqueue(batch: 1)
         let run = Task { try await harness.executor.drain() }
         try await eventually { harness.requests(to: "v1/load-model").isEmpty == false }
         try await harness.executor.cancel(job.id)
@@ -124,7 +124,7 @@ private final class Flag: @unchecked Sendable {
     }
 
     @Test func outOfMemoryUnloadsResidentModelsAndRetryResumesTheRemainder() async throws {
-        let harness = try await Harness.make(loaded: [otherModel]) { number, _ in
+        let harness = try await Harness.make(loaded: [otherModel], plan: MultiImagePlan()) { number, _ in
             if number == 1 {
                 return .init(status: 503, body: PNGFixture.oomBody(), tail: nil)
             }
@@ -218,12 +218,12 @@ private final class Flag: @unchecked Sendable {
         #expect(try await harness.store.savedImageCount(jobID: job.id) == 1)
     }
 
-    @Test(arguments: [SeedPolicy.random, .fixed(7), .increment(base: 100)])
-    func savedSeedsAreTheSeedsTheEngineRequested(policy: SeedPolicy) async throws {
-        let harness = try await Harness.make { _, _ in
+    @Test(arguments: ["random", "fixed:7", "step:100"])
+    func savedSeedsAreTheSeedsTheEngineRequested(policy: String) async throws {
+        let harness = try await Harness.make(plan: MultiImagePlan()) { _, _ in
             .init(status: 200, body: PNGFixture.sseReply(images: 1, width: 512, height: 512), tail: nil)
         }
-        _ = try await harness.enqueue(batch: 2, seedPolicy: policy)
+        _ = try await harness.enqueue(batch: 2, encodedSeedPolicy: policy)
         try await harness.executor.drain()
         let requested = try harness.generationSeeds()
         let saved = try await harness.store.recentImages(collectionID: harness.collectionID, limit: 10)
@@ -232,11 +232,12 @@ private final class Flag: @unchecked Sendable {
         #expect(saved.sorted() == requested.sorted())
     }
 
-    @Test func incrementSeedsContinueAtBasePlusSavedCount() async throws {
-        let harness = try await Harness.make { _, _ in
+    /// The plan is asked for each image's seed with the image's index, which is the job's saved count (D69).
+    @Test func thePlanIsAskedForEachSeedWithTheSavedCountAsIndex() async throws {
+        let harness = try await Harness.make(plan: MultiImagePlan()) { _, _ in
             .init(status: 200, body: PNGFixture.sseReply(images: 1, width: 512, height: 512), tail: nil)
         }
-        _ = try await harness.enqueue(batch: 2, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 2, encodedSeedPolicy: "step:100")
         try await harness.executor.drain()
         #expect(try harness.generationSeeds() == [100, 101])
     }
@@ -321,7 +322,7 @@ private final class Flag: @unchecked Sendable {
     }
 
     @Test func startRunsTheQueueWithoutDrainAndASecondStartWhileRunningStartsNothing() async throws {
-        let harness = try await Harness.make { _, _ in
+        let harness = try await Harness.make(plan: MultiImagePlan()) { _, _ in
             .init(status: 200, body: PNGFixture.sseHead(), tail: PNGFixture.sseTail(width: 512, height: 512))
         }
         let job = try await harness.enqueue(batch: 3)
@@ -340,7 +341,7 @@ private final class Flag: @unchecked Sendable {
     }
 
     @Test func startAfterPauseAndResumeRunsTheRemainder() async throws {
-        let harness = try await Harness.make { _, _ in
+        let harness = try await Harness.make(plan: MultiImagePlan()) { _, _ in
             .init(status: 200, body: PNGFixture.sseHead(), tail: PNGFixture.sseTail(width: 512, height: 512))
         }
         let job = try await harness.enqueue(batch: 3)

@@ -199,8 +199,8 @@ struct ChatRealEngineSessionTests {
             record.steps.append(
                 makeRecord(
                     session, step: 7, text: "a castle on a hill", started: Date(), since: before,
-                    firstStream: nil, phasesSeen: [], statusesSeen: [], calibratingSeen: false,
-                    calibratingSeenInPhase: [], secondsQueuedBeforeFirstRenderStep: nil))
+                    firstStream: nil, phasesSeen: [], statusesSeen: [], maintenanceSeen: false,
+                    maintenanceSeenInPhase: [], secondsQueuedBeforeFirstRenderStep: nil))
 
             // Stop while rendering.
             let before2 = Set(session.chat.messages.map(\.id))
@@ -226,8 +226,8 @@ struct ChatRealEngineSessionTests {
             record.steps.append(
                 makeRecord(
                     session, step: 7, text: "a castle on a hill at dawn", started: Date(), since: before2,
-                    firstStream: nil, phasesSeen: [], statusesSeen: [], calibratingSeen: false,
-                    calibratingSeenInPhase: [], secondsQueuedBeforeFirstRenderStep: nil))
+                    firstStream: nil, phasesSeen: [], statusesSeen: [], maintenanceSeen: false,
+                    maintenanceSeenInPhase: [], secondsQueuedBeforeFirstRenderStep: nil))
         }
 
         if env.runs(8) {
@@ -247,7 +247,7 @@ struct ChatRealEngineSessionTests {
                     step: 8, userText: "(shutdown, relaunch, clearConversation)", seconds: 0,
                     secondsToFirstStreamedText: nil, messages: [], job: nil, missText: nil,
                     engineLoadedAfter: await session.engineLoaded(), phasesSeen: [],
-                    statusesSeen: [], calibratingSeen: false, calibratingSeenInPhase: [],
+                    statusesSeen: [], maintenanceSeen: false, maintenanceSeenInPhase: [],
                     secondsQueuedBeforeFirstRenderStep: nil,
                     notes: ["snapshotMessages=\(snapshot.count)"]))
         }
@@ -268,20 +268,20 @@ struct ChatRealEngineSessionTests {
         let started = Date()
         let phasesSeen = LockedPhases()
         let statusesSeen = LockedPhases()
-        let calibratingPhases = LockedPhases()
+        let maintenancePhases = LockedPhases()
         let firstStream = LockedDate()
         let referentSeen = LockedUUID()
-        let calibratingSeen = LockedBool()
+        let maintenanceSeen = LockedBool()
         let queuedAt = LockedDate()
         let firstRenderStepAt = LockedDate()
         let observer = Task { @MainActor in
             var last: ChatPhase?
             while !Task.isCancelled {
                 let phase = session.chat.phase
-                if session.model.isCalibrating {
-                    if phase == .thinking { calibratingSeen.set(true) }
+                if session.model.isMaintaining {
+                    if phase == .thinking { maintenanceSeen.set(true) }
                     let name = ChatSession.phaseName(phase)
-                    if !calibratingPhases.values.contains(name) { calibratingPhases.append(name) }
+                    if !maintenancePhases.values.contains(name) { maintenancePhases.append(name) }
                 }
                 if phase != last {
                     phasesSeen.append(ChatSession.phaseName(phase))
@@ -327,8 +327,8 @@ struct ChatRealEngineSessionTests {
         var record = makeRecord(
             session, step: step, text: text, started: started, since: before,
             firstStream: firstStream.value, phasesSeen: phasesSeen.values,
-            statusesSeen: statusesSeen.values, calibratingSeen: calibratingSeen.value,
-            calibratingSeenInPhase: calibratingPhases.values,
+            statusesSeen: statusesSeen.values, maintenanceSeen: maintenanceSeen.value,
+            maintenanceSeenInPhase: maintenancePhases.values,
             secondsQueuedBeforeFirstRenderStep: firstRenderStepAt.value.map {
                 $0.timeIntervalSince(queuedAt.value ?? started)
             })
@@ -366,8 +366,8 @@ struct ChatRealEngineSessionTests {
 
     private func makeRecord(
         _ session: ChatSession, step: Int, text: String, started: Date, since: Set<Int64>,
-        firstStream: Date?, phasesSeen: [String], statusesSeen: [String], calibratingSeen: Bool,
-        calibratingSeenInPhase: [String], secondsQueuedBeforeFirstRenderStep: Double?
+        firstStream: Date?, phasesSeen: [String], statusesSeen: [String], maintenanceSeen: Bool,
+        maintenanceSeenInPhase: [String], secondsQueuedBeforeFirstRenderStep: Double?
     ) -> SessionStepRecord {
         SessionStepRecord(
             step: step,
@@ -380,8 +380,8 @@ struct ChatRealEngineSessionTests {
             engineLoadedAfter: [],
             phasesSeen: phasesSeen,
             statusesSeen: statusesSeen,
-            calibratingSeen: calibratingSeen,
-            calibratingSeenInPhase: calibratingSeenInPhase,
+            maintenanceSeen: maintenanceSeen,
+            maintenanceSeenInPhase: maintenanceSeenInPhase,
             secondsQueuedBeforeFirstRenderStep: secondsQueuedBeforeFirstRenderStep,
             notes: [])
     }
@@ -442,7 +442,7 @@ private final class LockedUUID: @unchecked Sendable {
     func set(_ id: UUID) { value = id }
 }
 
-/// Whether `isCalibrating` was true while the turn was thinking.
+/// Whether `isMaintaining` was true while the turn was thinking.
 private final class LockedBool: @unchecked Sendable {
     private(set) var value = false
     func set(_ new: Bool) { value = new }

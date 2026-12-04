@@ -86,9 +86,10 @@ private let lfPairPlan =
         #expect(harness.model.chat!.largeImageID == imageC.id)
     }
 
-    @Test func aBatchFollowsToTheImageThatLandedLast() async throws {
+    /// Through an edition's multi-image plan (D69).
+    @Test func aMultiImageJobFollowsToTheImageThatLandedLast() async throws {
         let harness = try await chatHarness(
-            script: chatImageNow, chat: { _, _ in planReply(lfPairPlan) })
+            script: chatImageNow, chat: { _, _ in planReply(lfPairPlan) }, configure: { $0.makeImagesPerJob(1) })
         let imageA = try await harness.saveImage(prompt: "a sitting fox")
         harness.model.chat!.largeImageID = imageA.id
 

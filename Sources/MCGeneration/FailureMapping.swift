@@ -6,6 +6,8 @@ public enum ExecutorError: Error, Equatable {
     case invalidSeedPolicy(String)
     /// The job's mode is not one the executor generates yet (D7, KTD17).
     case unsupportedMode(String)
+    /// The job asks for more images than this edition makes (D69). `message` is the plan's notice.
+    case unsupportedImageCount(message: String)
     /// A LoRA frozen into the job is no longer in the library folder, or its library row is gone (KTD6, R17). Retryable.
     case loraMissing(name: String, modelID: String)
     /// A LoRA frozen into the job is in the folder but is no longer the file that was imported (its size changed). Not retryable.
@@ -30,6 +32,8 @@ public enum FailureMapping {
                 return JobFailure(message: "This job has an unreadable seed setting.", detail: nil, retryable: false)
             case .unsupportedMode:
                 return JobFailure(message: "This job uses a mode this version cannot generate yet.", detail: nil, retryable: false)
+            case .unsupportedImageCount(let message):
+                return JobFailure(message: message, detail: nil, retryable: false)
             case .loraMissing(let name, _):
                 return JobFailure(
                     message:

@@ -109,8 +109,9 @@ struct Harness {
         refusedLoadCounts: [String: Int] = [:],
         engineVersion: String? = nil,
         memoryTier: MemoryTier = MemoryTier(physicalMemoryBytes: 16 << 30),
-        calibrationTargets: @escaping @Sendable () async -> [CalibrationTarget] = { [] },
-        calibrationRetryDelay: Duration = .seconds(30),
+        plan: any JobPlan = SingleImagePlan(),
+        idleWork: (any IdleWork)? = nil,
+        renderFinished: (@Sendable (RenderTiming) async -> Void)? = nil,
         script: @escaping @Sendable (Int, EngineStubProtocol.Recorded) -> EngineStubProtocol.Reply
     ) async throws -> Harness {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("gen-\(UUID().uuidString)")
@@ -126,8 +127,8 @@ struct Harness {
         let queue = JobQueue(store: store)
         let executor = JobExecutor(
             store: store, modelsRoot: modelsRoot, client: client, queue: queue, engineVersion: engineVersion,
-            memoryTier: memoryTier, calibrationTargets: calibrationTargets,
-            calibrationRetryDelay: calibrationRetryDelay)
+            memoryTier: memoryTier,
+            hooks: ExecutorHooks(plan: plan, idleWork: idleWork, renderFinished: renderFinished))
         let collection = try await store.defaultCollection()
         return Harness(
             store: store, queue: queue, executor: executor, endpoint: endpoint, collectionID: collection.id,
@@ -138,6 +139,7 @@ struct Harness {
         model: String = kreaModel,
         batch: Int,
         seedPolicy: SeedPolicy = .random,
+        encodedSeedPolicy: String? = nil,
         width: Int = 512,
         height: Int = 512,
         steps: Int? = 4,
@@ -150,7 +152,7 @@ struct Harness {
                 width: width, height: height, steps: steps, loras: loras.isEmpty ? nil : loras
             ),
             batchCount: batch,
-            seedPolicy: seedPolicy.encoded
+            seedPolicy: encodedSeedPolicy ?? seedPolicy.encoded
         )
     }
 

@@ -55,7 +55,7 @@ extension JobExecutor {
         } else {
             enhancerLeaseHeld = false
             notifyStateChanged()
-            await kickIfCalibrationDue()
+            await kickIfIdleWorkDue()
         }
         return try outcome.get()
     }
@@ -134,7 +134,7 @@ extension JobExecutor {
         for id in ids { try? await client.load(model: id) }
         enhancerLeaseHeld = false
         notifyStateChanged()
-        await kickIfCalibrationDue()
+        await kickIfIdleWorkDue()
     }
 
     /// Whether no job is queued. A failed store read counts as not empty, so nothing is re-warmed on a guess.

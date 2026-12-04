@@ -59,7 +59,7 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
             }
         }
         try await eventually { harness.engineCalls().contains("load \(enhancerModel)") }
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         let run = Task { try await harness.executor.drain() }
         try await Task.sleep(for: .milliseconds(100))
         #expect(try harness.generationSeeds().isEmpty)
@@ -73,7 +73,7 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
         let harness = try await Harness.make(
             loaded: [kreaModel], known: [kreaModel, otherModel, enhancerModel], memoryTier: belowTwentyFourGiB,
             script: heldFirstImage)
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         let run = Task { try await harness.executor.drain() }
         try await eventually { try harness.generationSeeds() == [100] }
         let lease = Task {
@@ -187,7 +187,7 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
         #expect(harness.engineCalls() == ["unload \(kreaModel)", "load \(enhancerModel)", "load \(kreaModel)"])
 
         // The lease is released: a queued job now runs.
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         try await harness.executor.drain()
         #expect(try harness.generationSeeds() == [100])
     }
@@ -221,9 +221,9 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
         let harness = try await Harness.make(
             loaded: [kreaModel], known: [kreaModel, otherModel, enhancerModel], memoryTier: belowTwentyFourGiB,
             script: heldFirstImage)
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 200))
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 300))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(200))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(300))
         let run = Task { try await harness.executor.drain() }
         try await eventually { try harness.generationSeeds() == [100] }
         let lease = Task {
@@ -247,9 +247,9 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
         let harness = try await Harness.make(
             loaded: [kreaModel], known: [kreaModel, otherModel, enhancerModel], memoryTier: belowTwentyFourGiB,
             script: heldFirstImage)
-        _ = try await harness.enqueue(model: kreaModel, batch: 1, seedPolicy: .increment(base: 100))
-        _ = try await harness.enqueue(model: otherModel, batch: 1, seedPolicy: .increment(base: 200))
-        _ = try await harness.enqueue(model: otherModel, batch: 1, seedPolicy: .increment(base: 300))
+        _ = try await harness.enqueue(model: kreaModel, batch: 1, seedPolicy: .fixed(100))
+        _ = try await harness.enqueue(model: otherModel, batch: 1, seedPolicy: .fixed(200))
+        _ = try await harness.enqueue(model: otherModel, batch: 1, seedPolicy: .fixed(300))
         let run = Task { try await harness.executor.drain() }
         try await eventually { try harness.generationSeeds() == [100] }
         let lease = Task {
@@ -272,7 +272,7 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
         let harness = try await Harness.make(
             loaded: [kreaModel], known: [kreaModel, otherModel, enhancerModel], memoryTier: belowTwentyFourGiB,
             script: heldFirstImage)
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
         await harness.queue.pause()
         let text = try await harness.executor.withEnhancerLease(enhancerModelID: enhancerModel) { () async throws -> String in
             "enhanced"
@@ -289,8 +289,8 @@ private let noGeneration: @Sendable (Int, EngineStubProtocol.Recorded) -> Engine
         let harness = try await Harness.make(
             loaded: [kreaModel], known: [kreaModel, otherModel, enhancerModel], memoryTier: belowTwentyFourGiB,
             script: heldFirstImage)
-        let running = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 100))
-        _ = try await harness.enqueue(batch: 1, seedPolicy: .increment(base: 200))
+        let running = try await harness.enqueue(batch: 1, seedPolicy: .fixed(100))
+        _ = try await harness.enqueue(batch: 1, seedPolicy: .fixed(200))
         let run = Task { try await harness.executor.drain() }
         try await eventually { try harness.generationSeeds() == [100] }
         let lease = Task {

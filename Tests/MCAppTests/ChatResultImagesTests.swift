@@ -3,15 +3,16 @@ import Testing
 
 @testable import MCApp
 
-/// The result strip's data (D62): the conversation caches each result job's images in batch order beside the job and
-/// the count, refreshed as images land, and a deleted image drops out of the strip.
+/// The result strip's data (D62): the conversation caches each result job's images in making order beside the job and
+/// the count, refreshed as images land, and a deleted image drops out of the strip. Multi-image jobs come from an
+/// edition's plan (D69, `makeImagesPerJob`).
 private let riPairPlan =
     #"{"intent":"","text":"Two foxes.","action":"generate","model":"m1","prompt":"a sitting fox","size":"square","seed":"new","loras":[],"count":2}"#
 
 @MainActor @Suite struct ChatResultImagesTests {
-    @Test func aFinishedBatchCachesBothImagesInOrder() async throws {
+    @Test func aFinishedMultiImageJobCachesBothImagesInOrder() async throws {
         let harness = try await chatHarness(
-            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) })
+            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) }, configure: { $0.makeImagesPerJob(1) })
         let chat = harness.model.chat!
 
         await chat.send(text: "two foxes")
@@ -31,7 +32,7 @@ private let riPairPlan =
 
     @Test func aDeletedImageDropsOutOfTheStripCache() async throws {
         let harness = try await chatHarness(
-            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) })
+            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) }, configure: { $0.makeImagesPerJob(1) })
         let chat = harness.model.chat!
 
         await chat.send(text: "two foxes")
@@ -50,7 +51,7 @@ private let riPairPlan =
 
     @Test func aLandedImageIsRecordedForTheEntrance() async throws {
         let harness = try await chatHarness(
-            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) })
+            script: chatImageNow, chat: { _, _ in planReply(riPairPlan) }, configure: { $0.makeImagesPerJob(1) })
         let chat = harness.model.chat!
         // The entrance is recorded only once the grid is up: the first load shows the image anyway.
         await harness.model.reload()

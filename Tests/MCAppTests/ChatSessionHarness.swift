@@ -59,8 +59,8 @@ struct SessionStepRecord: Codable {
     var engineLoadedAfter: [String]
     var phasesSeen: [String]
     var statusesSeen: [String]
-    var calibratingSeen: Bool
-    var calibratingSeenInPhase: [String]
+    var maintenanceSeen: Bool
+    var maintenanceSeenInPhase: [String]
     var secondsQueuedBeforeFirstRenderStep: Double?
     var notes: [String]
 
@@ -204,7 +204,7 @@ final class ChatSession {
         switch status {
         case .thinking: "thinking"
         case .waitingInQueue: "waitingInQueue"
-        case .measuringSpeed: "measuringSpeed"
+        case .maintenance: "maintenance"
         case .rendering: "rendering"
         case .queuePaused: "queuePaused"
         case .checking: "checking"

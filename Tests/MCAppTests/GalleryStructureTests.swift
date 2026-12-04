@@ -4,8 +4,8 @@ import Testing
 
 @testable import MCApp
 
-/// The gallery's day sections and request groups (W3, D64): derived in a fixed time zone so the tests read the
-/// same calendar everywhere.
+/// The gallery's day sections (W3, D64) and the edition grouping seam (D69): derived in a fixed time zone so the tests
+/// read the same calendar everywhere. The core shows every image on its own; request groups are an edition's.
 @Suite struct GalleryStructureTests {
     private static var utc: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -27,9 +27,11 @@ import Testing
     }
 
     private func derive(
-        _ images: [LibraryImage], pending: [PendingTile] = [], jobs: [UUID: (prompt: String, batchCount: Int)] = [:]
+        _ images: [LibraryImage], pending: [PendingTile] = [], jobs: [UUID: GalleryJobInfo] = [:],
+        grouping: ((GalleryDay) -> [GalleryRunSpec])? = nil
     ) -> GalleryStructure {
-        GalleryStructure.derive(images: images, pending: pending, jobs: jobs, now: Self.now, calendar: Self.utc)
+        GalleryStructure.derive(
+            images: images, pending: pending, jobs: jobs, now: Self.now, calendar: Self.utc, grouping: grouping)
     }
 
     @Test func todayYesterdayWeekdayAndDateTitles() {
@@ -60,14 +62,13 @@ import Testing
         #expect(structure.sections[0].runs[0].items.first?.id == first.id)
     }
 
-    @Test func consecutiveSameJobImagesFormAGroup() {
+    @Test func consecutiveSameJobImagesStayIndividualInTheCore() {
         let job = UUID()
         let images = (0..<3).map { _ in image("four foxes", jobID: job, age: 100) }
         let structure = derive(images)
-        let run = structure.sections[0].runs[0]
-        #expect(run.header?.prompt == "four foxes")
-        #expect(run.header?.count == 3)
-        #expect(run.items.count == 3)
+        #expect(structure.sections[0].runs.count == 1)
+        #expect(structure.sections[0].runs[0].header == nil)
+        #expect(structure.sections[0].runs[0].items.map(\.id) == images.map(\.id))
     }
 
     @Test func singleImagesFlowWithoutAHeader() {
@@ -79,29 +80,22 @@ import Testing
         #expect(structure.sections[0].runs[0].items.count == 2)
     }
 
-    @Test func aBrokenRunOfTwoIsNotAGroup() {
-        let job = UUID()
-        let images = [image("a", jobID: job, age: 100), image("b", jobID: nil, age: 200), image("c", jobID: job, age: 300)]
-        let structure = derive(images)
-        #expect(structure.sections[0].runs.allSatisfy { $0.header == nil })
-    }
-
     @Test func theAspectComesFromTheImage() {
         let structure = derive([image("wide", jobID: nil, width: 1280, height: 544, age: 100)])
         #expect(abs((structure.sections[0].runs[0].items[0].aspect) - 1280.0 / 544) < 0.01)
     }
 
-    @Test func pendingTilesJoinTheirJobsGroupAndLeadToday() {
+    @Test func pendingTilesLeadTodayInTheSameFlowAsTheirJobsImages() {
         let job = UUID()
         let landed = image("foxes", jobID: job, age: 60)
         let tile = PendingTile(
             id: PendingTile.id(jobID: job, index: 1), jobID: job, isRunning: true, step: 2, total: 4, width: 1024, height: 576)
-        let structure = derive([landed], pending: [tile], jobs: [job: ("foxes", 4)])
+        let structure = derive([landed], pending: [tile], jobs: [job: GalleryJobInfo(prompt: "foxes", plannedImages: 4)])
+        #expect(structure.sections[0].runs.count == 1)
         let run = structure.sections[0].runs[0]
-        #expect(run.header?.count == 4)
-        #expect(run.items.count == 2)
+        #expect(run.header == nil)
+        #expect(run.items.map(\.id) == [tile.id, landed.id])
         #expect(run.items[0].isPending)
-        #expect(!run.items[1].isPending)
     }
 
     @Test func aLonePendingTileSharesTheUngroupedFlow() {
@@ -109,33 +103,55 @@ import Testing
         let older = image("older single", jobID: nil, age: 60)
         let tile = PendingTile(
             id: PendingTile.id(jobID: job, index: 0), jobID: job, isRunning: true, step: 1, total: 4, width: 1024, height: 576)
-        let structure = derive([older], pending: [tile], jobs: [job: ("alone", 1)])
+        let structure = derive([older], pending: [tile], jobs: [job: GalleryJobInfo(prompt: "alone", plannedImages: 1)])
 
         #expect(structure.sections[0].runs.count == 1)
         #expect(structure.sections[0].runs[0].header == nil)
         #expect(structure.sections[0].runs[0].items.map(\.id) == [tile.id, older.id])
     }
 
-    @Test func aPendingOnlyGroupLeadsTheSection() {
-        let job = UUID()
-        let lone = image("old single", jobID: nil, age: 60)
-        let tiles = (0..<3).map {
-            PendingTile(
-                id: PendingTile.id(jobID: job, index: $0), jobID: job, isRunning: $0 == 0, step: nil, total: nil, width: 1024, height: 1024)
-        }
-        let structure = derive([lone], pending: tiles, jobs: [job: ("batch", 4)])
-        let first = structure.sections[0].runs[0]
-        #expect(first.header?.prompt == "batch")
-        #expect(first.items.allSatisfy { $0.isPending })
-    }
-
-    @Test func aBatchOfOnePendingTileFlowsHeaderless() {
+    @Test func aSinglePendingTileFlowsHeaderless() {
         let job = UUID()
         let tile = PendingTile(
             id: PendingTile.id(jobID: job, index: 0), jobID: job, isRunning: true, step: 1, total: 4, width: 576, height: 1024)
-        let structure = derive([], pending: [tile], jobs: [job: ("alone", 1)])
+        let structure = derive([], pending: [tile], jobs: [job: GalleryJobInfo(prompt: "alone", plannedImages: 1)])
         #expect(structure.sections[0].runs[0].header == nil)
         #expect(structure.sections[0].runs[0].items.count == 1)
         #expect(structure.sections[0].runs[0].items[0].isPending)
+    }
+
+    /// An edition's grouping sees the day's entries in display order and its runs become the day's runs; entries it
+    /// leaves out follow in one headerless run, and unknown or repeated ids are ignored.
+    @Test func anEditionGroupingSplitsADayIntoRuns() {
+        let job = UUID()
+        let grouped = (0..<2).map { _ in image("two foxes", jobID: job, age: 100) }
+        let single = image("one owl", jobID: nil, age: 200)
+        let tileJob = UUID()
+        let tile = PendingTile(
+            id: PendingTile.id(jobID: tileJob, index: 0), jobID: tileJob, isRunning: true, step: 1, total: 4, width: 1024,
+            height: 1024)
+        var seen: [GalleryDay] = []
+        let structure = derive(
+            grouped + [single], pending: [tile], jobs: [tileJob: GalleryJobInfo(prompt: "waiting", plannedImages: 3)]
+        ) { day in
+            seen.append(day)
+            let ids = day.entries.filter { $0.jobID == job }.map(\.id)
+            return [
+                GalleryRunSpec(header: GalleryGroupHeader(jobID: job, prompt: "two foxes", count: 2), ids: ids + [UUID()]),
+                GalleryRunSpec(header: nil, ids: [ids[0]]),
+            ]
+        }
+
+        #expect(seen.count == 1)
+        #expect(seen[0].isToday)
+        #expect(seen[0].entries.map(\.id) == [tile.id] + grouped.map(\.id) + [single.id])
+        #expect(seen[0].entries[0].isPending)
+        #expect(seen[0].jobs[tileJob]?.plannedImages == 3)
+        let runs = structure.sections[0].runs
+        #expect(runs.count == 2)
+        #expect(runs[0].header?.count == 2)
+        #expect(runs[0].items.map(\.id) == grouped.map(\.id))
+        #expect(runs[1].header == nil)
+        #expect(runs[1].items.map(\.id) == [tile.id, single.id])
     }
 }

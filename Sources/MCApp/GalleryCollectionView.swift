@@ -75,7 +75,7 @@ struct GalleryCollection: NSViewRepresentable {
         /// The selection the items were last configured with, so changes reconfigure only the affected items.
         private var appliedSelection: Set<UUID> = []
         private var isFullWindow = false
-        /// The scroll-to-top requests already served (D63); a batch's first image bumps the model's counter once.
+        /// The scroll-to-top requests already served (D63); each ``AppModel/requestGalleryScrollToTop()`` bumps the counter.
         private var lastScrollToTopRequest = 0
         /// Section index to its day, and each day's header title, rebuilt on every update (W3).
         private var sectionDays: [Date] = []
@@ -210,22 +210,22 @@ struct GalleryCollection: NSViewRepresentable {
                 isFullWindow = fullWindow
                 if fullWindow { focusGridOnceInWindow() }
             }
-            // Pending tiles are part of their job's group in the day sections (W3, D64).
+            // Pending tiles lead Today; an edition's grouping may put them in their job's run (W3, D64, D69).
             var newPendingByID: [UUID: PendingTile] = [:]
             newPendingByID.reserveCapacity(pending.count)
             for tile in pending where newPendingByID[tile.id] == nil {
                 newPendingByID[tile.id] = tile
             }
-            var jobs: [UUID: (prompt: String, batchCount: Int)] = [:]
+            var jobs: [UUID: GalleryJobInfo] = [:]
             for tile in pending where jobs[tile.jobID] == nil {
                 if let job = model.queueJobs.first(where: { $0.id == tile.jobID }) {
-                    jobs[tile.jobID] = (job.promptSnippet, job.batchCount)
+                    jobs[tile.jobID] = GalleryJobInfo(prompt: job.promptSnippet, plannedImages: job.batchCount)
                 }
             }
             let key = StructureKey(
                 images: images,
                 pending: pending.map { PendingStructureKey(id: $0.id, jobID: $0.jobID, width: $0.width, height: $0.height) },
-                jobs: jobs.map { JobStructureKey(id: $0.key, prompt: $0.value.prompt, batchCount: $0.value.batchCount) }
+                jobs: jobs.map { JobStructureKey(id: $0.key, prompt: $0.value.prompt, plannedImages: $0.value.plannedImages) }
                     .sorted { $0.id.uuidString < $1.id.uuidString },
                 dayEpoch: dayEpoch)
             var headerContentChanged = false
@@ -236,7 +236,8 @@ struct GalleryCollection: NSViewRepresentable {
             var newByID = imagesByID
             if structureChanged {
                 structure = GalleryStructure.derive(
-                    images: images, pending: pending, jobs: jobs, now: Date(), calendar: .current)
+                    images: images, pending: pending, jobs: jobs, now: Date(), calendar: .current,
+                    grouping: model.extensions.generation.galleryGrouping)
                 newByID = [:]
                 newByID.reserveCapacity(images.count)
                 for image in images where newByID[image.id] == nil {
@@ -361,7 +362,7 @@ struct GalleryCollection: NSViewRepresentable {
             }
         }
 
-        /// A batch's first image landing away from the top scrolls the grid back so the request's group shows (D63):
+        /// A requested scroll back to the top (``AppModel/requestGalleryScrollToTop()``, D63, D69):
         /// animated, unless Reduce Motion is on. Snapshot-driven reveals call this only after the data source has
         /// completed; restoring the pre-insert anchor first would otherwise undo the jump.
         private func scrollToTop() {

@@ -18,14 +18,14 @@ private enum Shape: Equatable {
     case progress(UUID, step: Int, total: Int)
     case saved(UUID)
     case changed(UUID)
-    case calibrating(Bool)
+    case maintenance(Bool)
 
     init(_ event: ExecutorEvent) {
         switch event {
         case .progress(let jobID, let step, let total): self = .progress(jobID, step: step, total: total)
         case .imageSaved(let jobID, _): self = .saved(jobID)
         case .jobChanged(let jobID): self = .changed(jobID)
-        case .calibrationChanged(let running): self = .calibrating(running)
+        case .maintenanceChanged(let running): self = .maintenance(running)
         }
     }
 }
@@ -40,7 +40,7 @@ private func collect(_ stream: AsyncStream<ExecutorEvent>, into log: EventLog) -
 
 @Suite struct ExecutorEventsTests {
     @Test func everySubscriberReceivesProgressSavesAndStatusChangesInOrder() async throws {
-        let harness = try await Harness.make { _, _ in
+        let harness = try await Harness.make(plan: MultiImagePlan()) { _, _ in
             .init(status: 200, body: PNGFixture.sseReply(images: 1, width: 512, height: 512, steps: 3), tail: nil)
         }
         let first = EventLog()

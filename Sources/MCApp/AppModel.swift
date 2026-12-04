@@ -61,16 +61,12 @@ public final class AppModel {
             Task { await self.languageModelChoiceDidChange() }
         }
     }
-    /// True while an on-device calibration renders (U6). The executor's calibration events set it.
-    var isCalibrating = false
-    /// The pinned engine's version, nil under tests that do not run an engine. Speed estimates need it (KTD5).
-    let engineVersion: String?
-    /// Bumped whenever the speed estimates may have changed, so views re-read them.
-    var estimateRevision = 0
-    /// Estimated time per installed model for its family's default size and steps (KTD6). `refreshEstimates()` fills it.
-    var modelEstimates: [String: SpeedEstimate] = [:]
-    @ObservationIgnored var estimatesRefresh: Task<Void, Never>?
-    @ObservationIgnored var estimatesRefreshPending = false
+    /// True while the edition's idle work runs (D69). The executor's maintenance events set it.
+    var isMaintaining = false
+    /// The pinned engine's version, nil under tests that do not run an engine.
+    public let engineVersion: String?
+    /// Bumped by an edition whenever its estimates may have changed, so views re-read them (D69).
+    public var estimateRevision = 0
     /// Whether the first models refresh has landed.
     public private(set) var modelsLoaded = false
     /// The collection the gallery, queue strip and new jobs use (D35). Set by `ensureCurrentCollection()` and `switchCollection(to:)`.
@@ -95,21 +91,20 @@ public final class AppModel {
     public internal(set) var runningProgress: RunningProgress?
     private var warmingModelID: String?
     var lastProgressJobID: UUID?
-    /// Bumped when a chat batch's first image lands with the grid scrolled away: the collection view scrolls back
-    /// to the top once, so the request's group is in view (D63).
+    /// Bumped through ``requestGalleryScrollToTop()``: the collection view scrolls back to the top once (D63).
     var galleryScrollToTopRequest = 0
     /// Ids of images that just landed and have not entered the grid yet, for the one-time tile entrance (W1).
     var newlyLandedImageIDs: Set<UUID> = []
     /// When the current image of each running job started, for the pending tile's time-left count (W2, D62).
-    /// A batch moves the baseline on every save, so the next image never inherits the finished one's elapsed time.
+    /// Every save moves the baseline, so a job's next image never inherits the finished one's elapsed time.
     var runningStartedAt: [UUID: Date] = [:]
     /// When each running job's latest progress sample arrived, so the countdown can hold the finish time that
     /// sample predicted instead of stretching it on every tick.
     var runningStepObservedAt: [UUID: Date] = [:]
-    /// The estimate made once per running job, in seconds for one image (W2, D62).
+    /// The edition's estimate made once per running job, in seconds for one image (W2, D62, D69).
     var runningEstimatedSeconds: [UUID: Double] = [:]
     /// The running jobs whose one estimate attempt already fired (W2): membership, not the nil result, marks the
-    /// attempt, so a job without a reference timing is not re-estimated on every projection.
+    /// attempt, so a job without an estimate is not re-estimated on every projection.
     var runningEstimateAttempts: Set<UUID> = []
 
     public var selectedModelID: String? {
@@ -136,7 +131,6 @@ public final class AppModel {
     public var size = ImageSize(width: 1024, height: 1024)
     public var steps: Int?
     public var guidance: Double?
-    public var batchCount = 1
     /// Whether the composer's "More options" (seed, steps, CFG, negative prompt) is open. Stored, so it opens as the user
     /// left it; ``applyStoredSettings(_:)`` opens it for the current composer without storing that.
     public var showsMoreOptions = false {
@@ -221,7 +215,7 @@ public final class AppModel {
     @ObservationIgnored var chatZStackOrigin: CGPoint = .zero
     let queue: JobQueue
     let executor: JobExecutor
-    let composer: GenerationComposer
+    public let composer: GenerationComposer
     public let libraryPaths: LibraryPaths
     var galleryLoaded = false
     /// Bumped whenever what the gallery shows changes: a page, a prepended image, a move or a collection switch. It is
@@ -262,11 +256,9 @@ public final class AppModel {
         self.memoryTier = memoryTier
         let queue = JobQueue(store: store)
         self.queue = queue
-        let targetSource = CalibrationTargetSource()
         self.executor = JobExecutor(
             store: store, modelsRoot: libraryPaths.modelsRoot, client: client, queue: queue,
-            crashKind: { await gate.currentCrash() }, engineVersion: engineVersion, memoryTier: memoryTier,
-            calibrationTargets: { await targetSource.targets() })
+            crashKind: { await gate.currentCrash() }, engineVersion: engineVersion, memoryTier: memoryTier)
         self.composer = GenerationComposer(registry: registry, store: store)
         self.libraryPaths = libraryPaths
         self.selectedModelID = defaults.string(forKey: Self.lastUsedModelKey)
@@ -278,7 +270,6 @@ public final class AppModel {
         // Last, so every stored property is initialized before the property's observer writes the defaults.
         let storedDismissals = defaults.stringArray(forKey: Self.dismissedQueueJobsDefaultsKey) ?? []
         dismissedJobIDs = Set(storedDismissals.compactMap { UUID(uuidString: $0) })
-        targetSource.model = self
         chat = ChatModel(app: self)
     }
 
@@ -407,6 +398,8 @@ public final class AppModel {
     public func start() async {
         guard !started else { return }
         started = true
+        // The edition's plan, idle work and render observer go in before anything can drain (D69).
+        await executor.setHooks(extensions.generation.executor)
         await ensureCurrentCollection()
         await chat.reloadMessages()
         // The user's pause outlives the app (KTD14): a flag left by Pause pauses the queue before anything drains.
@@ -513,8 +506,7 @@ public final class AppModel {
             }
             modelsLoaded = true
             chooseSelection()
-            await refreshEstimates()
-            await executor.kickIfCalibrationDue()
+            await executor.kickIfIdleWorkDue()
             // At 24 GiB and up the agent model stays resident so a turn's planning never pays a load (KTD7).
             await executor.setKeptResidentModels(Set([agent?.engineModelID].compactMap { $0 }))
             // A first-launch card finishes when the engine lists what it installed; a missing one is offered (R26).
@@ -564,11 +556,11 @@ public final class AppModel {
         }
         let draft = GenerationDraft(
             model: model, prompt: prompt, negativePrompt: negativePrompt, size: size,
-            steps: steps, guidance: guidance, batchCount: min(max(batchCount, 1), edition.maxBatchCount), seedPolicy: seedPolicy,
+            steps: steps, guidance: guidance, seedPolicy: seedPolicy,
             loras: loras,
             originalPrompt: originalPrompt)
         do {
-            let job = try await composer.enqueue(draft, collectionID: currentCollection.id)
+            let job = try await queueJob(QueueJobRequest(draft: draft, collectionID: currentCollection.id, origin: .composer))
             if let shown = selectedImage?.id { canvasFallbackImageID = shown }
             selection = job.id
             canvasFollowedJobs.insert(job.id)
@@ -582,14 +574,31 @@ public final class AppModel {
         }
     }
 
+    /// Queues one request: through the edition's ``GenerationHooks/queueJob`` when it has one, else as a one-image job.
+    func queueJob(_ request: QueueJobRequest) async throws -> Job {
+        if let queueJob = extensions.generation.queueJob { return try await queueJob(request) }
+        return try await composer.enqueue(request.draft, collectionID: request.collectionID)
+    }
+
+    /// The draft's seed. An edition's extra choice carries its field's seed as `.fixed` (or `.random` without a field),
+    /// and the edition's `queueJob` encodes its own policy from it (D69).
     private func currentSeedPolicy() -> SeedPolicy? {
+        let fieldSeed = UInt32(seedText.trimmingCharacters(in: .whitespaces))
         switch seedChoice {
         case .random:
             return .random
         case .fixed:
-            return UInt32(seedText.trimmingCharacters(in: .whitespaces)).map { SeedPolicy.fixed($0) }
-        case .increment:
-            return UInt32(seedText.trimmingCharacters(in: .whitespaces)).map { SeedPolicy.increment(base: $0) }
+            return fieldSeed.map { SeedPolicy.fixed($0) }
+        case .other(let id):
+            guard extensions.generation.extraSeedChoices.first(where: { $0.id == id })?.fieldLabel != nil else {
+                return .random
+            }
+            return fieldSeed.map { SeedPolicy.fixed($0) }
         }
+    }
+
+    /// Scrolls the gallery grid back to its top once, for example to show a group of images that just started landing.
+    public func requestGalleryScrollToTop() {
+        galleryScrollToTopRequest += 1
     }
 }
