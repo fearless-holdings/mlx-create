@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import GRDB
-import MCCatalog
+import MCFamilies
 import Synchronization
 
 /// The result of importing one LoRA file. A duplicate returns the row already holding the same SHA-256.

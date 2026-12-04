@@ -1,5 +1,6 @@
 import Foundation
 import MCCatalog
+import MCFamilies
 
 /// Failures the `mc-catalog` tool reports. Each maps to a non-zero exit with a message on stderr.
 enum CatalogToolError: Error, Equatable, CustomStringConvertible {

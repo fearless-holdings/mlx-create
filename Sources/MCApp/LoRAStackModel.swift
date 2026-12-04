@@ -1,5 +1,5 @@
 import Foundation
-import MCCatalog
+import MCFamilies
 
 /// One row of the generation panel's LoRA stack, derived from the stack state, the library and the selected model (R9-R13).
 public struct LoRAStackRow: Identifiable, Equatable, Sendable {

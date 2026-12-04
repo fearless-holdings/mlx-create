@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import MCCatalog
+@testable import MCFamilies
 
 /// The Krea 2 text-fusion layout (full-rank `lora_down`/`lora_up` under `txtfusion.*`) is a layout of its own. These
 /// headers are synthetic: the same key shape and the 2560-wide attention, with only the modules the fingerprint reads.

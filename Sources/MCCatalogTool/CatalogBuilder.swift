@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import MCCatalog
+import MCFamilies
 
 /// `catalog/models.src.json`: the reviewed inputs that `mc-catalog build` turns into a catalog.
 struct SourceCatalog: Decodable, Equatable {

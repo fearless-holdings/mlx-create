@@ -1,6 +1,6 @@
 import AppKit
 import Foundation
-import MCCatalog
+import MCFamilies
 import MCLibrary
 import MCModels
 import Synchronization

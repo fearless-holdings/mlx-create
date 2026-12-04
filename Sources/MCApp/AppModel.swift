@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import MCCatalog
 import MCEngine
+import MCFamilies
 import MCGeneration
 import MCLibrary
 import MCModels

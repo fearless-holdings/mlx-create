@@ -1,6 +1,6 @@
 import Foundation
-import MCCatalog
 import MCEngine
+import MCFamilies
 import MCGeneration
 
 /// An image model the engine lists with its verified family.

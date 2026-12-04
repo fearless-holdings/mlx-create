@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import MCCatalog
 import Testing
 
 @testable import MCEngine

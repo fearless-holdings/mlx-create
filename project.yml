@@ -30,6 +30,8 @@ targets:
       - package: MLXCreate
         product: MCCatalog
       - package: MLXCreate
+        product: MCFamilies
+      - package: MLXCreate
         product: MCLibrary
     scheme:
       testTargets:

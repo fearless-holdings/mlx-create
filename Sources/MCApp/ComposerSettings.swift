@@ -1,4 +1,4 @@
-import MCCatalog
+import MCFamilies
 import SwiftUI
 
 /// The composer's settings below the prompt: the size is always visible, while the seed controls, steps, CFG scale and

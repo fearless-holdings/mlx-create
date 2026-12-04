@@ -1,8 +1,8 @@
 import Foundation
 import Testing
 
-@testable import MCCatalog
 @testable import MCCatalogTool
+@testable import MCFamilies
 
 /// `lora classify` against synthetic headers: a header is all the reader and the fingerprint matcher take.
 @Suite struct LoRAClassifyTests {
