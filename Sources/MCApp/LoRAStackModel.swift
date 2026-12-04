@@ -61,8 +61,15 @@ public enum LoRAFit: Equatable, Sendable {
         case .doesNotFit(let name): "doesn't fit \(name)"
         case .needsModelInstalled(let familyName): "needs \(familyName) installed"
         case .modelTakesNoLoRAs: "this model takes no \(terms.many)"
-        case .fileMissing: "file missing from \(terms.place): put it back or remove it"
+        case .fileMissing: "file missing from \(terms.place): \(terms.midSentenceRestoreAdvice) or remove it"
         }
+    }
+}
+
+extension LoRATerms {
+    /// ``restoreAdvice`` moved into the middle of a sentence. The vocabulary stores sentence-start casing.
+    fileprivate var midSentenceRestoreAdvice: String {
+        restoreAdvice.prefix(1).lowercased() + String(restoreAdvice.dropFirst())
     }
 }
 

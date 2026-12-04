@@ -14,7 +14,7 @@ public struct LoRATerms: Sendable, Equatable {
     public var titleMany: String
     /// Where the files live, mid-sentence: "the LoRAs folder".
     public var place: String
-    /// What brings back a missing file, as the start of a sentence: "Put its file back".
+    /// What brings back a missing file, as the start of a sentence: "Put it back".
     public var restoreAdvice: String
 
     public init(one: String, many: String, titleOne: String, titleMany: String, place: String, restoreAdvice: String) {
@@ -29,7 +29,7 @@ public struct LoRATerms: Sendable, Equatable {
     /// The core's words.
     public static let standard = LoRATerms(
         one: "LoRA", many: "LoRAs", titleOne: "LoRA", titleMany: "LoRAs", place: "the LoRAs folder",
-        restoreAdvice: "Put its file back")
+        restoreAdvice: "Put it back")
 }
 
 /// An error whose user-facing text names LoRAs (D69). `AppModel.message(for:)` words any such error with the edition's

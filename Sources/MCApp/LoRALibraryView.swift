@@ -293,8 +293,10 @@ struct LoRALibraryView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
-            Button("Show LoRAs Folder") {
-                model.showLoRAsFolder()
+            if model.extensions.loras.folderOptions.scansFolder {
+                Button("Show LoRAs Folder") {
+                    model.showLoRAsFolder()
+                }
             }
         }
     }

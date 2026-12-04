@@ -19,11 +19,30 @@ import Testing
         #expect(hooks.runningEstimate == nil)
         #expect(hooks.modelEstimate == nil)
         #expect(hooks.maintenanceStatus == nil)
+        #expect(hooks.maintenanceDetail == nil)
         #expect(hooks.galleryGrouping == nil)
         #expect(hooks.resultStripOverflow == nil)
         #expect(hooks.queueJobDetail == nil)
         #expect(hooks.handlesLanding == nil)
         #expect(hooks.agentImageLimit == 1)
+    }
+
+    @Test func chatMaintenanceShowsTheDetailWhileTheQueueKeepsTheShortStatus() async throws {
+        let harness = try await AppHarness.make()
+        harness.model.extensions.generation.maintenanceStatus = "Measuring…"
+        harness.model.extensions.generation.maintenanceDetail =
+            "Measuring this Mac's speed first. This happens once and takes about a minute."
+        harness.model.isMaintaining = true
+
+        #expect(harness.model.maintenanceStatus == "Measuring…")
+        #expect(
+            harness.model.chatMaintenanceStatus
+                == "Measuring this Mac's speed first. This happens once and takes about a minute.")
+
+        harness.model.extensions.generation.maintenanceDetail = nil
+        #expect(harness.model.chatMaintenanceStatus == "Measuring…")
+        harness.model.isMaintaining = false
+        #expect(harness.model.chatMaintenanceStatus == nil)
     }
 
     /// A running job in the core has no estimate (the tile shows step progress only) and the header no status text.

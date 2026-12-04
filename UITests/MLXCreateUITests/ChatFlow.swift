@@ -19,8 +19,8 @@ extension SmokeSession {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Image: "))
     }
 
-    /// Any status line a working turn shows, including the once-per-engine-version speed measurement a first send
-    /// can wait behind. A SwiftUI `Text` can expose its string as `label` or as `value`, so both are tried.
+    /// Any status line a working turn shows, including an edition's maintenance status (the pro edition's speed
+    /// measurement, "Measuring…", which a first send can wait behind; the core has none). A SwiftUI `Text` can expose its string as `label` or as `value`, so both are tried.
     var chatStatus: XCUIElement {
         let prefixes = ["Thinking", "Waiting for the queue", "Making", "Looking at the result", "Measuring"]
         let format = prefixes.map { _ in "label BEGINSWITH %@ OR value BEGINSWITH %@" }
@@ -132,8 +132,8 @@ extension SmokeSession {
         step("The single result opens large by itself") {
             // D63: a one-image turn sent with nothing open opens large on its own, and the conversation's result
             // strip carries the image as a button (D62). 600 s, not because a render is slow but because a fresh
-            // home pays the one-time D48 calibration (two empty-engine renders, minutes) before the agent LLM
-            // loads and the job starts.
+            // home of an edition with idle work (the pro edition's D48 calibration, two empty-engine renders, minutes)
+            // pays it before the agent LLM loads and the job starts. The core has no idle work.
             require(shownImage, within: 600, "the single result did not open large by itself")
             require(app.buttons["Close"], "the auto-opened large view has no Close button")
             XCTAssertTrue(

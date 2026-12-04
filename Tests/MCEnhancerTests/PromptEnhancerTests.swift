@@ -22,8 +22,7 @@ private func copy(
         id: id ?? base.id, displayName: displayName ?? base.displayName, architectures: base.architectures,
         sizeGrid: base.sizeGrid, sizePresets: base.sizePresets, defaultSize: base.defaultSize, steps: base.steps,
         guidance: base.guidance, supportsNegativePrompt: supportsNegativePrompt ?? base.supportsNegativePrompt,
-        stepsAreFixed: base.stepsAreFixed, requiresTrait: base.requiresTrait, loraFingerprints: base.loraFingerprints,
-        civitaiBaseModels: base.civitaiBaseModels)
+        stepsAreFixed: base.stepsAreFixed, requiresTrait: base.requiresTrait, loraFingerprints: base.loraFingerprints)
 }
 
 private func readyRequest(_ build: EnhancementBuild) -> EnhancementRequest? {

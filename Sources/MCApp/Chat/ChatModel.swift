@@ -346,7 +346,7 @@ extension ChatModel {
     /// says instead of "Thinking…" (D69); the `.maintenanceChanged` event switches it back.
     func beginThinking() {
         phase = .thinking
-        status = app.maintenanceStatus.map { .maintenance($0) } ?? .thinking
+        status = app.chatMaintenanceStatus.map { .maintenance($0) } ?? .thinking
         streamingText = ""
     }
 

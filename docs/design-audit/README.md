@@ -304,7 +304,7 @@ These were reviewed and deliberately left alone. Most are already Apple-like, or
 - **Content-filter handling (D15, retired by D67).** The audit accepted the historical opt-in and blur defaults; the current SFW filter drops unsafe rows instead.
 - **Licence notices (D45, D46, retired by D67).** The historical quality-measure wording and its placement were approved at audit time.
 - **Engine banner contrast and placement.** Above all three panels, ≥ 10:1. Only the copy and the dead Resume change (I06).
-- **Calibration header** ("Measuring this Mac's speed…", D48). Honest, passive and short.
+- **Calibration header** ("Measuring this Mac's speed…", D48). Honest, passive and short. Since D69 it is the pro edition's text for the core's maintenance header (`GenerationHooks.maintenanceStatus`); the core shows none.
 - **Launch and loading views.** "Opening library…" is immediate and matches HIG Launching.
 - **The minimum window of 1100×640.** Everything critical fits once S02 lands; no reason to change it.
 - **Queue reordering.** Context menu, ⌥↑/⌥↓ and named VoiceOver actions. Complete.

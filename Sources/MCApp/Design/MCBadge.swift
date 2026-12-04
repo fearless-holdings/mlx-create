@@ -1,12 +1,17 @@
 import SwiftUI
 
 /// A small capsule label (V05). Never wraps.
-struct MCBadge: View {
-    enum Tone { case neutral, accent }
+public struct MCBadge: View {
+    public enum Tone { case neutral, accent }
     let text: String
     var tone: Tone = .neutral
 
-    var body: some View {
+    public init(text: String, tone: Tone = .neutral) {
+        self.text = text
+        self.tone = tone
+    }
+
+    public var body: some View {
         Text(text)
             .font(.mcBadge)
             .lineLimit(1)

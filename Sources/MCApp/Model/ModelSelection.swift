@@ -3,9 +3,9 @@ import MCFamilies
 import MCGeneration
 
 /// Pure rules for choosing a model and fitting the composer to its family (R7, R9, R10).
-enum ModelSelection {
+public enum ModelSelection {
     /// A model the app can drive: the engine reports it, a verified family covers it, and it is not unavailable.
-    static func isSelectable(_ model: InstalledModel) -> Bool {
+    public static func isSelectable(_ model: InstalledModel) -> Bool {
         guard case .available = model.availability else { return false }
         return model.family != nil
     }
