@@ -34,8 +34,9 @@ extension AppModel {
 
     private func loraFit(for record: LoRARecord, selected: ModelFamily?, installed: Set<String>) -> LoRAFit {
         LoRAStackRules.fit(
-            loraFamilyID: record.family, loraFamilyName: loraFamilyName(record.family),
-            selected: selected, installedFamilyIDs: installed)
+            loraFamilyID: record.family, loraFamilyName: loraFamilyName(record.family), loraVariant: record.variant,
+            selected: selected, modelVariant: ModelFamily.sizeVariant(forArchitecture: selectedModel?.architecture),
+            installedFamilyIDs: installed)
     }
 
     /// The stack rows in stack order. A slot whose library record is gone has no row until the next refresh prunes it.

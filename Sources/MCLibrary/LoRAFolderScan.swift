@@ -77,10 +77,26 @@ public struct LoRAScanResult: Sendable, Equatable {
     }
 }
 
-/// A hash the scan computed, valid while the file keeps its size and modification date.
+/// A local file's identity and change metadata. The encoded form is opaque outside `MCLibrary`; device, inode, size and
+/// the two POSIX change times together distinguish replacement and in-place writes without reading the file again.
+struct LoRAFileRevision: Sendable, Equatable {
+    let encoded: String
+
+    static func read(at url: URL) -> LoRAFileRevision? {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else { return nil }
+        let fields: [Any] = [
+            info.st_dev, info.st_ino, info.st_size,
+            info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec,
+            info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec,
+        ]
+        return LoRAFileRevision(encoded: fields.map { String(describing: $0) }.joined(separator: ":"))
+    }
+}
+
+/// A hash the scan computed, valid while the file keeps its revision.
 struct LoRAScanHash: Sendable, Equatable {
-    let sizeBytes: Int64
-    let modified: Date
+    let revision: String
     let sha256: String
 }
 
@@ -88,7 +104,8 @@ struct LoRAScanHash: Sendable, Equatable {
 private struct LoRAScanRow: Sendable {
     let id: String
     let relativePath: String
-    let sizeBytes: Int64
+    let sha256: String
+    let fileRevision: String?
     let isScanned: Bool
 }
 
@@ -100,13 +117,16 @@ private struct LoRAScanCandidate: Sendable {
     let sizeBytes: Int64
     let family: String
     let variant: String?
+    let fileRevision: String
+    /// The scan row already naming this path when the file's revision no longer matches it.
+    let replacedRow: LoRAScanRow?
 }
 
 /// What the off-actor pass over the folder found.
 private struct LoRAScanFindings: Sendable {
     var candidates: [LoRAScanCandidate] = []
     var unlisted: [LoRAUnlistedFile] = []
-    /// Scan rows to remove: their file is gone, or its size no longer matches the row.
+    /// Scan rows to remove: their file is gone, or its revision no longer matches the row.
     var staleRowIDs: [String] = []
     var hashes: [String: LoRAScanHash] = [:]
 }
@@ -136,10 +156,10 @@ extension LibraryStore {
 
     private func runLoRAScan(registry: FamilyRegistry) async throws -> LoRAScanResult {
         let rows = try await dbQueue.read { (db: Database) throws -> [LoRAScanRow] in
-            try Row.fetchAll(db, sql: "SELECT id, relative_path, size_bytes, origin FROM lora").map { row in
+            try Row.fetchAll(db, sql: "SELECT id, relative_path, sha256, file_revision, origin FROM lora").map { row in
                 LoRAScanRow(
-                    id: row["id"], relativePath: row["relative_path"], sizeBytes: row["size_bytes"],
-                    isScanned: (row["origin"] as String?) == LoRARecord.scanOrigin)
+                    id: row["id"], relativePath: row["relative_path"], sha256: row["sha256"],
+                    fileRevision: row["file_revision"], isScanned: (row["origin"] as String?) == LoRARecord.scanOrigin)
             }
         }
         let root = paths.loraRoot
@@ -157,12 +177,22 @@ extension LibraryStore {
         let visible = userLoRAFilter
         let result = try await dbQueue.write { (db: Database) throws -> LoRAScanResult in
             var result = LoRAScanResult()
-            for id in findings.staleRowIDs {
+            // A metadata-only change to the same bytes refreshes the row in place, so library state and jobs keep its id.
+            var refreshedRowIDs: Set<String> = []
+            for candidate in findings.candidates {
+                guard let replaced = candidate.replacedRow, replaced.sha256 == candidate.sha256 else { continue }
+                try db.execute(
+                    sql: "UPDATE lora SET file_revision = ? WHERE id = ? AND origin = ? AND sha256 = ?",
+                    arguments: [candidate.fileRevision, replaced.id, LoRARecord.scanOrigin, candidate.sha256])
+                if db.changesCount > 0 { refreshedRowIDs.insert(replaced.id) }
+            }
+            for id in findings.staleRowIDs where !refreshedRowIDs.contains(id) {
                 try db.execute(sql: "DELETE FROM lora WHERE id = ? AND origin = ?", arguments: [id, LoRARecord.scanOrigin])
                 if db.changesCount > 0 { result.removedIDs.append(id) }
             }
             var taken = try Set(String.fetchAll(db, sql: "SELECT name FROM lora WHERE \(visible)"))
             for candidate in findings.candidates {
+                if let replaced = candidate.replacedRow, refreshedRowIDs.contains(replaced.id) { continue }
                 // Re-checked inside the write: an import may have committed this path or this content since the read.
                 guard try LoRARecord.filter(Column("relative_path") == candidate.relativePath).fetchCount(db) == 0 else {
                     continue
@@ -178,7 +208,8 @@ extension LibraryStore {
                 let record = LoRARecord(
                     id: UUID().uuidString, name: Self.uniqueName(base: candidate.name, taken: taken), family: candidate.family,
                     sha256: candidate.sha256, relativePath: candidate.relativePath, sizeBytes: candidate.sizeBytes,
-                    triggerWords: [], notes: nil, createdAt: Date(), variant: candidate.variant, origin: LoRARecord.scanOrigin)
+                    triggerWords: [], notes: nil, createdAt: Date(), variant: candidate.variant, origin: LoRARecord.scanOrigin,
+                    fileRevision: candidate.fileRevision)
                 try record.insert(db)
                 taken.insert(record.name)
                 // The stored row: GRDB keeps dates to the millisecond, so the in-memory value can differ.
@@ -207,7 +238,7 @@ extension LibraryStore {
                 let leaf = (name as NSString).lastPathComponent
                 let url = root.appending(path: name)
                 let values = try? url.resourceValues(forKeys: [
-                    .isRegularFileKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey,
+                    .isRegularFileKey, .isDirectoryKey, .fileSizeKey,
                 ])
                 if leaf.hasPrefix(".") {
                     if values?.isDirectory == true { enumerator.skipDescendants() }
@@ -217,11 +248,17 @@ extension LibraryStore {
                 let relativePath = "LoRAs/" + name
                 guard LibraryPaths.isValidLoRARelativePath(relativePath) else { continue }
                 let size = Int64(values?.fileSize ?? 0)
+                guard let revision = LoRAFileRevision.read(at: url) else { continue }
                 present.insert(relativePath)
+                var replacedRow: LoRAScanRow?
                 if let row = byPath[relativePath] {
-                    // A file the scan listed that changed size is a different file now: list it afresh.
-                    guard row.isScanned, row.sizeBytes != size else { continue }
+                    guard row.isScanned else { continue }
+                    if row.fileRevision == revision.encoded {
+                        findings.hashes[relativePath] = LoRAScanHash(revision: revision.encoded, sha256: row.sha256)
+                        continue
+                    }
                     findings.staleRowIDs.append(row.id)
+                    replacedRow = row
                 }
                 let header: SafetensorsHeader
                 do {
@@ -244,9 +281,8 @@ extension LibraryStore {
                     findings.unlisted.append(LoRAUnlistedFile(relativePath: relativePath, reason: .refused(.ambiguous(familyIDs: ids))))
                     continue
                 }
-                let modified = values?.contentModificationDate ?? .distantPast
                 let sha: String
-                if let known = cache[relativePath], known.sizeBytes == size, known.modified == modified {
+                if let known = cache[relativePath], known.revision == revision.encoded {
                     sha = known.sha256
                 } else {
                     do {
@@ -257,11 +293,16 @@ extension LibraryStore {
                         continue
                     }
                 }
-                findings.hashes[relativePath] = LoRAScanHash(sizeBytes: size, modified: modified, sha256: sha)
+                guard LoRAFileRevision.read(at: url) == revision else {
+                    findings.unlisted.append(
+                        LoRAUnlistedFile(relativePath: relativePath, reason: .unreadable(reason: "the file changed while it was read")))
+                    continue
+                }
+                findings.hashes[relativePath] = LoRAScanHash(revision: revision.encoded, sha256: sha)
                 findings.candidates.append(
                     LoRAScanCandidate(
                         relativePath: relativePath, name: Self.scanName(fileName: leaf), sha256: sha, sizeBytes: size,
-                        family: family, variant: variant))
+                        family: family, variant: variant, fileRevision: revision.encoded, replacedRow: replacedRow))
             }
         }
         for row in rows where row.isScanned && !present.contains(row.relativePath) {

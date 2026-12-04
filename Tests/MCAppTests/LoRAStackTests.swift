@@ -28,11 +28,11 @@ private struct FixtureFailure: Error {
 /// Writes a header-only safetensors file with the given tensor names. Each tensor takes the shape its bundled fingerprint's
 /// dimension hint expects (see `loraShape`), so the registry accepts the file. `tag` lands in `__metadata__`, so files with
 /// the same keys still differ in content and hash.
-func writeSafetensors(at url: URL, tensors: [String], tag: String) throws {
+func writeSafetensors(at url: URL, tensors: [String], tag: String, inputWidth: Int? = nil) throws {
     var header: [String: Any] = ["__metadata__": ["tag": tag]]
     var offset = 0
     for name in tensors {
-        let shape = loraShape(of: name)
+        let shape = loraShape(of: name, inputWidth: inputWidth)
         // F16: two bytes per element.
         let size = shape.reduce(1, *) * 2
         header[name] = ["dtype": "F16", "shape": shape, "data_offsets": [offset, offset + size]]
@@ -48,8 +48,9 @@ func writeSafetensors(at url: URL, tensors: [String], tag: String) throws {
 
 /// The lora_A shape a bundled fingerprint expects: rank 4 by input width. Krea's attention takes 6144 (`attn.wq`); FLUX.2
 /// klein's image attention takes 3072 (`img_attn.qkv`). Rank 4 keeps a whole Krea LoRA near 1.4 MB.
-private func loraShape(of tensor: String) -> [Int] {
-    tensor.contains(".attn.wq") ? [4, 6144] : [4, 3072]
+private func loraShape(of tensor: String, inputWidth: Int?) -> [Int] {
+    if let inputWidth { return [4, inputWidth] }
+    return tensor.contains(".attn.wq") ? [4, 6144] : [4, 3072]
 }
 
 /// Starts the model and reads the installed models. Pass `paused` when the test queues jobs and must see them stay queued:
@@ -121,6 +122,24 @@ private func saveLoRAImage(_ harness: AppHarness, prompt: String, loras: [ImageL
         #expect(model.loraStack.map(\.name) == ["Watercolor Wash", "Ink Sketch", "Pixel Art"])
         #expect(model.loraStack.map(\.weight) == [0.8, 1.0, 1.0])
         #expect(model.loraStack.map(\.isUsed) == [true, true, false])
+    }
+
+    @Test func aLoRAForTheOtherSizeVariantIsGreyedAndLeftOutOfTheJob() async throws {
+        let harness = try await AppHarness.make(models: [(fluxModel, "flux2-klein-4b")])
+        let model = await readyModel(harness, paused: true)
+        model.selectedModelID = fluxModel
+        let file = harness.root.appending(path: "Models/LoRAs/Ink.safetensors")
+        try writeSafetensors(at: file, tensors: LoRALayout.flux.tensorNames, tag: "nine-b", inputWidth: 4096)
+        await model.refreshLoRALibrary()
+        let ink = try #require(model.loraLibrary.first)
+
+        #expect(ink.fitsSelectedModel == false)
+        #expect(model.addToLoRAStack(id: ink.id))
+        #expect(model.loraStack.map(\.fit) == [.doesNotFit(selectedModelName: "FLUX.2 klein")])
+        model.prompt = "a fox"
+        await model.generate()
+        let job = try #require(try await harness.store.jobs(status: .queued).first)
+        #expect(job.request.loras == nil)
     }
 
     @Test func loraForAFamilyWithNoInstalledModelNeedsThatModelInstalled() async throws {

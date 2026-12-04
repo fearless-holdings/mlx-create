@@ -22,13 +22,17 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
     /// Who created the row (D69, migration v15): nil for an import and for rows older than v15, or ``scanOrigin`` for a
     /// row the LoRAs-folder scan created. The scan removes its own rows once their file is gone.
     public var origin: String?
+    /// Opaque file identity and change metadata from the scan that wrote the row (migration v16). Nil rows fall back to
+    /// their byte count when a job checks the file.
+    public var fileRevision: String?
 
     /// The `origin` of a row the LoRAs-folder scan created.
     public static let scanOrigin = "scan"
 
     public init(
         id: String, name: String, family: String, sha256: String, relativePath: String, sizeBytes: Int64,
-        triggerWords: [String], notes: String?, createdAt: Date, variant: String? = nil, origin: String? = nil
+        triggerWords: [String], notes: String?, createdAt: Date, variant: String? = nil, origin: String? = nil,
+        fileRevision: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -41,6 +45,7 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
         self.notes = notes
         self.createdAt = createdAt
         self.origin = origin
+        self.fileRevision = fileRevision
     }
 
     public init(from decoder: Decoder) throws {
@@ -61,6 +66,7 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         origin = try c.decodeIfPresent(String.self, forKey: .origin)
+        fileRevision = try c.decodeIfPresent(String.self, forKey: .fileRevision)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -76,10 +82,12 @@ public struct LoRARecord: Codable, FetchableRecord, PersistableRecord, Equatable
         try c.encode(notes, forKey: .notes)
         try c.encode(createdAt, forKey: .createdAt)
         try c.encode(origin, forKey: .origin)
+        try c.encode(fileRevision, forKey: .fileRevision)
     }
 
     public enum CodingKeys: String, CodingKey {
         case id, name, family, variant, sha256, notes, origin
+        case fileRevision = "file_revision"
         case relativePath = "relative_path"
         case sizeBytes = "size_bytes"
         case triggerWords = "trigger_words"

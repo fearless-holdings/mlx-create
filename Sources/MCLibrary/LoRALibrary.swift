@@ -393,6 +393,23 @@ extension LibraryStore {
         return FileManager.default.fileExists(atPath: file.path)
     }
 
+    /// Whether the record's file is still the content `expectedSHA256` names. A row with a stored revision answers from
+    /// that metadata alone while it matches; a changed revision is the only case that hashes the file, so an exact restore
+    /// is accepted while a same-size replacement is refused. Rows written before revisions fall back to the byte count.
+    public nonisolated func loraFileContentMatches(_ record: LoRARecord, sha256 expectedSHA256: String) async -> Bool {
+        guard let file = paths.loraURL(relativePath: record.relativePath) else { return false }
+        return await Task.detached(priority: .utility) {
+            guard FileManager.default.fileExists(atPath: file.path) else { return false }
+            let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value
+            guard let encoded = record.fileRevision else { return size == record.sizeBytes }
+            guard let before = LoRAFileRevision.read(at: file) else { return false }
+            if before.encoded == encoded { return true }
+            guard size == record.sizeBytes else { return false }
+            guard let actual = try? Sha256File.hex(of: file), actual == expectedSHA256 else { return false }
+            return LoRAFileRevision.read(at: file) == before
+        }.value
+    }
+
     /// The absolute file URL of a LoRA record. A record whose path is not a LoRA path resolves to the LoRA
     /// folder, so it never names a file outside it.
     public nonisolated func loraAbsoluteURL(of record: LoRARecord) -> URL {
@@ -412,6 +429,18 @@ extension LibraryStore {
         let visible = userLoRAFilter
         return try dbQueue.read { (db: Database) throws -> LoRARecord? in
             try LoRARecord.filter(Column("sha256") == sha256).filter(sql: visible).fetchOne(db)
+        }
+    }
+
+    /// The user-visible `lora` row with this exact path and SHA-256, or nil. A scan row recreated after a missing file
+    /// returns can satisfy a job that froze the row's old id.
+    public func loraRecord(relativePath: String, sha256: String) throws -> LoRARecord? {
+        let visible = userLoRAFilter
+        return try dbQueue.read { (db: Database) throws -> LoRARecord? in
+            try LoRARecord
+                .filter(Column("relative_path") == relativePath && Column("sha256") == sha256)
+                .filter(sql: visible)
+                .fetchOne(db)
         }
     }
 

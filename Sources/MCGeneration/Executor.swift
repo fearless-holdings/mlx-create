@@ -349,24 +349,28 @@ public actor JobExecutor {
     }
 
     /// The file a frozen LoRA entry names, checked against the library row it came from (KTD6, R17). A missing file is
-    /// retryable. A file whose size no longer matches the imported size is not, because re-importing cannot restore it.
-    /// Only the recorded size is compared, so no file is hashed when a job starts.
+    /// retryable. When the scan deleted and recreated that row after the exact file came back, the row at the frozen path
+    /// with the frozen SHA-256 is the recovery. A file whose bytes no longer match is not retryable.
     private func loraFile(for entry: LoRAStackEntry, modelID: String) async throws -> URL {
         guard let file = LibraryPaths.loraURL(relativePath: entry.relativePath, modelsRoot: modelsRoot),
-            let record = try await store.loraRecord(id: entry.id),
-            record.relativePath == entry.relativePath,
             FileManager.default.fileExists(atPath: file.path)
         else { throw ExecutorError.loraMissing(name: entry.name, modelID: modelID) }
-        let size = Self.onDiskSize(file)
-        guard record.sha256 == entry.sha256, size == record.sizeBytes else {
+        let record: LoRARecord
+        if let byID = try await store.loraRecord(id: entry.id) {
+            guard byID.relativePath == entry.relativePath else {
+                throw ExecutorError.loraMissing(name: entry.name, modelID: modelID)
+            }
+            record = byID
+        } else {
+            guard let restored = try await store.loraRecord(relativePath: entry.relativePath, sha256: entry.sha256) else {
+                throw ExecutorError.loraMissing(name: entry.name, modelID: modelID)
+            }
+            record = restored
+        }
+        guard record.sha256 == entry.sha256, await store.loraFileContentMatches(record, sha256: entry.sha256) else {
             throw ExecutorError.loraChanged(name: entry.name, modelID: modelID)
         }
         return file
-    }
-
-    /// The size of the file at `url`, or nil when it cannot be read. Only the size is read, never the contents.
-    private static func onDiskSize(_ url: URL) -> Int64? {
-        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
     }
 
     /// Makes the job's model resident before its stream starts, unless the job was cancelled first. It uses `switchModel`,

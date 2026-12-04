@@ -135,10 +135,11 @@ enum LoRAStackRules {
         return min(max(weight, bounds.lowerBound), bounds.upperBound)
     }
 
-    /// The fit of a LoRA of `loraFamilyID` against the selected model's family. `selected` is nil when no selectable
-    /// model is chosen, and a family that accepts no LoRAs gives `modelTakesNoLoRAs`.
+    /// The fit of a LoRA against the selected model's family and size variant. `selected` is nil when no selectable
+    /// model is chosen, and a family that accepts no LoRAs gives `modelTakesNoLoRAs`. A missing variant never gates.
     static func fit(
-        loraFamilyID: String, loraFamilyName: String, selected: ModelFamily?, installedFamilyIDs: Set<String>
+        loraFamilyID: String, loraFamilyName: String, loraVariant: String?, selected: ModelFamily?, modelVariant: String?,
+        installedFamilyIDs: Set<String>
     ) -> LoRAFit {
         guard let selected else {
             if !installedFamilyIDs.contains(loraFamilyID) {
@@ -148,7 +149,8 @@ enum LoRAStackRules {
         }
         guard selected.acceptsLoRAs else { return .modelTakesNoLoRAs }
         if selected.id == loraFamilyID {
-            return .fits
+            return variantFits(loraVariant: loraVariant, modelVariant: modelVariant)
+                ? .fits : .doesNotFit(selectedModelName: selected.displayName)
         }
         if !installedFamilyIDs.contains(loraFamilyID) {
             return .needsModelInstalled(familyName: loraFamilyName)

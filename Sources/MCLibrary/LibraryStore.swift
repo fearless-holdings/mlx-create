@@ -224,6 +224,12 @@ public actor LibraryStore {
                 t.add(column: "origin", .text)
             }
         }
+        migrator.registerMigration("v16-lora-file-revision") { db in
+            // Opaque file identity and change metadata for rows the folder scan writes (D69). NULL rows fall back to size.
+            try db.alter(table: "lora") { t in
+                t.add(column: "file_revision", .text)
+            }
+        }
         return migrator
     }
 
@@ -267,8 +273,10 @@ public actor LibraryStore {
     /// folder: a `.safetensors` file there is the user's, listed or not, and is never deleted by opening the library (D69).
     static func sweepPartials(under root: URL) throws {
         let fm = FileManager.default
-        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
         for case let url as URL in enumerator where url.pathExtension == "partial" {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
+            guard values?.isRegularFile == true else { continue }
             try? fm.removeItem(at: url)
         }
     }

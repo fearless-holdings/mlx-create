@@ -157,6 +157,54 @@ import Testing
         #expect(try await fixture.store.loras().map(\.id) == [after.id])
     }
 
+    @Test func reopeningKeepsASafetensorsFileInsideAPartialDirectoryAndSweepsPartialFiles() async throws {
+        let fixture = try Lib.makeFixture()
+        let nested = try Self.dropAlpha(fixture, "Archive.partial/Ink.safetensors", fill: 20)
+        let partial = fixture.models.appending(path: "LoRAs/Copying.partial")
+        try Data("interrupted".utf8).write(to: partial)
+        let libraryRoot = fixture.models.deletingLastPathComponent().appending(path: "Library", directoryHint: .isDirectory)
+
+        let reopened = try LibraryStore(libraryRoot: libraryRoot, modelsRoot: fixture.models)
+
+        #expect(FileManager.default.fileExists(atPath: nested.path))
+        #expect(!FileManager.default.fileExists(atPath: partial.path))
+        let result = try await reopened.scanLoRAFolder(registry: fixture.registry)
+        #expect(result.added.map(\.relativePath) == ["LoRAs/Archive.partial/Ink.safetensors"])
+    }
+
+    @Test func aListedFileReplacedBySameSizeContentIsListedAfresh() async throws {
+        let fixture = try Lib.makeFixture()
+        let file = try Self.dropAlpha(fixture, "Same size.safetensors", fill: 21)
+        let before = try #require(try await fixture.store.scanLoRAFolder(registry: fixture.registry).added.first)
+        try Lib.writeSafetensors(file, tensor: "lora_unet_double_0.img_attn.lora_down.weight", shape: [1, 3072], fill: 22)
+
+        let result = try await fixture.store.scanLoRAFolder(registry: fixture.registry)
+
+        #expect(result.removedIDs == [before.id])
+        let after = try #require(result.added.first)
+        #expect(after.relativePath == before.relativePath)
+        #expect(after.sizeBytes == before.sizeBytes)
+        #expect(after.sha256 != before.sha256)
+        #expect(after.fileRevision != nil)
+        #expect(try await fixture.store.loras().map(\.id) == [after.id])
+    }
+
+    @Test func rewritingTheSameBytesOnlyRefreshesTheStoredRevision() async throws {
+        let fixture = try Lib.makeFixture()
+        let file = try Self.dropAlpha(fixture, "Same bytes.safetensors", fill: 23)
+        let before = try #require(try await fixture.store.scanLoRAFolder(registry: fixture.registry).added.first)
+        let bytes = try Data(contentsOf: file)
+        try bytes.write(to: file, options: .atomic)
+
+        let result = try await fixture.store.scanLoRAFolder(registry: fixture.registry)
+        let after = try #require(try await fixture.store.loraRecord(id: before.id))
+
+        #expect(result == LoRAScanResult())
+        #expect(after.sha256 == before.sha256)
+        #expect(after.fileRevision != nil)
+        #expect(after.fileRevision != before.fileRevision)
+    }
+
     // MARK: An edition that keeps import-only records
 
     static let importOnly = LoRAFolderOptions(scansFolder: false, listsScannedLoRAs: false)
