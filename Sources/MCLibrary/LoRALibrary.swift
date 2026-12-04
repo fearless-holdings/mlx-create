@@ -444,6 +444,14 @@ extension LibraryStore {
         }
     }
 
+    /// The user-visible `lora` row at this exact path, whatever its content.
+    public func loraRecord(relativePath: String) throws -> LoRARecord? {
+        let visible = userLoRAFilter
+        return try dbQueue.read { (db: Database) throws -> LoRARecord? in
+            try LoRARecord.filter(Column("relative_path") == relativePath).filter(sql: visible).fetchOne(db)
+        }
+    }
+
     /// Total bytes of every user-visible LoRA row.
     public func loraTotalBytes() throws -> Int64 {
         let visible = userLoRAFilter

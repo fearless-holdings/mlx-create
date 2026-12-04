@@ -362,10 +362,13 @@ public actor JobExecutor {
             }
             record = byID
         } else {
-            guard let restored = try await store.loraRecord(relativePath: entry.relativePath, sha256: entry.sha256) else {
+            guard let atPath = try await store.loraRecord(relativePath: entry.relativePath) else {
                 throw ExecutorError.loraMissing(name: entry.name, modelID: modelID)
             }
-            record = restored
+            guard atPath.sha256 == entry.sha256 else {
+                throw ExecutorError.loraChanged(name: entry.name, modelID: modelID)
+            }
+            record = atPath
         }
         guard record.sha256 == entry.sha256, await store.loraFileContentMatches(record, sha256: entry.sha256) else {
             throw ExecutorError.loraChanged(name: entry.name, modelID: modelID)

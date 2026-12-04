@@ -62,6 +62,7 @@ struct LoRAExecutorTests {
             id: scanned.id, name: scanned.name, sha256: scanned.sha256, weight: 0.8, relativePath: scanned.relativePath)
         _ = try await harness.enqueue(batch: 1, loras: [entry])
         try Self.writeAlphaLoRA(file, fill: 32)
+        let reconciled = try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry())
 
         try await harness.executor.drain()
 
@@ -72,7 +73,6 @@ struct LoRAExecutorTests {
         #expect(failure.retryable == false)
         #expect(harness.requests(to: "v1/images/generations").isEmpty)
 
-        let reconciled = try await harness.store.scanLoRAFolder(registry: Self.alphaRegistry())
         let replacement = try #require(reconciled.added.first)
         #expect(reconciled.removedIDs == [scanned.id])
         #expect(replacement.sha256 != scanned.sha256)
