@@ -1,0 +1,44 @@
+import Foundation
+import MCFamilies
+
+extension AppModel {
+    /// The family Enhance writes for: the selected model's family when the model is selectable, else nil.
+    var enhanceFamily: ModelFamily? {
+        selectedModel.flatMap { ModelSelection.isSelectable($0) ? $0.family : nil }
+    }
+
+    /// Why Enhance cannot run on the selection, for the caption under the button and its accessibility hint. Nil
+    /// while the prompt is empty: the button is disabled without a caption then.
+    var enhanceBlockReason: String? {
+        guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return EnhanceAvailability.blockReason(family: enhanceFamily)
+    }
+
+    /// Whether the Enhance button and ⌘E are enabled: a prompt, no run in progress, a family with a prompt pack, and
+    /// an enhancer the edition can offer or use. An edition's enhancer that still needs installing stays enabled so its
+    /// press can offer the install.
+    var canEnhance: Bool {
+        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !enhanceIsRunning && enhanceBlockReason == nil && enhancer != nil
+    }
+
+    /// Presses Enhance. A started run shows the card; with the edition's enhancer not installed the press hands
+    /// over to ``ModelManagementHooks/enhancerMissing`` and the Enhance does not run afterwards. A refused press records its reason for the caption.
+    func pressEnhance() async {
+        enhanceRefusal = nil
+        enhanceReloadNote = nil
+        switch await startEnhance() {
+        case .started:
+            guard EnhanceReloadNote.isDue(willReloadImageModel: enhanceWillReloadImageModel, defaults: defaults) else {
+                return
+            }
+            EnhanceReloadNote.markShown(in: defaults)
+            enhanceReloadNote = EnhanceReloadNote.text
+        case .notInstalled:
+            // The core has no enhancer install to offer; an edition that names one may offer it.
+            extensions.models.enhancerMissing?()
+        case .unavailable(let reason):
+            enhanceRefusal = reason
+        }
+    }
+}

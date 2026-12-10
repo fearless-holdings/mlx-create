@@ -1,0 +1,187 @@
+{
+  "families": [
+    {
+      "id": "krea-2-turbo",
+      "displayName": "Krea 2 Turbo",
+      "architectures": ["krea2_turbo"],
+      "sizeGrid": { "multiple": 16, "min": 256, "max": 2048 },
+      "sizePresets": [
+        { "width": 512, "height": 512 },
+        { "width": 768, "height": 768 },
+        { "width": 1024, "height": 1024 },
+        { "width": 1024, "height": 768 },
+        { "width": 768, "height": 1024 }
+      ],
+      "defaultSize": { "width": 1024, "height": 1024 },
+      "steps": { "defaultSteps": 4, "min": 1, "max": 100 },
+      "guidance": null,
+      "supportsNegativePrompt": false,
+      "loraFingerprints": [
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "blocks." },
+            { "kind": "contains", "text": ".attn.wq" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.wq" }, "dimension": 1, "size": 6144 }
+          ],
+          "blockCounts": [{ "family": "blocks", "blockCount": 28 }]
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".attn.to_gate" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.to_gate" }, "dimension": 1, "size": 6144 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 28 }]
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "txtfusion." },
+            { "kind": "contains", "text": ".layerwise_blocks." },
+            { "kind": "suffix", "text": ".lora_down.weight" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.wq" }, "dimension": 1, "size": 2560 }
+          ],
+          "blockCounts": [
+            { "family": "txtfusion.layerwise_blocks", "blockCount": 2 },
+            { "family": "txtfusion.refiner_blocks", "blockCount": 2 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flux2-klein",
+      "displayName": "FLUX.2 klein",
+      "architectures": ["flux2-klein-4b", "flux2-klein"],
+      "sizeGrid": { "multiple": 32, "min": 256, "max": 1536 },
+      "sizePresets": [
+        { "width": 512, "height": 512 },
+        { "width": 768, "height": 768 },
+        { "width": 1024, "height": 1024 },
+        { "width": 1024, "height": 768 },
+        { "width": 768, "height": 1024 }
+      ],
+      "defaultSize": { "width": 1024, "height": 1024 },
+      "steps": { "defaultSteps": 4, "min": 1, "max": 100 },
+      "guidance": null,
+      "supportsNegativePrompt": false,
+      "loraFingerprints": [
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "double_blocks." },
+            { "kind": "contains", "text": ".img_attn.qkv" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".img_attn.qkv" }, "dimension": 1, "size": 3072 }
+          ],
+          "blockCounts": [{ "family": "double_blocks", "blockCount": 5 }],
+          "variant": "4b"
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "double_blocks." },
+            { "kind": "contains", "text": ".img_attn.qkv" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".img_attn.qkv" }, "dimension": 1, "size": 4096 }
+          ],
+          "blockCounts": [{ "family": "double_blocks", "blockCount": 8 }],
+          "variant": "9b"
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".attn.to_q" },
+            { "kind": "suffix", "text": ".lora_A.weight" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.to_q" }, "dimension": 1, "size": 3072 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 5 }],
+          "variant": "4b"
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".attn.to_q" },
+            { "kind": "suffix", "text": ".lora_A.weight" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.to_q" }, "dimension": 1, "size": 4096 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 8 }],
+          "variant": "9b"
+        }
+      ]
+    },
+    {
+      "id": "qwen-image-2.1-turbo",
+      "displayName": "Qwen-Image 2.1 Turbo",
+      "architectures": ["qwen_image21"],
+      "requiresTrait": "sample_sigmas",
+      "sizeGrid": { "multiple": 16, "min": 256, "max": 2048 },
+      "sizePresets": [
+        { "width": 1024, "height": 1024 },
+        { "width": 768, "height": 768 },
+        { "width": 512, "height": 512 },
+        { "width": 832, "height": 1248 },
+        { "width": 1248, "height": 832 },
+        { "width": 1344, "height": 768 },
+        { "width": 768, "height": 1344 }
+      ],
+      "defaultSize": { "width": 1024, "height": 1024 },
+      "steps": { "defaultSteps": 8, "min": 8, "max": 8 },
+      "stepsAreFixed": true,
+      "guidance": null,
+      "supportsNegativePrompt": false,
+      "loraFingerprints": [
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".attn.to_q" },
+            { "kind": "suffix", "text": ".lora.down.weight" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.to_q" }, "dimension": 1, "size": 4096 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 32 }]
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".attn.to_q" },
+            { "kind": "suffix", "text": ".lora_down.weight" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".attn.to_q" }, "dimension": 1, "size": 4096 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 32 }]
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".img_mlp.gate_up" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".img_mlp.gate_up" }, "dimension": 1, "size": 4096 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 32 }]
+        },
+        {
+          "tensorPatterns": [
+            { "kind": "prefix", "text": "transformer_blocks." },
+            { "kind": "contains", "text": ".img_mlp.gate_layer" }
+          ],
+          "shapeHints": [
+            { "pattern": { "kind": "contains", "text": ".img_mlp.gate_layer" }, "dimension": 1, "size": 4096 }
+          ],
+          "blockCounts": [{ "family": "transformer_blocks", "blockCount": 32 }]
+        }
+      ]
+    }
+  ]
+}

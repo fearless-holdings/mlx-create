@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "version": "26.12.2",
+  "tag": "v26.12.2",
+  "commit": "c05df81c58d671a718e067b63ebba7e2d2f86f6d",
+  "asset": "mlx-serve-bin-macos-arm64.tar.gz",
+  "url": "https://github.com/ddalcu/mlx-serve/releases/download/v26.12.2/mlx-serve-bin-macos-arm64.tar.gz",
+  "sha256": "1a51266901f533323d1167437d9bbc1c26b1b83beb55b8c3347eee6b11c01689",
+  "size": 99060437,
+  "upstream_team_id": "S77TW432YG",
+  "root": "mlx-serve-macos-arm64",
+  "executable": "mlx-serve",
+  "frameworks": [
+    "lib/libjaccl.dylib", "lib/libllama.dylib", "lib/libmlx.dylib", "lib/libmlxc.dylib",
+    "lib/libsharpyuv.dylib", "lib/libwebp.dylib", "lib/mlx.metallib"
+  ],
+  "notices": ["LICENSE", "LICENSE-APACHE-2.0", "NOTICE"],
+  "contract_suite": { "result": "pass", "run_at": "2026-12-09", "version": "26.12.2", "probes": 60 }
+}

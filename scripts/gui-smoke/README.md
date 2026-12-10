@@ -1,0 +1,47 @@
+# GUI smoke runner
+
+`run_smoke.py` runs the `MLXCreateUITests` UI tests against the real app and engine. It is local-only: it needs a real model and a free machine, so it is not part of `swift test` or CI.
+
+## One-time setup
+
+1. `sudo DevToolsSecurity -enable` (Developer Mode; needs an admin password). Check with `DevToolsSecurity -status`.
+2. The first `xcodebuild test` shows a system authentication prompt for UI testing. Answer it at the Mac (Touch ID or password). Until then the log says "System authentication is running".
+3. `brew install xcodegen` (2.46 or newer).
+
+## Run
+
+Quit MLX Create first. Run the smoke under `caffeinate -d`: XCUITest cannot act on a sleeping display, and a run whose display sleeps mid-test stalls with the app idle at 0% CPU rather than failing.
+
+```sh
+caffeinate -d python3 scripts/gui-smoke/run_smoke.py \
+  --models <Models/Weights dir> \
+  --model-id Runpod/FLUX.2-klein-4B-mflux-4bit
+```
+
+`--models` is a directory holding model folders as `ORG/NAME`; the app's own `~/Library/Application Support/mlx-create/Models/Weights` works. The model is symlinked into a throwaway home, never copied.
+
+`--agent-models DIR --agent-model-id ORG/NAME` adds the Chat flow: the agent language-model pack is symlinked in the same way, the app launches into Chat mode, and the test sends `a lighthouse on a cliff at sunset`, opens the finished tile large, sends `make it night`, then exercises the mode switcher by clicking its toolbar segments and by pressing ⌘1/⌘2/⌘3. Without the flags only the Canvas flow runs.
+
+`--extra-model-id ORG/NAME` (repeatable) symlinks another installed model into the home. The folder is `ORG/NAME` under `--models`, or a flat `NAME` folder there for a hand-placed install. The Chat flow's model choice is the agent's, so link every image model the agent may choose when a deterministic run needs all choices installed.
+
+One run at a time: the runner holds an exclusive `fcntl.flock` on the per-user `~/Library/Caches/mlx-create/gui-smoke-com.fearless.mlx-create.lock` for the whole run. It refuses the run (NOT RUN, exit 2) while another run holds the lock or any process still carries `-MLXCSmokeHome` in its arguments. Two overlapping XCUITest sessions fight over focus and fail each other's steps.
+
+The real `com.fearless.mlx-create` preferences are snapshotted with `defaults export` before the run and the whole domain is re-imported after it, including after failure and interrupt, because `UserDefaults.standard` ignores the throwaway home. The runner also fails the run if the real library under `~/Library/Application Support/mlx-create` changed.
+
+Exit codes:
+
+- `0`: a test ran to completion and passed
+- `1`: the run started and failed (build, timeout, test failure, or the real library or preferences changed)
+- `2`: NOT RUN, never a pass: no model configured, model folder missing or without `config.json`/`model_index.json`, MLX Create already running, Developer Mode off, or a test that skipped itself
+
+Evidence lands in `build/gui-smoke/<timestamp>/`: `screenshots/NN <step>.png` (a failing run adds `NN <step> FAILED.png`), `attachments/` (screen recording, hierarchy dumps), `result.xcresult`, and `xcodebuild.log`. The runner prints the failing step, its last screenshot, and per-phase times. Old runs are not pruned.
+
+The window always runs on the laptop's built-in display, whatever monitors are plugged in. macOS may open it on an external display, where XCUITest's `window.screenshot()` fails ("Failed to create screenshot"), so the runner moves it onto the built-in screen through System Events as soon as it exists; the test then waits for that. With no built-in display active (lid closed) the run is NOT RUN. The terminal that starts the runner needs Accessibility permission (System Settings ▸ Privacy & Security) for the move to work.
+
+## Self-test
+
+`python3 scripts/gui-smoke/run_smoke.py --self-test` checks the preflight stops and the path-based cleanup with no engine.
+
+## After a run
+
+Nothing started by the run should remain. Cleanup finds leftovers by the throwaway home path in their command line (`/tmp/mlxc-smoke-*`), never by process name, so another task's `mlx-serve` is left alone. If a run was killed hard, check `pgrep -fl "mlxc-smoke"` and quit those processes by pid.

@@ -1,0 +1,260 @@
+import Foundation
+import MCAgent
+import MCEngine
+import MCGeneration
+import MCLibrary
+
+/// Counts a lease body's attempts across the executor's overflow retry, so only a re-run clears the shown stream.
+actor ChatBodyAttemptCounter {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
+    }
+}
+
+/// One turn: the user's message, the agent's reply inside the executor's lease, and what the resolved plan records.
+extension ChatModel {
+    /// Runs the turn `send` captured. Every store write uses `collectionID`, so a collection switch mid-turn never
+    /// misfiles a message; the shown `messages` change only while that collection is current. A turn replaying a
+    /// card's held request skips the user-text record — it was written when the request parked — and keeps the
+    /// recorded copy out of the context's history, so the agent sees it once. The held copy is the request's own
+    /// record: an edition's offer card is written right after it, so the replay removes the matching text
+    /// below `replayingBelowMessageID` rather than a later send's identical prompt; without that id the latest match
+    /// is the held one.
+    func runTurn(
+        text: String, collectionID: UUID, replayingUserText: Bool = false, replayingBelowMessageID: Int64? = nil,
+        viewSnapshot: SendViewSnapshot? = nil
+    ) async {
+        turnCollectionID = collectionID
+        turnUserText = text
+        defer {
+            turnCollectionID = nil
+            turnReferentImageID = nil
+            turnAgentNote = nil
+            if case .generating = phase {} else { endPhase() }
+            publishStream(nil)
+        }
+        var history = messages
+        if replayingUserText {
+            let end =
+                replayingBelowMessageID
+                .flatMap { id in history.firstIndex { $0.id == id } } ?? history.endIndex
+            if let index = history[..<end].lastIndex(where: {
+                if case .userText(let recorded) = $0.body { return recorded == text }
+                return false
+            }) {
+                history.remove(at: index)
+            }
+        } else {
+            await append(.userText(text), author: .user, collectionID: collectionID)
+        }
+        if app.engineFailed {
+            await append(.error(ChatFailure(text: ChatCopy.engineDown, retryRequest: text)), collectionID: collectionID)
+            return
+        }
+        guard let agentModelID = app.agent?.engineModelID else {
+            await append(.error(notReadyMessage(for: text, reason: .noAgentModel)), collectionID: collectionID)
+            return
+        }
+        beginThinking()
+        let context = await buildContext(history: Array(history.suffix(12)), newUserText: text)
+        guard !context.models.isEmpty else {
+            // No installed image model and nothing the edition offers: the agent has nothing to plan with, so the
+            // request fails the same way a missing agent does.
+            await append(.error(notReadyMessage(for: text, reason: .noImageModel)), collectionID: collectionID)
+            return
+        }
+        var working = context
+        var retried = false
+        while true {
+            let reply: String
+            do {
+                reply = try await askAgent(context: working, agentModelID: agentModelID)
+            } catch is CancellationError {
+                // Stop: the reply is abandoned, nothing more is recorded, the user's message stays.
+                return
+            } catch {
+                if let engineError = error as? EngineError, case .chatOutputTruncated = engineError, !retried {
+                    retried = true
+                    publishStream("")
+                    working = retrying(context, reason: "cut off")
+                    continue
+                }
+                await append(.error(chatFailure(for: error, request: text)), collectionID: collectionID)
+                return
+            }
+            guard let plan = AgentPlanParser.parse(reply) else {
+                guard !retried else {
+                    await append(.error(ChatFailure(text: ChatCopy.couldNotPlan, retryRequest: text)), collectionID: collectionID)
+                    return
+                }
+                retried = true
+                publishStream("")
+                working = retrying(context, reason: "not valid JSON")
+                continue
+            }
+            switch PlanResolver.resolve(plan, context: context) {
+            case .say(let said):
+                await append(.agentText(said), collectionID: collectionID)
+                return
+            case .ask(let asked, let suggestions):
+                await append(.question(ChatQuestion(text: asked, suggestions: suggestions)), collectionID: collectionID)
+                return
+            case .generate(let generation):
+                await queue(generation, collectionID: collectionID, viewSnapshot: viewSnapshot)
+                return
+            case .proposeDownload(let proposal, let loras, let models, let without):
+                // Only an edition's offered options resolve here. Its message (an offer card) may hold the
+                // request to run later, with the send-time view state kept beside it; with no message the plan runs
+                // without the offered options when it can.
+                let offer = AgentProposal(
+                    text: proposal, loras: loras, models: models, without: without, request: text,
+                    referentImageID: turnReferentImageID, agentNote: turnAgentNote)
+                if let body = await app.extensions.models.agentProposal?(offer) {
+                    if let record = await append(body, collectionID: collectionID), let viewSnapshot {
+                        heldViewSnapshots[record.id] = viewSnapshot
+                    }
+                } else if let without {
+                    await queue(without, collectionID: collectionID, viewSnapshot: viewSnapshot)
+                }
+                return
+            case .invalid(let reason):
+                guard !retried else {
+                    await append(.error(ChatFailure(text: ChatCopy.couldNotPlan, retryRequest: text)), collectionID: collectionID)
+                    return
+                }
+                retried = true
+                publishStream("")
+                working = retrying(context, reason: reason)
+            }
+        }
+    }
+
+    /// Writes a message to the turn's collection and shows it while that collection is still current. The record is
+    /// nil when the write fails; `lastError` then already holds the store's message.
+    @discardableResult
+    func append(_ body: ChatMessageBody, author: ChatAuthor = .agent, collectionID: UUID) async -> ChatMessageRecord? {
+        do {
+            let record = try await app.store.appendChatMessage(collectionID: collectionID, author: author, body: body)
+            if collectionID == app.currentCollection.id { recordMessage(record) }
+            return record
+        } catch {
+            app.lastError = app.message(for: error)
+            return nil
+        }
+    }
+
+    /// Streams the agent's reply inside the enhancer lease; the sentence lands in `streamingText` as it arrives.
+    /// `rewarmsDisplaced` stays off so an image model is never re-warmed mid-turn.
+    private func askAgent(context: AgentContext, agentModelID: String) async throws -> String {
+        let request = AgentPrompt.request(context: context, agentModelID: agentModelID)
+        let client = app.client
+        let attempts = ChatBodyAttemptCounter()
+        let reply = try await app.executor.withEnhancerLease(
+            enhancerModelID: agentModelID, rewarmsDisplaced: false, retriesLoadAfterMemoryRefusal: true
+        ) {
+            if await attempts.next() > 1 { await self.publishStream("") }
+            var streamer = PlanTextStreamer()
+            var reply = ""
+            for try await delta in client.streamChat(request) {
+                reply += delta
+                _ = streamer.feed(delta)
+                await self.publishStream(streamer.text)
+            }
+            // A cancelled stream ends early without throwing, so it is checked before the reply leaves the lease.
+            try Task.checkCancellation()
+            return reply
+        }
+        // The lease keeps a completed reply through its cleanup, and the agent's unload can outlive the user's
+        // Stop, so the reply is checked once more before it is parsed or queued.
+        try Task.checkCancellation()
+        return reply
+    }
+
+    /// The same context with the retry note on the last user turn, as the prompt's failure rule asks.
+    private func retrying(_ context: AgentContext, reason: String) -> AgentContext {
+        var retry = context
+        guard let last = retry.turns.indices.last, retry.turns[last].speaker == .user else { return retry }
+        retry.turns[last] = AgentTurn(
+            speaker: .user,
+            text: retry.turns[last].text
+                + "\n\n[Your last reply could not be used (\(reason)). Reply again with one valid JSON object.]")
+        return retry
+    }
+
+    /// Queues the resolved generation, records the `.result` message and hands the job to the follower.
+    private func queue(_ generation: ResolvedGeneration, collectionID: UUID, viewSnapshot: SendViewSnapshot?) async {
+        do {
+            let job = try await app.queueJob(
+                QueueJobRequest(draft: generation.draft, collectionID: collectionID, origin: .chat(images: generation.imageCount)))
+            do {
+                // A Stop that lands between the write and the drain cancels the job before it can start; a drain
+                // already running can claim it meanwhile, so this does not wait for `startDraining`. A `.result`
+                // already written when Stop lands shows the job as stopped.
+                try Task.checkCancellation()
+                let note =
+                    generation.requestedCount > generation.imageCount ? ChatCopy.onePicturePerRequest : nil
+                await append(
+                    .result(ChatResult(text: generation.text, jobID: job.id, note: note)), collectionID: collectionID)
+                try Task.checkCancellation()
+            } catch is CancellationError {
+                try? await app.executor.cancel(job.id)
+                return
+            }
+            // The finished image becomes the gallery's highlighted first tile through `prependImage`; it does
+            // not open large by itself.
+            app.canvasFollowedJobs.insert(job.id)
+            // A refinement landing while its source is open large takes the large view over, but only
+            // when the view still shows the image that was open when this send was claimed. Likewise the send-time
+            // epoch decides the auto-open: opening or closing anything while the agent thinks never creates one.
+            largeFollow = nil
+            autoOpenArm = nil
+            if let viewSnapshot, viewSnapshot.epoch == viewEpoch {
+                if let source = viewSnapshot.largeImageID {
+                    if largeImageID == source { largeFollow = (job.id, source) }
+                } else if largeImageID == nil {
+                    autoOpenArm = (jobID: job.id, collectionID: collectionID, epoch: viewSnapshot.epoch)
+                }
+            }
+            beginGenerating(job.id)
+            followedFromCurrentTurn = true
+            await refreshJobCache()
+            await updateFollowing()
+            await app.reload()
+            await app.startDraining()
+        } catch {
+            await append(
+                .error(ChatFailure(text: chatFailureText(for: error), retryRequest: turnUserText)),
+                collectionID: collectionID)
+        }
+        return
+    }
+
+    /// Chat needs the agent model and at least one image model option. The edition may say more, for example that a
+    /// download is still running; the core points at the Models folder.
+    private func notReadyMessage(for text: String, reason: ChatNotReadyReason) -> ChatFailure {
+        let message =
+            app.extensions.models.chatNotReadyText?(reason)
+            ?? (reason == .noAgentModel ? ChatCopy.notReady : ChatCopy.noImageModel)
+        return ChatFailure(text: message, retryRequest: text)
+    }
+
+    /// The `.error` a failed chat call records; each one offers the same request again.
+    private func chatFailure(for error: Error, request: String) -> ChatFailure {
+        ChatFailure(text: chatFailureText(for: error), retryRequest: request)
+    }
+
+    /// Chat-mode wording for an LLM failure. Chat names the agent, never the prompt-enhancer feature used elsewhere.
+    private func chatFailureText(for error: Error) -> String {
+        guard let engineError = error as? EngineError else { return app.message(for: error) }
+        switch engineError {
+        case .enhancerOutOfMemory, .chatContextOverflow: return ChatCopy.noMemoryToThink
+        case .enhancerModelNotLoaded: return ChatCopy.agentNotLoaded
+        case .enhancerBadRequest: return ChatCopy.agentRejected
+        case .chatOutputTruncated: return ChatCopy.agentCutOff
+        default: return app.message(for: error)
+        }
+    }
+}

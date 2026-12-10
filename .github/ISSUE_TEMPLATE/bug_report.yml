@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a reproducible problem in MLX Create Community Edition
+title: "Bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Remove private prompts, file names, generated images, and model names that are not needed to reproduce it. Security reports should use the private process in SECURITY.md instead.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the behavior you saw and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps are easiest to verify.
+      placeholder: |
+        1. Build or launch MLX Create with ...
+        2. Open ...
+        3. Choose ...
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: For example, macOS 26.2.
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Apple Silicon chip and RAM
+      description: For example, M4 Pro, 24 GB.
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: mlx-serve version
+      description: The version in engine.lock, unless you built with a different engine.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build configuration and commit
+      description: Debug or Release, plus the commit SHA or release tag.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Paste short excerpts or attach screenshots. Remove private content first.
+    validations:
+      required: false
