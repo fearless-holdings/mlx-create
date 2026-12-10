@@ -17,7 +17,7 @@ The form posts straight to Buttondown's `embed-subscribe` endpoint as a normal H
 
 Setup:
 
-1. Create the Buttondown newsletter. If the username is not `mlxcreate`, change the form `action` in `index.html`.
+1. The Buttondown newsletter is <https://buttondown.com/mlx-create>. If its username changes, change the form `action` in `index.html`.
 2. In Buttondown settings, turn on double opt-in.
 3. Set the redirect after subscribing to `https://fearless-holdings.github.io/mlx-create/thanks.html`.
 4. Set the redirect after confirming to `https://fearless-holdings.github.io/mlx-create/confirmed.html`.
