@@ -14,10 +14,22 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: List installed Xcodes
-        run: ls -d /Applications/Xcode*.app
       - name: Select Xcode 26.2
         run: sudo xcode-select --switch /Applications/Xcode_26.2.app/Contents/Developer
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Run package tests
+        run: swift test
+
+  test-xcode-27:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode 27.3
+        run: sudo xcode-select --switch /Applications/Xcode_27.3.app/Contents/Developer
       - name: Show toolchain versions
         run: |
           xcodebuild -version
