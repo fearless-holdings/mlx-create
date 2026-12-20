@@ -53,7 +53,7 @@ Prompts, generated images, file names, and library data stay on your Mac. MLX Cr
 - Apple Silicon Mac
 - macOS 26.2 or later
 - 16 GB RAM or more
-- Xcode 26.2 or later
+- Xcode 26.2 or later (tested with 26.2 and 27.3)
 - XcodeGen 2.46 or later
 
 ## Build and run from source

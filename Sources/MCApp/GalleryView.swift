@@ -308,76 +308,84 @@ struct ImageCell: View {
         Task { await action() }
     }
 
-    var body: some View {
+    private var picture: some View {
+        AsyncImage(url: thumbnailURL) { phase in
+            switch phase {
+            case .success(let picture):
+                picture.resizable().scaledToFill()
+            case .failure:
+                Image(systemName: "photo").foregroundStyle(.secondary)
+            default:
+                ProgressView().controlSize(.small)
+            }
+        }
+    }
+
+    private var tileButton: some View {
         Button(action: onSelect) {
             // The clear base takes exactly the proposed size; the picture only decorates it. A scaledToFill image
             // in a flexible frame would otherwise report its filled size and make portrait thumbnails taller.
             Color.clear
-                .overlay {
-                    AsyncImage(url: thumbnailURL) { phase in
-                        switch phase {
-                        case .success(let picture):
-                            picture.resizable().scaledToFill()
-                        case .failure:
-                            Image(systemName: "photo").foregroundStyle(.secondary)
-                        default:
-                            ProgressView().controlSize(.small)
-                        }
-                    }
-                }
+                .overlay { picture }
                 .clipShape(RoundedRectangle(cornerRadius: MCRadius.card))
                 .mcSelectionRing(isSelected)
         }
         .buttonStyle(.plain)
-        // A sibling of the button, not part of its label, so using the menu does not select the tile.
-        .overlay(alignment: .topTrailing) {
-            if isHovering {
-                Menu {
-                    actions
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 12, weight: .semibold))
-                        // no token: glyph sized to the fixed 24 pt chip, so it must not scale with text size.
-                        .foregroundStyle(.white)
-                        .frame(width: MCSize.tileMenuButton, height: MCSize.tileMenuButton)
-                        // no token: the chip keeps fixed contrast over any thumbnail.
-                        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: MCRadius.field))
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .padding(MCSpacing.compact)
-                .help("Actions for this image")
-                .accessibilityLabel("Actions")
+    }
+
+    @ViewBuilder private var hoverMenu: some View {
+        if isHovering {
+            Menu {
+                actions
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+                    // no token: glyph sized to the fixed 24 pt chip, so it must not scale with text size.
+                    .foregroundStyle(.white)
+                    .frame(width: MCSize.tileMenuButton, height: MCSize.tileMenuButton)
+                    // no token: the chip keeps fixed contrast over any thumbnail.
+                    .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: MCRadius.field))
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .padding(MCSpacing.compact)
+            .help("Actions for this image")
+            .accessibilityLabel("Actions")
         }
-        .contextMenu { actions }
-        .onHover { isHovering = $0 }
-        // The hover lift: a small scale about the centre plus the image shadow. Reduce Motion shows no lift.
-        .scaleEffect(isHovering && !reduceMotion ? 1.02 : 1)
-        .shadow(
-            color: MCTone.imageShadow.opacity(
-                isHovering && !reduceMotion ? (colorScheme == .dark ? MCShadow.imageOpacityDark : MCShadow.imageOpacityLight) : 0),
-            radius: MCShadow.imageRadius, y: MCShadow.imageY
-        )
-        .animation(.easeOut(duration: 0.15), value: isHovering)
-        .help(image.prompt)
-        .accessibilityLabel("Image: \(image.prompt), \(String(image.width)) × \(String(image.height)), seed \(String(image.seed))")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityAction(named: "Open in Canvas") { model.openInCanvas(image.id) }
-        .accessibilityAction(named: "Reuse prompt") { if canReuse { onReusePrompt() } }
-        .accessibilityAction(named: "Reuse all settings") { if canReuse { onReuseSettings() } }
-        .accessibilityAction(named: "Reveal in Finder") { act { await model.revealSelected() } }
-        .accessibilityAction(named: "Export") { act { await model.exportSelected() } }
-        .accessibilityAction(named: "Delete") { act { await model.deleteSelected() } }
-        .accessibilityActions {
-            ForEach(moveTargets) { target in
-                Button("Move to \(target.collection.name)") {
-                    act { await model.moveSelected(to: target.id) }
+    }
+
+    var body: some View {
+        tileButton
+            // A sibling of the button, not part of its label, so using the menu does not select the tile.
+            .overlay(alignment: .topTrailing) { hoverMenu }
+            .contextMenu { actions }
+            .onHover { isHovering = $0 }
+            // The hover lift: a small scale about the centre plus the image shadow. Reduce Motion shows no lift.
+            .scaleEffect(isHovering && !reduceMotion ? 1.02 : 1)
+            .shadow(
+                color: MCTone.imageShadow.opacity(
+                    isHovering && !reduceMotion ? (colorScheme == .dark ? MCShadow.imageOpacityDark : MCShadow.imageOpacityLight) : 0),
+                radius: MCShadow.imageRadius, y: MCShadow.imageY
+            )
+            .animation(.easeOut(duration: 0.15), value: isHovering)
+            .help(image.prompt)
+            .accessibilityLabel("Image: \(image.prompt), \(String(image.width)) × \(String(image.height)), seed \(String(image.seed))")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(named: "Open in Canvas") { model.openInCanvas(image.id) }
+            .accessibilityAction(named: "Reuse prompt") { if canReuse { onReusePrompt() } }
+            .accessibilityAction(named: "Reuse all settings") { if canReuse { onReuseSettings() } }
+            .accessibilityAction(named: "Reveal in Finder") { act { await model.revealSelected() } }
+            .accessibilityAction(named: "Export") { act { await model.exportSelected() } }
+            .accessibilityAction(named: "Delete") { act { await model.deleteSelected() } }
+            .accessibilityActions {
+                ForEach(moveTargets) { target in
+                    Button("Move to \(target.collection.name)") {
+                        act { await model.moveSelected(to: target.id) }
+                    }
                 }
             }
-        }
     }
 
     @ViewBuilder
