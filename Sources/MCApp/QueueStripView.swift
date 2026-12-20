@@ -100,7 +100,16 @@ struct JobCell: View {
     let job: JobItem
 
     var body: some View {
-        let selected = model.selection == job.id
+        accessibleCell
+            // A sibling of the button, not part of its label, so removing a cell does not select it first.
+            .overlay(alignment: .topTrailing) { removeButton }
+            .contextMenu { menuItems }
+            .onKeyPress(phases: .down) { press -> KeyPress.Result in handleKey(press) }
+    }
+
+    private var isSelected: Bool { model.selection == job.id }
+
+    private var cellButton: some View {
         Button {
             model.selectJob(job.id)
         } label: {
@@ -116,73 +125,79 @@ struct JobCell: View {
             .padding(MCSpacing.regular)
             .frame(width: 176, height: 64, alignment: .topLeading)
             .background(MCTone.cardFill, in: RoundedRectangle(cornerRadius: MCRadius.card))
-            .mcSelectionRing(selected)
+            .mcSelectionRing(isSelected)
         }
         .buttonStyle(.plain)
-        // The cell reads as one element. This sits before the Remove overlay so that button stays an element of its own.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(job.promptSnippet), \(accessibleStatus)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityAction(named: "Move Up") {
-            guard job.canMoveUp else { return }
-            Task { await model.move(job.id, by: -1) }
-        }
-        .accessibilityAction(named: "Move Down") {
-            guard job.canMoveDown else { return }
-            Task { await model.move(job.id, by: 1) }
-        }
-        .accessibilityAction(named: "Retry") {
-            guard job.canRetry else { return }
-            Task { await model.retry(job.id) }
-        }
-        .accessibilityAction(named: "Cancel") {
-            guard job.canCancel else { return }
-            Task { await model.cancel(job.id) }
-        }
-        .accessibilityActions {
-            if job.isDismissible {
-                Button("Remove from the queue") { Task { await model.dismissJobs([job.id]) } }
-            }
-        }
-        // A sibling of the button, not part of its label, so removing a cell does not select it first.
-        .overlay(alignment: .topTrailing) {
-            if job.isDismissible {
-                Button {
-                    Task { await model.dismissJobs([job.id]) }
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .help("Remove from the queue")
-                .accessibilityLabel("Remove from the queue")
-            }
-        }
-        .contextMenu {
-            Button("Move Up") { Task { await model.move(job.id, by: -1) } }
-                .disabled(!job.canMoveUp)
-            Button("Move Down") { Task { await model.move(job.id, by: 1) } }
-                .disabled(!job.canMoveDown)
-            Divider()
-            Button("Retry") { Task { await model.retry(job.id) } }
-                .disabled(!job.canRetry)
-            Button("Cancel", role: .destructive) { Task { await model.cancel(job.id) } }
-                .disabled(!job.canCancel)
-        }
-        .onKeyPress(phases: .down) { press in
-            guard press.modifiers.contains(.option) else { return .ignored }
-            switch press.key {
-            case .upArrow where job.canMoveUp:
+    }
+
+    private var accessibleCell: some View {
+        cellButton
+            // The cell reads as one element. This sits before the Remove overlay so that button stays an element of its own.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(job.promptSnippet), \(accessibleStatus)")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityAction(named: "Move Up") {
+                guard job.canMoveUp else { return }
                 Task { await model.move(job.id, by: -1) }
-                return .handled
-            case .downArrow where job.canMoveDown:
-                Task { await model.move(job.id, by: 1) }
-                return .handled
-            default:
-                return .ignored
             }
+            .accessibilityAction(named: "Move Down") {
+                guard job.canMoveDown else { return }
+                Task { await model.move(job.id, by: 1) }
+            }
+            .accessibilityAction(named: "Retry") {
+                guard job.canRetry else { return }
+                Task { await model.retry(job.id) }
+            }
+            .accessibilityAction(named: "Cancel") {
+                guard job.canCancel else { return }
+                Task { await model.cancel(job.id) }
+            }
+            .accessibilityActions {
+                if job.isDismissible {
+                    Button("Remove from the queue") { Task { await model.dismissJobs([job.id]) } }
+                }
+            }
+    }
+
+    @ViewBuilder private var removeButton: some View {
+        if job.isDismissible {
+            Button {
+                Task { await model.dismissJobs([job.id]) }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .help("Remove from the queue")
+            .accessibilityLabel("Remove from the queue")
+        }
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        Button("Move Up") { Task { await model.move(job.id, by: -1) } }
+            .disabled(!job.canMoveUp)
+        Button("Move Down") { Task { await model.move(job.id, by: 1) } }
+            .disabled(!job.canMoveDown)
+        Divider()
+        Button("Retry") { Task { await model.retry(job.id) } }
+            .disabled(!job.canRetry)
+        Button("Cancel", role: .destructive) { Task { await model.cancel(job.id) } }
+            .disabled(!job.canCancel)
+    }
+
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.contains(.option) else { return .ignored }
+        switch press.key {
+        case .upArrow where job.canMoveUp:
+            Task { await model.move(job.id, by: -1) }
+            return .handled
+        case .downArrow where job.canMoveDown:
+            Task { await model.move(job.id, by: 1) }
+            return .handled
+        default:
+            return .ignored
         }
     }
 
